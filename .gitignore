@@ -5,3 +5,5 @@ android/build/
 android/local.properties
 .kotlin/
 android/.kotlin/
+.build/
+.swiftpm/

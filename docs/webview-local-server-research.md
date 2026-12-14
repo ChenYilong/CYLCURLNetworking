@@ -97,7 +97,7 @@ WKWebView / Android WebView
 | 层 | iOS | Android | 本仓库位置 |
 | --- | --- | --- | --- |
 | 离线资源（需求 A） | `WKURLSchemeHandler`，`app://` 协议 | `WebViewAssetLoader`，`https://appassets.androidplatform.net` | 放在 CYLWebViewController / 业务侧，本仓库不需要 |
-| WebView 在线流量 HTTPDNS（需求 B） | iOS 17+ `proxyConfigurations` → `CYLLocalProxy`（Network.framework） | `ProxyController` → `CYLLocalProxy`（Java socket / NIO） | **建议新增** `ios/Sources/CYLLocalProxy`、`android/cyllocalproxy` |
+| WebView 在线流量 HTTPDNS（需求 B） | iOS 17+ `proxyConfigurations` → `CYLLocalProxy`（Network.framework） | `ProxyController` → `CYLLocalProxy`（Java socket） | **已实现**：`ios/Sources/CYLLocalProxy`、`android/cyllocalproxy`，见 [cyllocalproxy.md](cyllocalproxy.md) |
 | 原生 / Flutter / RN 请求 | `CYLCronet`（Cronet 107） | `cylcronet`（Cronet 155） | 已有 |
 | 低版本兜底 | iOS ≤16：现有 `NSURLProtocol` + Ajax hook | WebView 不支持 PROXY_OVERRIDE：`shouldInterceptRequest` + `cylcronet` | CYLWebViewController 已有 / 待做 |
 
@@ -107,7 +107,7 @@ WKWebView / Android WebView
 
 1. iOS 真机 spike：`proxyConfigurations` + Network.framework CONNECT 代理，覆盖 HTTPS 页面、WebSocket、带 body 的 POST、Cookie、前后台切换。
 2. Android spike：`ProxyController.setProxyOverride` 指向同样的代理，检查各 WebView 版本对 `PROXY_OVERRIDE` 的支持率。
-3. 两者都通过后，在本仓库实现 `CYLLocalProxy`（HTTPDNS 结果由 `setHostMappings` 同一份数据提供，与 `CYLCronet` 共用），再在 CYLWebViewController 中接入。
+3. （2026-12-14 已先行实现 `CYLLocalProxy`，见 [cyllocalproxy.md](cyllocalproxy.md)；spike 用它来做。）两者都通过后，（HTTPDNS 结果由 `setHostMappings` 同一份数据提供，与 `CYLCronet` 共用），再在 CYLWebViewController 中接入。
 
 ## 5. 回答"前端有没有 Service Worker / WebAssembly"
 

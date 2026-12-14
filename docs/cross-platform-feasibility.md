@@ -126,7 +126,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 
 ## 风险与待办
 
-0. **WebView 流量不经过 Cronet**：WebView 的 HTTPDNS / IP 直连建议用本地 CONNECT 代理（iOS 17+ `proxyConfigurations`、Android `ProxyController`），Cronet 负责原生请求。见 [webview-local-server-research.md](webview-local-server-research.md)。
+0. **WebView 流量不经过 Cronet**：WebView 的 HTTPDNS / IP 直连建议用本地 CONNECT 代理（iOS 17+ `proxyConfigurations`、Android `ProxyController`），Cronet 负责原生请求。见 [webview-local-server-research.md](webview-local-server-research.md)；代理已实现为 `CYLLocalProxy`，见 [cyllocalproxy.md](cyllocalproxy.md)。
 1. **iOS 版本冻结**（最大风险）：Cronet 107 之后没有官方 iOS 构建。上线前要么接受 2022 年的网络栈和 BoringSSL，要么投入自维护 iOS 封装层。CYLWebViewController 自己的建议（iOS 17+ 用 `proxyConfigurations` + 本地代理）不依赖 Cronet，可以作为 iOS 主方案，Cronet 作为可选插件。
 2. iOS 和 Android 的 Cronet 版本相差 48 个大版本，QUIC 版本、行为差异需要在两端分别测试。
 3. 包体积：Android 每个 ABI 增加约 3–4 MB（`cronet-bundled` AAR 共 14 MB，四个 ABI），建议 App 用 ABI 拆分；iOS 约 5.8 MB。

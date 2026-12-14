@@ -10,6 +10,7 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | built and unit-tested |
 | Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; Android APK builds |
 | React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; Android module compiles |
+| WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `com.chenyilong:cyllocalproxy:0.1.0` | local CONNECT proxy, no Cronet | Android tested end to end incl. TLS SNI; iOS parser tested, Network code not compiled |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
 | HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | not compiled |
 
@@ -33,6 +34,7 @@ Docs:
 
 - [docs/cross-platform-feasibility.md](docs/cross-platform-feasibility.md): feasibility on every platform, what was verified, risks
 - [docs/cronet-ios.md](docs/cronet-ios.md): iOS Cronet usage and repackaging
+- [docs/cyllocalproxy.md](docs/cyllocalproxy.md): CYLLocalProxy usage (WebView HTTPDNS through a local CONNECT proxy)
 - [docs/webview-local-server-research.md](docs/webview-local-server-research.md): local server vs. local CONNECT proxy for WKWebView / Android WebView (Vapor, GCDWebServer, NanoHTTPD, WebViewAssetLoader…)
 - [docs/chromium-cronet-research.md](docs/chromium-cronet-research.md): research on building and distributing Chromium/Cronet
 - [docs/cronet-ios-cylwebviewcontroller-validation.md](docs/cronet-ios-cylwebviewcontroller-validation.md): Cronet in CYLWebViewController

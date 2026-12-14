@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "CYLCURLNetworking-android"
 include(":cylcronet")
+include(":cyllocalproxy")
