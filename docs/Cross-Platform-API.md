@@ -33,4 +33,7 @@ Taken from the sources; verification state per platform is in that document.
 | 未 `start` 请求 / request first | `NSAssert` | `IllegalStateException` |
 | 非法映射 / invalid mapping | 静默忽略 / silently ignored | `IllegalArgumentException` |
 
+| 改映射后已有连接 / open connections after a new mapping | 继续复用 / kept in use | 新引擎不带旧连接 / not carried over |
+| 证书被拒 / rejected certificate | `-999` | `ERR_CERT_*` |
+
 WebView 代理 / proxy: iOS `CYLLocalProxy` (17+)、Android `cyllocalproxy`，见 [cyllocalproxy.md](cyllocalproxy.md)。

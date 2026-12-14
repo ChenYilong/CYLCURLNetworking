@@ -4,6 +4,14 @@
 
 Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet platform state: the table in the README.
 
+## Cronet 层步骤 / Cronet steps
+
+```sh
+scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测试根证书 / gets a test root certificate
+ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
+scripts/verify-harmonyos/run.sh                          # DevEco Studio
+```
+
 ## 旧 libcurl 层步骤 / Legacy libcurl steps
 
 ```sh
@@ -20,4 +28,7 @@ The unit test target calls the live host `dou.bz` and sleeps.
 
 | Date | Environment | Result |
 |:---|:---|:---|
+| 2026-12-15 | Xcode 27.2, iOS 27.2 simulator | Cronet + proxy: 通过 / 3 verification + 8 parser tests pass |
+| 2026-12-15 | Android 15 arm64 emulator, JDK 17, Gradle 8.14.3 | 通过 / 16 unit + 2 device tests pass |
+| 2026-12-15 | DevEco Studio 6.0.1 | HAR 编译通过 / compiles; not run |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |

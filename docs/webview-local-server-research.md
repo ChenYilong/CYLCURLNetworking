@@ -141,5 +141,7 @@ CYLWeb 的前端是否用到 Service Worker，需要业务方确认；目前没�
 
 ## 7. 未验证项
 
+2026-12-15 补充：本地 CONNECT 代理已在 iOS 27.2 模拟器（`WKWebView` + `proxyConfigurations`）和 Android 15 模拟器（`ProxyController`）上实测通过，见 [cyllocalproxy.md](cyllocalproxy.md)。下面两条是最初调研时的状态。
+
 - 本环境没有 Xcode、iOS 设备和 Android 模拟器，以上所有运行时行为都没有实测。
 - `proxyConfigurations` 的所属类型、Android `PROXY_OVERRIDE` 的版本覆盖率、`http://localhost` 能否作为 App-Bound Domain、`WebViewAssetLoader` 的 Range 行为：都需要真机确认。
