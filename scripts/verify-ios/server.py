@@ -29,6 +29,12 @@ def handler(name):
                 self.send_response(302)
                 self.send_header("Location", "/after-redirect-close")
                 body = b""
+            elif self.path.startswith("/login"):
+                self.send_response(302)
+                self.send_header("Set-Cookie", "first=1; Expires=Wed, 09 Jun 2100 10:18:14 GMT; Path=/")
+                self.send_header("Set-Cookie", "second=2; Path=/")
+                self.send_header("Location", "/get-cookie")
+                body = b""
             elif self.path.startswith("/status503"):
                 self.send_response(503)
                 body = b"busy"
@@ -55,6 +61,8 @@ def handler(name):
                 return received
             if self.path.startswith("/big"):
                 return b"x" * 1_000_000
+            if self.path.startswith("/lower"):
+                self.send_header("x-lower-case", "yes")
             if self.path.startswith("/set-cookie"):
                 self.send_header("Set-Cookie", "session=cyl; Path=/; Secure")
             if self.path.startswith("/get-cookie"):

@@ -107,36 +107,7 @@ public extension Error {
     }
 }
 
-/// Cronet's errors as `URLError`, which retry policies and app code understand.
-enum CronetErrors {
-    /// The `userInfo` key holding Chromium's net error code, for example -202.
-    static let chromiumCodeKey = "CYLCronetNetError"
-
-    private static let codes: [Int: Int] = [
-        -7: NSURLErrorTimedOut, -21: NSURLErrorNetworkConnectionLost, -100: NSURLErrorNetworkConnectionLost,
-        -101: NSURLErrorNetworkConnectionLost, -102: NSURLErrorCannotConnectToHost, -105: NSURLErrorCannotFindHost,
-        -106: NSURLErrorNotConnectedToInternet, -107: NSURLErrorSecureConnectionFailed, -118: NSURLErrorTimedOut,
-        -200: NSURLErrorServerCertificateUntrusted, -201: NSURLErrorServerCertificateHasBadDate,
-        -202: NSURLErrorServerCertificateHasUnknownRoot, -310: NSURLErrorHTTPTooManyRedirects,
-        -324: NSURLErrorBadServerResponse
-    ]
-
-    static func urlError(_ error: Error, url: URL?) -> Error {
-        let error = error as NSError
-        guard error.domain == CYLCronet.networkErrorDomain else { return error }
-        // Every other -2xx is about the certificate.
-        let fallback = (-299 ... -200).contains(error.code) ? NSURLErrorServerCertificateUntrusted : NSURLErrorUnknown
-        var info: [String: Any] = [
-            NSLocalizedDescriptionKey: error.localizedDescription,
-            NSUnderlyingErrorKey: error,
-            chromiumCodeKey: error.code
-        ]
-        info[NSURLErrorFailingURLErrorKey] = url
-        return URLError(URLError.Code(rawValue: codes[error.code] ?? fallback), userInfo: info)
-    }
-}
-
 public extension URLError {
     /// Chromium's net error code, when the failure came from Cronet.
-    var chromiumErrorCode: Int? { errorUserInfo[CronetErrors.chromiumCodeKey] as? Int }
+    var chromiumErrorCode: Int? { errorUserInfo[CYLCronet.netErrorKey] as? Int }
 }

@@ -70,7 +70,7 @@ AF.request(url, headers: [.connectTo(host: "api.example.com", ip: "2001:db8::1",
 | `uploadProgress`, `downloadProgress`, `cancel` | 一致，已测 / same, tested | 压缩响应没有总长度 / no total for compressed bodies |
 | `RequestInterceptor`, `RetryPolicy`, `Redirector` | 一致，已测 / same, tested | `Interceptor` 不含闭包式适配器 / no closure adapters |
 | Cookie | 使用 `HTTPCookieStorage`，已测 / tested | |
-| `URLSessionConfiguration` | 部分 / partial | 只用超时、附加头、Cookie 两项 / timeout, extra headers, cookies only |
+| `Session(configuration:)` | **类型不同** / different type | `SessionConfiguration`：超时、附加头、Cookie / timeout, extra headers, cookies |
 | `ServerTrustManager`（证书锁定） | **不支持 / unsupported** | 证书按系统信任库校验，不能锁定 / system trust only, no pinning |
 | HTTP 缓存、`cacheResponse` | 不支持 / unsupported | |
 | `URLCredential` 认证挑战 | 不支持 / unsupported | 只有 Basic：`authenticate(username:password:)` |
@@ -85,5 +85,5 @@ A network failure is `AFError.sessionTaskFailed(URLError)`; `URLError.chromiumEr
 
 ## 响应头 / Response headers
 
-重复的响应头用 `, ` 连接；多个 `Set-Cookie` 因此可能解析不全。
-Repeated headers are joined with `, `, so several `Set-Cookie` headers may not all be parsed.
+重复的响应头用 `, ` 连接。两个 `Set-Cookie`（其中一个的 `Expires` 带逗号）经重定向保存，已测。
+Repeated headers are joined with `, `. Two `Set-Cookie` headers, one with a comma in `Expires`, are kept (tested).

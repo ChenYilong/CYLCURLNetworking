@@ -4,15 +4,14 @@ import Foundation
 /// A request that is running. `cancel()` ends it with `NSURLErrorCancelled`.
 @objc(CYLCronetTask)
 public final class CYLCronetTask: NSObject {
-    private weak var exchange: CYLExchange?
+    private let stop: () -> Void
 
-    init(_ exchange: CYLExchange) {
-        self.exchange = exchange
+    init(_ stop: @escaping () -> Void) {
+        self.stop = stop
     }
 
     @objc public func cancel() {
-        let exchange = self.exchange
-        CYLEngine.queue.async { exchange?.stop(NSURLErrorCancelled) }
+        stop()
     }
 }
 
@@ -91,6 +90,7 @@ final class CYLExchange {
             }
             if result == Cronet_RESULT_SUCCESS {
                 restartTimer()
+                if stopCode != nil { Cronet_UrlRequest_Cancel(request) }
             } else {
                 finish(error(NSURLErrorDomain, NSURLErrorBadURL, "invalid request (\(result.rawValue))"))
             }
@@ -98,8 +98,9 @@ final class CYLExchange {
     }
 
     func stop(_ code: Int) {
-        guard let request = request else { return }
+        // Also kept when the request is not created yet: `start` then cancels it.
         stopCode = code
+        guard let request = request else { return }
         Cronet_UrlRequest_Cancel(request)
     }
 

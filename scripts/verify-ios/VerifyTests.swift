@@ -1,6 +1,5 @@
 import CYLCronet
 import CYLLocalProxy
-import Network
 import WebKit
 import XCTest
 
@@ -48,9 +47,9 @@ final class CYLCronetVerifyTests: XCTestCase {
         XCTAssertEqual(text("\(base)/close", method: "POST", body: Data("hi".utf8)), "A:2", "POST body")
         XCTAssertEqual(text("\(base)/redirect-close"), "A:0", "redirect")
         XCTAssertEqual(get("\(base)/redirect-close").0?.url, "\(base)/after-redirect-close", "final URL")
-        // -200 is Chromium's ERR_CERT_COMMON_NAME_INVALID, -105 ERR_NAME_NOT_RESOLVED.
-        XCTAssertEqual(text(serverURL("wrong.cyl.test", "close")), "error CYLCronetNetwork -200", "certificate name check")
-        XCTAssertEqual(text(serverURL("nomap.cyl.test", "close")), "error CYLCronetNetwork -105", "unmapped host")
+        // -1202 is NSURLErrorServerCertificateUntrusted, -1003 NSURLErrorCannotFindHost.
+        XCTAssertEqual(text(serverURL("wrong.cyl.test", "close")), "error NSURLErrorDomain -1202", "certificate name check")
+        XCTAssertEqual(text(serverURL("nomap.cyl.test", "close")), "error NSURLErrorDomain -1003", "unmapped host")
         XCTAssertTrue(CYLCronet.engineVersion.hasPrefix("154."), "engine version \(CYLCronet.engineVersion)")
         print("CYLVERIFY engine \(CYLCronet.engineVersion)")
 
@@ -100,21 +99,6 @@ final class CYLCronetVerifyTests: XCTestCase {
         }
         wait(for: [started], timeout: 10)
         return port
-    }
-
-    func testProxyWithURLSession() throws {
-        let port = startProxy()
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.proxyConfigurations = [
-            ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!))
-        ]
-        let done = expectation(description: "request")
-        URLSession(configuration: configuration).dataTask(with: URL(string: serverURL("proxy.cyl.test", "close"))!) { data, _, error in
-            XCTAssertNil(error)
-            XCTAssertEqual(String(decoding: data ?? Data(), as: UTF8.self), "A:0")
-            done.fulfill()
-        }.resume()
-        wait(for: [done], timeout: 30)
     }
 
     @MainActor

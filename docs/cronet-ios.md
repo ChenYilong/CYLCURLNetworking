@@ -47,11 +47,14 @@ Objective-C 用 `@import CYLCronet;`：`startWithOptions:`、`setHostMappings:`�
 行为 / Behaviour:
 
 - `request` 返回 `CYLCronetTask`，可 `cancel()`。`start` 之前返回 nil，错误域 `CYLCronet`、code 1。
-- 网络错误：域 `CYLCronetNetwork`，code 是 Chromium 网络错误码（证书域名不符 `-200`，解析失败 `-105`）。取消为 `NSURLErrorCancelled`；60 秒没有进展为 `NSURLErrorTimedOut`。
+- 网络错误在 `NSURLErrorDomain`（证书域名不符 `-1202`，解析失败 `-1003`，取消 `-999`，60 秒没有进展 `-1001`）。
+  `userInfo[CYLCronet.netErrorKey]` 是 Chromium 错误码，`NSUnderlyingErrorKey` 是原始错误。107 版对证书错误给 `-999`。
 - 默认 `User-Agent` 是 `Cronet/<版本>`。
-- 不保存 Cookie，不缓存（107 版经 `URLSession` 时会保存 Cookie，升级后不会）。重定向自动跟随。带 body 但没有 `Content-Type` 时按 `application/octet-stream` 发送。
+- Cookie 自动保存在 `HTTPCookieStorage.shared` 并随请求发送，重定向时也一样。**没有 HTTP 缓存**（107 版经 `URLSession` 时
+  有 `URLCache`）。重定向自动跟随。带 body 但没有 `Content-Type` 时按 `application/octet-stream` 发送。
 - `setHostMappings` 会**新建一个引擎**（和 Android 一样）：进行中的请求在旧引擎上完成，之后的请求用新映射、新连接。
-- SNI 与证书校验仍按原域名。
+- 响应头名全小写时（HTTP/2）改写为 `Content-Type` 这种写法。Objective-C 里按其它大小写查找（旧版不区分大小写）会取不到。
+- SNI 与证书校验仍按原域名。单个请求的 `resolve` / `connectTo` 头见 [CYLCURLNetworking.md](CYLCURLNetworking.md)。
 - 0.1（Cronet 107）的 `install(into:)`（接管 `URLSession`）**已删除**：154 没有对应实现。需要让系统网络栈走 IP 直连时用 [CYLLocalProxy](cyllocalproxy.md)。
 
 需要直接用 C API 时 `import Cronet`。

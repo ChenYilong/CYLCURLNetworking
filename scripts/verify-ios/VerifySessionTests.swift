@@ -111,9 +111,46 @@ final class CYLSessionVerifyTests: XCTestCase {
     }
 
     func testCookies() async throws {
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
         _ = await text(AF.request(api("set-cookie")))
         let sent = await text(AF.request(api("get-cookie")))
         XCTAssertEqual(sent, "session=cyl")
+    }
+
+    /// The login flow: two cookies set by a 302, one with a comma in `Expires`, sent to the redirect's target.
+    func testCookiesAcrossRedirect() async throws {
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        let body = await text(AF.request(api("login"), method: .post))
+        XCTAssertTrue(body.contains("first=1") && body.contains("second=2"), "session: \(body)")
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        let done = expectation(description: "wrapper")
+        CYLCronet.request(url: api("login").absoluteString, method: "POST", headers: nil, body: nil) { response, _ in
+            let text = String(decoding: response?.body ?? Data(), as: UTF8.self)
+            XCTAssertTrue(text.contains("first=1") && text.contains("second=2"), "wrapper: \(text)")
+            XCTAssertEqual(response?.url, self.api("get-cookie").absoluteString)
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 20)
+    }
+
+    /// The task of `CYLCronet.request` cancels, and lower-case header names come back capitalized.
+    func testWrapperTask() async throws {
+        let done = expectation(description: "lower")
+        CYLCronet.request(url: api("lower").absoluteString, method: "GET", headers: nil, body: nil) { response, error in
+            XCTAssertNil(error)
+            XCTAssertEqual(response?.headers["X-Lower-Case"], "yes")
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 20)
+
+        let canceled = expectation(description: "canceled")
+        let slow: CYLCronetTask? = CYLCronet.request(url: api("slow-close").absoluteString, method: "GET",
+                                                     headers: nil, body: nil) { _, error in
+            XCTAssertEqual((error as? URLError)?.code, .cancelled)
+            canceled.fulfill()
+        }
+        slow?.cancel()
+        await fulfillment(of: [canceled], timeout: 20)
     }
 
     func testCancelAndTimeout() async throws {

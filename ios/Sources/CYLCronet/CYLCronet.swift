@@ -42,6 +42,9 @@ public final class CYLCronet: NSObject {
 
     private static let lock = NSLock()
     private static var options = CYLCronetOptions()
+    /// The `userInfo` key of an error that holds Chromium's net error code, for example -202.
+    @objc public static let netErrorKey = "CYLCronetNetError"
+
     private static var engine: CYLEngine?
     /// The running engine was started by a request, with default options: `start(options:)` may still replace it.
     private static var startedByDefault = false
@@ -80,9 +83,10 @@ public final class CYLCronet: NSObject {
         return engine?.version ?? ""
     }
 
-    /// Sends one request through Cronet. Redirects are followed. `completion` runs on a background queue. A body
-    /// without a `Content-Type` header is sent as `application/octet-stream`. No cookies or cache are kept.
-    /// The headers `resolve` and `connectTo` map this request only (see `CYLSNI`) and are not sent.
+    /// Sends one request through Cronet. Redirects are followed and cookies are kept in `HTTPCookieStorage.shared`;
+    /// nothing is cached. `completion` runs on a background queue. Errors are in `NSURLErrorDomain`, with Chromium's
+    /// code under `netErrorKey`. A body without a `Content-Type` header is sent as `application/octet-stream`. The
+    /// headers `resolve` and `connectTo` map this request only (see `CYLSNI`) and are not sent.
     /// Before `start(options:)` there is no task, and `completion` gets an error of `errorDomain`.
     @objc(requestWithURL:method:headers:body:completion:)
     @discardableResult
@@ -93,29 +97,19 @@ public final class CYLCronet: NSObject {
         body: Data?,
         completion: @escaping (CYLCronetResponse?, Error?) -> Void
     ) -> CYLCronetTask? {
-        var head: CYLHead?
-        var received = Data()
-        let done = { (response: CYLCronetResponse?, error: Error?) in
-            DispatchQueue.global().async { completion(response, error) }
-        }
-        let events = CYLExchangeEvents(
-            redirect: { _, _ in true },
-            response: { head = $0 },
-            data: { received.append($0) },
-            finish: { error in
-                if let error = error {
-                    done(nil, error)
-                } else if let head = head {
-                    done(CYLCronetResponse(url: head.url, status: head.status, headers: head.headers, body: received), nil)
-                }
-            })
         do {
-            let exchange = try makeExchange(url: url, headers: headers ?? [:], idleTimeout: 60, needsStart: true,
-                                            events: events)
-            exchange.exchange.start(method: method.isEmpty ? "GET" : method, headers: exchange.headers, body: body)
-            return CYLCronetTask(exchange.exchange)
+            guard let target = URL(string: url) else {
+                throw NSError(domain: NSURLErrorDomain, code: NSURLErrorBadURL)
+            }
+            var request = URLRequest(url: target)
+            request.httpMethod = method.isEmpty ? "GET" : method
+            request.allHTTPHeaderFields = headers
+            request.httpBody = body
+            let call = CYLCall(request: request, completion: completion)
+            try call.send()
+            return CYLCronetTask { [weak call] in call?.cancel() }
         } catch {
-            done(nil, error)
+            DispatchQueue.global().async { completion(nil, error) }
             return nil
         }
     }
@@ -175,7 +169,10 @@ public final class CYLCronet: NSObject {
         lock.unlock()
         let made = try makeExchange(url: url, headers: headers, idleTimeout: idleTimeout, events: events)
         made.exchange.start(method: method, headers: made.headers, body: body)
-        return CYLCronetTask(made.exchange)
+        let exchange = made.exchange
+        return CYLCronetTask { [weak exchange] in
+            CYLEngine.queue.async { exchange?.stop(NSURLErrorCancelled) }
+        }
     }
 
     /// `MAP host ip, MAP host ip` in Chromium's host mapping rule syntax, sorted by host. Nil for an invalid entry.

@@ -3,16 +3,15 @@ import Foundation
 /// The counterpart of Alamofire's `AF`.
 public let AF = Session.default
 
-/// Creates requests and holds what they share. From the configuration it uses `timeoutIntervalForRequest`,
-/// `httpAdditionalHeaders`, `httpShouldSetCookies` and `httpCookieStorage`; nothing else applies to Cronet.
+/// Creates requests and holds what they share.
 public class Session {
     public static let `default` = Session()
 
-    public let configuration: URLSessionConfiguration
+    public let configuration: SessionConfiguration
     public let interceptor: RequestInterceptor?
     public let redirectHandler: RedirectHandler?
 
-    public init(configuration: URLSessionConfiguration = .default, interceptor: RequestInterceptor? = nil,
+    public init(configuration: SessionConfiguration = .default, interceptor: RequestInterceptor? = nil,
                 redirectHandler: RedirectHandler? = nil) {
         self.configuration = configuration
         self.interceptor = interceptor
@@ -22,7 +21,7 @@ public class Session {
     var defaultHeaders: HTTPHeaders {
         var headers = HTTPHeaders.default
         for (name, value) in configuration.httpAdditionalHeaders ?? [:] {
-            headers.update(name: "\(name)", value: "\(value)")
+            headers.update(name: name, value: value)
         }
         return headers
     }
@@ -132,7 +131,7 @@ public class Session {
     }
 
     private static func base(_ convertible: URLConvertible, _ method: HTTPMethod, _ headers: HTTPHeaders?,
-                             _ configuration: URLSessionConfiguration) throws -> URLRequest {
+                             _ configuration: SessionConfiguration) throws -> URLRequest {
         var request = URLRequest(url: try convertible.asURL())
         request.method = method
         request.timeoutInterval = configuration.timeoutIntervalForRequest

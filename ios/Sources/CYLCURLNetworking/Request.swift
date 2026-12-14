@@ -5,8 +5,6 @@ public typealias RequestModifier = (inout URLRequest) throws -> Void
 
 /// One request: built, adapted, sent through Cronet, redirected, validated and retried. Subclasses keep the body.
 public class Request {
-    private static let redirectLimit = 20
-
     public let session: Session
     let interceptor: RequestInterceptor?
     private let make: () throws -> URLRequest
@@ -152,20 +150,13 @@ public class Request {
         resetBody()
         downloadProgress.completedUnitCount = 0
         guard let url = urlRequest.url else { return complete(.invalidURL(url: "")) }
-        var headers = urlRequest.allHTTPHeaderFields ?? [:]
-        // Cronet sets these itself, and only decodes what it asked for.
-        for name in headers.keys where ["accept-encoding", "content-length"].contains(name.lowercased()) {
-            headers[name] = nil
-        }
-        if let cookies = cookies(for: urlRequest), urlRequest.value(forHTTPHeaderField: "Cookie") == nil {
-            headers.merge(HTTPCookie.requestHeaderFields(with: cookies)) { _, new in new }
-        }
+        let headers = CYLHop.headers(of: urlRequest, cookies: cookieStorage)
         do {
             task = try CYLCronet.stream(url: url.absoluteString, method: urlRequest.httpMethod ?? "GET",
                                         headers: headers, body: Request.body(of: urlRequest),
                                         idleTimeout: urlRequest.timeoutInterval, events: events(for: attempt, url: url))
         } catch {
-            complete(.sessionTaskFailed(error: CronetErrors.urlError(error, url: url)))
+            complete(.sessionTaskFailed(error: CYLErrors.urlError(error, url: url)))
         }
     }
 
@@ -188,7 +179,7 @@ public class Request {
             },
             finish: { error in
                 onQueue {
-                    self.complete(error.map { .sessionTaskFailed(error: CronetErrors.urlError($0, url: url)) })
+                    self.complete(error.map { .sessionTaskFailed(error: CYLErrors.urlError($0, url: url)) })
                 }
             })
     }
@@ -228,21 +219,9 @@ public class Request {
         guard let current = request else { return }
         let redirected = urlResponse(head)
         redirects += 1
-        guard redirects <= Request.redirectLimit,
-              let target = URL(string: location, relativeTo: redirected.url)?.absoluteURL else {
+        guard redirects <= CYLHop.redirectLimit,
+              let next = CYLHop.redirected(current, after: redirected, to: location) else {
             return complete(.sessionTaskFailed(error: URLError(.httpTooManyRedirects)))
-        }
-        var next = current
-        next.url = target
-        let method = current.httpMethod ?? "GET"
-        if head.status == 303 && method != "HEAD" || (head.status == 301 || head.status == 302) && method == "POST" {
-            next.httpMethod = "GET"
-            next.httpBody = nil
-            next.httpBodyStream = nil
-            next.setValue(nil, forHTTPHeaderField: "Content-Type")
-        }
-        if target.host != redirected.url?.host {
-            next.setValue(nil, forHTTPHeaderField: "Authorization")
         }
         let id = attempt
         let decide: (URLRequest?) -> Void = { chosen in
@@ -263,22 +242,12 @@ public class Request {
         }
     }
 
-    private func cookies(for urlRequest: URLRequest) -> [HTTPCookie]? {
-        guard session.configuration.httpShouldSetCookies, urlRequest.httpShouldHandleCookies, let url = urlRequest.url,
-              let cookies = session.configuration.httpCookieStorage?.cookies(for: url), !cookies.isEmpty
-        else { return nil }
-        return cookies
+    private var cookieStorage: HTTPCookieStorage? {
+        session.configuration.httpShouldSetCookies ? session.configuration.httpCookieStorage : nil
     }
 
-    /// The response of one hop, after its cookies are stored.
     private func urlResponse(_ head: CYLHead) -> HTTPURLResponse {
-        let url = URL(string: head.url) ?? request!.url!
-        if session.configuration.httpShouldSetCookies && request?.httpShouldHandleCookies == true {
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: head.headers, for: url)
-            session.configuration.httpCookieStorage?.setCookies(cookies, for: url,
-                                                               mainDocumentURL: request?.mainDocumentURL)
-        }
-        return HTTPURLResponse(url: url, statusCode: head.status, httpVersion: "HTTP/1.1", headerFields: head.headers)!
+        CYLHop.response(head, to: request!, cookies: cookieStorage)
     }
 
     // MARK: Ending
