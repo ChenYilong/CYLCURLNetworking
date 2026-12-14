@@ -8,7 +8,10 @@ work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
 mkdir "$work/repo/VerifyTests"
 cp "$here/VerifyTests.swift" "$work/repo/VerifyTests/"
+mkdir "$work/repo/VerifyObjC"
+cp "$here/VerifyObjCTests.m" "$work/repo/VerifyObjC/"
 cat >> "$work/repo/Package.swift" <<'SWIFT'
+package.targets.append(.testTarget(name: "CYLVerifyObjCTests", dependencies: ["CYLCronet"], path: "VerifyObjC"))
 package.targets.append(.testTarget(name: "CYLVerifyTests", dependencies: ["CYLCronet", "CYLLocalProxy"], path: "VerifyTests"))
 SWIFT
 

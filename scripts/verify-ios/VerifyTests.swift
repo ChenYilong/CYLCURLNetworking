@@ -26,6 +26,10 @@ final class CYLCronetVerifyTests: XCTestCase {
     }
 
     func testCronetIPDirect() {
+        XCTAssertEqual(text("\(base)/close"), "error CYLCronet 1", "request before start")
+        XCTAssertEqual(CYLCronet.hostResolverRules(for: ["b.test": "2001:db8::1", "a.test": "203.0.113.1"]),
+                       "MAP a.test 203.0.113.1, MAP b.test [2001:db8::1]")
+        XCTAssertNil(CYLCronet.hostResolverRules(for: ["a.test\"": "203.0.113.1"]))
         let options = CYLCronetOptions()
         options.hostMappings = ["api.cyl.test": "127.0.0.1", "wrong.cyl.test": "127.0.0.1"]
         CYLCronet.start(options: options)
