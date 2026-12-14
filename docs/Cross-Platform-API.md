@@ -7,7 +7,7 @@ Taken from the sources; verification state per platform is in that document.
 
 | | `start` | `setHostMappings` | `request` |
 |:---|:---|:---|:---|
-| iOS | `+[CYLCronet startWithOptions:]` | 改运行中的引擎 / live update | `requestWithURL:method:headers:body:completion:` |
+| iOS | `+[CYLCronet startWithOptions:]` | 重建引擎 / new engine | `requestWithURL:method:headers:body:completion:`, returns `CYLCronetTask` |
 | Android | `CYLCronet.start(context, options)` | 重建引擎 / new engine | callback, returns `UrlRequest` |
 | Flutter | `CylCronet.start(options)` | 同原生 / as native | `Future<CylCronetResponse>` |
 | React Native | `CylCronet.start(options)` | 同原生 / as native | `Promise` |
@@ -18,7 +18,7 @@ Taken from the sources; verification state per platform is in that document.
 
 | | body | 重复响应头 / repeated headers | 错误 / errors |
 |:---|:---|:---|:---|
-| iOS | `NSData` | 系统合并 / joined by the system | `NSError` |
+| iOS | `NSData` | `, ` | `NSError` |
 | Android | `ByteArray` | `List<String>` | `Throwable` |
 | Flutter | `Uint8List` | `, ` | `network`, `invalid_argument`, `not_started` |
 | React Native | base64 | `, ` | `network`, `not_started`；`invalid_argument` 仅 Android / Android only |
@@ -33,7 +33,7 @@ Taken from the sources; verification state per platform is in that document.
 | 未 `start` 请求 / request first | 回调错误，域 `CYLCronet`，返回 nil / error, nil task | `IllegalStateException` |
 | 非法映射 / invalid mapping | 静默忽略 / silently ignored | `IllegalArgumentException` |
 
-| 改映射后已有连接 / open connections after a new mapping | 继续复用 / kept in use | 新引擎不带旧连接 / not carried over |
-| 证书被拒 / rejected certificate | `-999` | `ERR_CERT_*` |
+| 改映射后已有连接 / open connections after a new mapping | 新引擎不带旧连接 / not carried over | 新引擎不带旧连接 / not carried over |
+| 证书被拒 / rejected certificate | `CYLCronetNetwork` `-200`… | `ERR_CERT_*` |
 
 WebView 代理 / proxy: iOS `CYLLocalProxy` (17+)、Android `cyllocalproxy`，见 [cyllocalproxy.md](cyllocalproxy.md)。

@@ -98,7 +98,7 @@ WKWebView / Android WebView
 | --- | --- | --- | --- |
 | 离线资源（需求 A） | `WKURLSchemeHandler`，`app://` 协议 | `WebViewAssetLoader`，`https://appassets.androidplatform.net` | 放在 CYLWebViewController / 业务侧，本仓库不需要 |
 | WebView 在线流量 HTTPDNS（需求 B） | iOS 17+ `proxyConfigurations` → `CYLLocalProxy`（Network.framework） | `ProxyController` → `CYLLocalProxy`（Java socket） | **已实现**：`ios/Sources/CYLLocalProxy`、`android/cyllocalproxy`，见 [cyllocalproxy.md](cyllocalproxy.md) |
-| 原生 / Flutter / RN 请求 | `CYLCronet`（Cronet 107） | `cylcronet`（Cronet 155） | 已有 |
+| 原生 / Flutter / RN 请求 | `CYLCronet`（Cronet 154） | `cylcronet`（Cronet 155） | 已有 |
 | 低版本兜底 | iOS ≤16：现有 `NSURLProtocol` + Ajax hook | WebView 不支持 PROXY_OVERRIDE：`shouldInterceptRequest` + `cylcronet` | CYLWebViewController 已有 / 待做 |
 
 两端前端 origin 不一致（`app://localhost` 与 `https://appassets.androidplatform.net`）。如果前端希望两端一样，可以两端都用"本地 HTTP Server + `http://127.0.0.1:port`"，代价是第 1.1、2.1 节的那些坑。一般建议前端用相对路径，不写死 origin。

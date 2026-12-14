@@ -385,3 +385,13 @@ let package = Package(
 
 换用它或自编的 154 都需要改封装层：`CYLCronet` 用 C API 重写；域名映射改为启动参数 `experimental_options` 里的
 `HostResolverRules`（运行时改映射要重建引擎）；`install(into:)` 接管 `URLSession` 没有现成对应实现。
+
+## 附：升级到 154 的结果（2026-12-15）
+
+采用上面的结论：从 `SagerNet/naiveproxy` 提交 `7078e4ca` 自行编译 `154.0.8037.49`，替换 107。用法与限制见
+[cronet-ios.md](cronet-ios.md)，本附录之前关于 iOS 107 的内容是升级前的记录。
+
+- 链接缺陷按源码修正（`base/features.cc`），没有用空实现顶替。
+- 静态库打成只导出 `Cronet_*` 的动态 framework，约 20 MB（原 107 目录约 21 MB）。
+- `HostResolverRules` 启动参数在 154 上生效（107 iOS 不生效）。
+- Cronet C API 默认开启内存缓存，封装层已关闭。

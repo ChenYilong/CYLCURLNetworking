@@ -7,13 +7,15 @@
 | 平台 | 底层 | IP 直连（SNI 正确） | 本仓库内容 | 本环境验证结果 | 可行性 |
 | --- | --- | --- | --- | --- | --- |
 | Android | Cronet **155.0.8059.16**（Google Maven `cronet-embedded:500.1.0`，持续更新） | ✅ HostResolverRules；运行时更新需重建引擎 | `Binaries/android/maven`（Maven 镜像）+ `android/cylcronet`（Kotlin 封装 `com.chenyilong:cylcronet:0.1.0`） | ✅ 单元测试 + Android 15 模拟器实测 IP 直连（源码构建；已发布的 0.1.0 AAR 缺权限声明） | **可行，推荐** |
-| iOS | Cronet **107.0.5304.114**（官方最后一版 iOS 预编译包，2022-11） | ✅ `setHostResolverRulesForTesting:`（启动时和运行时）；`HostResolverRules` 实验参数无效 | `Binaries/ios`（XCFramework）+ `Package.swift`（产品 `Cronet`、`CYLCronet`） | ✅ 模拟器、真机 SDK 编译通过；iOS 27.2 模拟器实测 IP 直连。真机未测 | **技术上可行，但版本冻结在 107**，不建议上线 |
+| iOS | Cronet **154.0.8037.49**（本仓库从 naiveproxy 源码编译，C API） | ✅ 启动参数 `HostResolverRules`；运行时改映射重建引擎 | `Binaries/ios`（XCFramework）+ `Package.swift`（产品 `Cronet`、`CYLCronet`），Swift 封装 | ✅ iOS 27.2 模拟器实测；真机只编译 | **可行** |
 | Flutter | 调用上面两者 | 同 Android / iOS | `packages/flutter/cyl_cronet`（MethodChannel） | ✅ `flutter analyze`、Dart 单元测试、示例 App 测试、Android APK 构建 | **可行** |
 | React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS；iOS 为 Swift） | ✅ TypeScript 编译 + 3 个 JS 测试 + Android 模块编译；iOS 27.2 模拟器实测（App target 需直接依赖 `Cronet`） | **可行** |
 | 微信小程序 | `wx.request`（微信客户端网络栈） | ❌ 不可能：不能加载原生代码，域名需在白名单，IP 请求过不了 TLS 校验 | `packages/miniprogram`（同名 API，`setHostMappings` 只告警） | ✅ 4 个 node 测试（模拟 `wx`） | **只能做 API 对齐，没有 Cronet 能力** |
 | 鸿蒙 NEXT | 系统 RCP（Remote Communication Kit），不是 Cronet | ✅（按文档）RCP 静态 DNS 规则，端口固定 443 | `packages/harmonyos/cyl_cronet`（ArkTS HAR） | ⚠️ DevEco 6.0.1 编译通过，未运行 | **接口可编译，行为待设备验证** |
 
-一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过，Flutter / RN 的 iOS 端也已实测；iOS 受限于 Cronet 107 无法升级；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
+一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过，Flutter / RN 的 iOS 端也已实测；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
+
+> 2026-12-15：iOS 从官方 107 换成自行编译的 154（[cronet-ios.md](cronet-ios.md)）。下文提到 107 的段落是升级前的记录。
 
 ## 统一 API
 

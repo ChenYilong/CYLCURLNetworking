@@ -3,7 +3,7 @@
 Cronet (Chromium's network stack) for Flutter on Android and iOS, with IP direct connection.
 
 - Android: calls `com.chenyilong:cylcronet` (Cronet 155) from `Binaries/android/maven` in this repository.
-- iOS: calls the `CYLCronet` product of this repository's Swift package (Cronet 107). Needs `flutter config --enable-swift-package-manager`.
+- iOS: calls the `CYLCronet` product of this repository's Swift package (Cronet 154). Needs `flutter config --enable-swift-package-manager`.
 
 ```dart
 await CylCronet.start(const CylCronetOptions(hostMappings: {'api.example.com': '203.0.113.10'}));

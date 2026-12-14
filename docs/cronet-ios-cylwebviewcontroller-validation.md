@@ -8,6 +8,8 @@
 > - 本仓库的 cronet-ios 包（[cronet-ios.md](cronet-ios.md)，Cronet 107.0.5304.114）
 > - Chromium `main` 分支（raw.githubusercontent.com，2026-12-14 检查）
 
+> **2026-12-15 更新**：本仓库的 iOS Cronet 已换成自编的 154，`installIntoSessionConfiguration:` 不再存在（[cronet-ios.md](cronet-ios.md)）。下文基于 107 的 `NSURLSession` 接入草图已不适用。
+
 ## 结论
 
 **技术上可行，但不建议作为 CYLWebViewController 的主方案；可以作为可选的传输层插件做验证。**
