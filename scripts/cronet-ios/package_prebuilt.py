@@ -16,6 +16,8 @@ standard library is needed.
 
 Usage:
   scripts/cronet-ios/package_prebuilt.py [--version 107.0.5304.114] [--out out] [--with-dsym]
+
+--out must resolve to a directory under the current directory.
 """
 
 import argparse
