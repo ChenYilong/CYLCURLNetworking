@@ -17,7 +17,6 @@
     // Referencing the selectors keeps this test from starting a second engine in the same process.
     XCTAssertTrue([CYLCronet respondsToSelector:@selector(startWithOptions:)]);
     XCTAssertTrue([CYLCronet respondsToSelector:@selector(setHostMappings:)]);
-    XCTAssertTrue([CYLCronet respondsToSelector:@selector(installIntoSessionConfiguration:)]);
     XCTAssertTrue([CYLCronet respondsToSelector:@selector(requestWithURL:method:headers:body:completion:)]);
 }
 

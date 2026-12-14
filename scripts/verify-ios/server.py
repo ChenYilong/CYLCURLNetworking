@@ -50,6 +50,7 @@ def serve(address, family, name):
 
     class Server(ThreadingHTTPServer):
         address_family = family
+        request_queue_size = 128  # the default of 5 resets connections when a test sends 40 requests at once
 
         def handle_error(self, request, client_address):
             log(f"{name} connection error: {sys.exc_info()[1]}")
