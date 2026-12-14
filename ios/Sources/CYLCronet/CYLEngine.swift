@@ -26,15 +26,19 @@ final class CYLEngine {
         Cronet_EngineParams_enable_http2_set(params, options.enableHttp2)
         Cronet_EngineParams_enable_brotli_set(params, options.enableBrotli)
         Cronet_EngineParams_http_cache_mode_set(params, Cronet_EngineParams_HTTP_CACHE_MODE_DISABLED)
+        let engine: Cronet_EnginePtr = Cronet_Engine_Create()
+        // The C API sends exactly what it is given, so without this no User-Agent header would be sent.
         if let userAgent = options.userAgent, !userAgent.isEmpty {
             Cronet_EngineParams_user_agent_set(params, userAgent)
+        } else {
+            // The default of this build is only the version; Google's builds send "Cronet/<version>".
+            Cronet_EngineParams_user_agent_set(params, "Cronet/" + String(cString: Cronet_Engine_GetDefaultUserAgent(engine)))
         }
         if let rules = rules, !rules.isEmpty {
             // The rules were checked character by character, so they need no JSON escaping.
             Cronet_EngineParams_experimental_options_set(
                 params, "{\"HostResolverRules\":{\"host_resolver_rules\":\"\(rules)\"}}")
         }
-        let engine: Cronet_EnginePtr = Cronet_Engine_Create()
         guard Cronet_Engine_StartWithParams(engine, params) == Cronet_RESULT_SUCCESS else {
             Cronet_Engine_Destroy(engine)
             return nil

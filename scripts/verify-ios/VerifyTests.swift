@@ -5,12 +5,12 @@ import WebKit
 import XCTest
 
 /// The test server's address for one of the certificate's (or a wrong) host names.
-private func serverURL(_ host: String, _ path: String) -> String {
+private func serverURL(_ host: String, _ page: String) -> String {
     var components = URLComponents()
     components.scheme = "https"
     components.host = host
     components.port = 18443
-    components.path = path
+    components.path = page.isEmpty ? "" : "/" + page
     return components.string ?? ""
 }
 
@@ -49,8 +49,8 @@ final class CYLCronetVerifyTests: XCTestCase {
         XCTAssertEqual(text("\(base)/redirect-close"), "A:0", "redirect")
         XCTAssertEqual(get("\(base)/redirect-close").0?.url, "\(base)/after-redirect-close", "final URL")
         // -200 is Chromium's ERR_CERT_COMMON_NAME_INVALID, -105 ERR_NAME_NOT_RESOLVED.
-        XCTAssertEqual(text(serverURL("wrong.cyl.test", "/close")), "error CYLCronetNetwork -200", "certificate name check")
-        XCTAssertEqual(text(serverURL("nomap.cyl.test", "/close")), "error CYLCronetNetwork -105", "unmapped host")
+        XCTAssertEqual(text(serverURL("wrong.cyl.test", "close")), "error CYLCronetNetwork -200", "certificate name check")
+        XCTAssertEqual(text(serverURL("nomap.cyl.test", "close")), "error CYLCronetNetwork -105", "unmapped host")
         XCTAssertTrue(CYLCronet.engineVersion.hasPrefix("154."), "engine version \(CYLCronet.engineVersion)")
         print("CYLVERIFY engine \(CYLCronet.engineVersion)")
 
@@ -109,7 +109,7 @@ final class CYLCronetVerifyTests: XCTestCase {
             ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!))
         ]
         let done = expectation(description: "request")
-        URLSession(configuration: configuration).dataTask(with: URL(string: serverURL("proxy.cyl.test", "/close"))!) { data, _, error in
+        URLSession(configuration: configuration).dataTask(with: URL(string: serverURL("proxy.cyl.test", "close"))!) { data, _, error in
             XCTAssertNil(error)
             XCTAssertEqual(String(decoding: data ?? Data(), as: UTF8.self), "A:0")
             done.fulfill()
@@ -126,7 +126,7 @@ final class CYLCronetVerifyTests: XCTestCase {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         let delegate = Loaded(expectation(description: "page"))
         webView.navigationDelegate = delegate
-        webView.load(URLRequest(url: URL(string: serverURL("proxy.cyl.test", "/webview-close"))!))
+        webView.load(URLRequest(url: URL(string: serverURL("proxy.cyl.test", "webview-close"))!))
         wait(for: [delegate.done], timeout: 60)
         XCTAssertNil(delegate.error)
     }

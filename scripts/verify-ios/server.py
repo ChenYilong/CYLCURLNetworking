@@ -20,7 +20,7 @@ def handler(name):
         def reply(self):
             length = int(self.headers.get("Content-Length") or 0)
             received = self.rfile.read(length)
-            log(f"{name} {self.command} {self.path} host={self.headers.get('Host')}")
+            log(f"{name} {self.command} {self.path} host={self.headers.get('Host')} ua={self.headers.get('User-Agent')}")
             if self.path.startswith("/redirect"):
                 self.send_response(302)
                 self.send_header("Location", "/after-redirect-close")
