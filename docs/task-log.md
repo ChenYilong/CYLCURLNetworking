@@ -19,3 +19,14 @@
   counterpart are gone from the repository. 60 = rules and core documents rewritten.
 - **Status / 状态:** 90. Rules and documents rewritten; code unchanged; build fails (see [Issues.md](Issues.md)).
   `TODO` (10): the owner decides whether to remove the copied files that have no counterpart here (untracked on disk).
+
+## TODO (2026-12-15): adapt the remaining uncommitted documents, commit and push
+
+- **Context / 背景:** copied documents are still on disk, untracked (listed in `.git/info/exclude`).
+- **Prompt (verbatim):** 改造完 所有未提交的本地文档 并提交 push
+- **Prompt (English):** Finish adapting all the uncommitted local documents, then commit and push.
+- **Requirements:** each copied document is rewritten from this repository's code, or removed from `docs/` when it has
+  no counterpart. `docs/todo/` stays local: it holds private notes of other projects and this repository is public.
+- **Rubric:** 100 = no copied document left in `docs/` except `docs/todo/`, links resolve, pushed. 60 = per-platform
+  usage documents written.
+- **Status / 状态:** in progress.
