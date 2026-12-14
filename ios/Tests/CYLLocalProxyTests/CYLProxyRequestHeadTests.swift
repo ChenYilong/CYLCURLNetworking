@@ -22,7 +22,7 @@ final class CYLProxyRequestHeadTests: XCTestCase {
         XCTAssertFalse(r.isConnect)
         XCTAssertEqual(r.host, "Example.com")
         XCTAssertEqual(r.port, 8080)
-        XCTAssertEqual(r.path, "/a?c=1")
+        XCTAssertEqual(r.path.split(separator: "/", omittingEmptySubsequences: false), ["", "a?c=1"])
         let q = try XCTUnwrap(parse("GET http://example.com?x HTTP/1.1\r\n\r\n"))
         XCTAssertEqual(q.port, 80)
         XCTAssertEqual(q.path, "/?x")
