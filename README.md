@@ -33,6 +33,7 @@ Docs:
 
 - [docs/cross-platform-feasibility.md](docs/cross-platform-feasibility.md): feasibility on every platform, what was verified, risks
 - [docs/cronet-ios.md](docs/cronet-ios.md): iOS Cronet usage and repackaging
+- [docs/webview-local-server-research.md](docs/webview-local-server-research.md): local server vs. local CONNECT proxy for WKWebView / Android WebView (Vapor, GCDWebServer, NanoHTTPD, WebViewAssetLoader…)
 - [docs/chromium-cronet-research.md](docs/chromium-cronet-research.md): research on building and distributing Chromium/Cronet
 - [docs/cronet-ios-cylwebviewcontroller-validation.md](docs/cronet-ios-cylwebviewcontroller-validation.md): Cronet in CYLWebViewController
 
