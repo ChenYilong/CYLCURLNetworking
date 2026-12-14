@@ -4,6 +4,7 @@
 |:---|:---|:---|
 | [cross-platform-feasibility.md](cross-platform-feasibility.md) | 各平台可行性与风险 | Feasibility and risks per platform |
 | [cronet-ios.md](cronet-ios.md) | iOS Cronet 用法与打包 | iOS Cronet usage and packaging |
+| [CYLCURLNetworking.md](CYLCURLNetworking.md) | Alamofire 风格 Swift 接口与 SNI | Alamofire-style Swift API and SNI |
 | [cyllocalproxy.md](cyllocalproxy.md) | WebView HTTPDNS 本地代理 | Local proxy for WebView HTTPDNS |
 | [webview-local-server-research.md](webview-local-server-research.md) | 本地服务器与代理调研 | Local server vs. proxy research |
 | [chromium-cronet-research.md](chromium-cronet-research.md) | Cronet 构建与分发调研 | Building and distributing Cronet |

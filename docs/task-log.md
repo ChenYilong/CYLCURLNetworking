@@ -104,8 +104,21 @@
 - **English:** Adapt Alamofire to Cronet on iOS: Alamofire's public API stays, Cronet does the work instead of
   `URLSession`. Add SNI interfaces like zhtut/SSURLSession's readme (`resolve` / `connectTo` headers). Calls go through
   CYLCURLNetworking down to Cronet. The SPM library is called `CYLCURLNetworking`.
-- **Rubric:** 100 = `import CYLCURLNetworking` gives the Alamofire API running on Cronet; `resolve` and `connectTo`
-  work with the right SNI; request, upload, download, redirect, cancel, validation, cookies and errors are tested on a
-  simulator; a table states what is mapped and what Cronet cannot do.
-- **Status / 状态:** 0.
-
+- **Follow-up (verbatim) / 追加:** "不走不保留真正的 Alamofire，不用走 Cronet 的 URLProtocol。直接采用新的网络库CYLCURLNetworking，api模仿Alamofire，底层实现直接调用Cronet"
+- **English:** Do not keep the real Alamofire and do not use a `URLProtocol`. Write the new library CYLCURLNetworking
+  with an API that imitates Alamofire's, calling Cronet directly.
+- **Rubric:** 100 = no Alamofire dependency; `import CYLCURLNetworking` offers the Alamofire-named API on Cronet;
+  `resolve` and `connectTo` work with the right SNI; request, upload, download, redirect, retry, cancel, validation,
+  cookies and errors are tested on a simulator; a table states what matches Alamofire and what does not.
+- **Status / 状态:** 80. `scripts/verify-ios` passes on an iOS 27.2 simulator. `verify-flutter` did not start (`flutter`
+  not on the path, exit 127) and `verify-react-native` has no result yet. The map is in
+  [CYLCURLNetworking.md](CYLCURLNetworking.md). Not run on a device.
+- **Follow-up 2 (verbatim) / 追加:** "修复以下使用方需要改的地方，默认实现无须集成方修改： 。 2. 不再保存 Cookie。原来的封装层会保存，依赖登录 Cookie 的
+  App 会受影响。（需要修复为自动cookie保存） 3. request 返回值改为可取消的 CYLCronetTask。 4. 网络错误改为 CYLCronetNetwork 域加
+  Chromium 错误码。"
+- **English:** Fix the changes integrators would have to make, so that they change nothing: keep cookies
+  automatically again, `request`'s return value, and the network error domain. (Item 1 is left empty: iOS 15 and
+  `install(into:)`, already accepted.)
+- **Rubric:** 100 = callers of the old wrapper compile and behave the same without edits: cookies are kept, also
+  across a redirect; `request` returns a `URLSessionDataTask`; errors are `NSURLErrorDomain`; iOS, Flutter and React
+  Native checks pass.
