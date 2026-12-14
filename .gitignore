@@ -1,0 +1,6 @@
+docs/todo/
+._*
+.DS_Store
+.claude/.cc-writes
+xcuserdata/
+*.xcuserstate
