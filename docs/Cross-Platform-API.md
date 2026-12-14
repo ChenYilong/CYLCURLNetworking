@@ -21,7 +21,7 @@ Taken from the sources; verification state per platform is in that document.
 | iOS | `NSData` | 系统合并 / joined by the system | `NSError` |
 | Android | `ByteArray` | `List<String>` | `Throwable` |
 | Flutter | `Uint8List` | `, ` | `network`, `invalid_argument`, `not_started` |
-| React Native | base64 | `, ` | `network`；另两个仅 Android / others Android only |
+| React Native | base64 | `, ` | `network`, `not_started`；`invalid_argument` 仅 Android / Android only |
 | HarmonyOS | `ArrayBuffer` | `, ` | `Error` |
 | Mini program | `ArrayBuffer` | `, ` | `network`, `not_started` |
 
@@ -30,7 +30,7 @@ Taken from the sources; verification state per platform is in that document.
 | 情况 / Case | iOS | Android |
 |:---|:---|:---|
 | 重复 `start` / second `start` | 忽略 / ignored | 重建引擎 / new engine |
-| 未 `start` 请求 / request first | `NSAssert` | `IllegalStateException` |
+| 未 `start` 请求 / request first | 回调错误，域 `CYLCronet`，返回 nil / error, nil task | `IllegalStateException` |
 | 非法映射 / invalid mapping | 静默忽略 / silently ignored | `IllegalArgumentException` |
 
 | 改映射后已有连接 / open connections after a new mapping | 继续复用 / kept in use | 新引擎不带旧连接 / not carried over |

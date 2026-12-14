@@ -41,13 +41,13 @@ dependencies: [
 targets: [
     .target(name: "YourTarget", dependencies: [
         .product(name: "Cronet", package: "CYLCURLNetworking"),
-        // 或者用封装层（Objective-C，带 IP 直连映射）：
+        // 或者用封装层（Swift，带 IP 直连映射）：
         // .product(name: "CYLCronet", package: "CYLCURLNetworking"),
     ]),
 ]
 ```
 
-`CYLCronet`（`ios/Sources/CYLCronet`）是 Flutter / React Native 插件在 iOS 上调用的同一层：`startWithOptions:`、`setHostMappings:`、`installIntoSessionConfiguration:`、`requestWithURL:method:headers:body:completion:`。已用 Xcode 27.2 编译，并在 iOS 27.2 模拟器上验证（见 [cross-platform-feasibility.md](cross-platform-feasibility.md)）。
+`CYLCronet`（`ios/Sources/CYLCronet`）是用 Swift 写的封装层，Flutter / React Native 插件在 iOS 上调用的就是它。Swift 名称：`start(options:)`、`setHostMappings(_:)`、`install(into:)`、`request(url:method:headers:body:completion:)`、`hostResolverRules(for:)`。Objective-C 用 `@import CYLCronet;`，selector 与原来一致：`startWithOptions:`、`setHostMappings:`、`installIntoSessionConfiguration:`、`requestWithURL:method:headers:body:completion:`。`start` 之前调用 `request`：返回 nil，回调得到域为 `CYLCronet`、code 1 的错误。已用 Xcode 27.2 编译，并在 iOS 27.2 模拟器上验证（见 [cross-platform-feasibility.md](cross-platform-feasibility.md)）。
 
 Xcode 中：File → Add Package Dependencies… → 填写本仓库地址并选择上面的分支。
 

@@ -14,6 +14,5 @@ await CylCronet.setHostMappings({'api.example.com': '203.0.113.11'});
 
 - `body` 是 `Uint8List`；重复响应头用 `, ` 合并。 / Bytes in and out; repeated headers are joined.
 - 失败抛 `PlatformException`，`code`: `network`、`invalid_argument`、`not_started`。 / Failures carry those codes.
-- iOS 上未 `start` 就请求不会返回 `not_started`，而是触发 `NSAssert`。 / On iOS a request before `start` hits an
-  assertion instead.
+- iOS 和 Android 上未 `start` 就请求都返回 `not_started`。 / Both return that code for a request before `start`.
 - iOS 依赖 Flutter 的 SPM 集成：`flutter config --enable-swift-package-manager`。 / iOS needs Flutter's SPM support.
