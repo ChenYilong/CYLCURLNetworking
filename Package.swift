@@ -2,17 +2,11 @@
 //
 // Cronet (Chromium network stack) for iOS, distributed as a binary XCFramework.
 //
-// The XCFramework zips are NOT stored in git: they are attached to this
-// repository's GitHub Release `cronet-ios-<version>` and built by
-// scripts/cronet-ios/package_prebuilt.py (the SHA-256 below is that script's
-// output and must match the uploaded asset byte for byte).
-//
-// See docs/cronet-ios.md.
+// The XCFramework is stored in this repository at Binaries/ios/Cronet.xcframework
+// (Cronet 107.0.5304.114, repackaged from Google's official prebuilt builds by
+// scripts/cronet-ios/package_prebuilt.py). See docs/cronet-ios.md.
 
 import PackageDescription
-
-let cronetVersion = "107.0.5304.114"
-let releaseBase = "https://github.com/ChenYilong/CYLCURLNetworking/releases/download/cronet-ios-\(cronetVersion)"
 
 let package = Package(
     name: "Cronet",
@@ -27,8 +21,7 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "Cronet",
-            url: "\(releaseBase)/Cronet.xcframework.zip",
-            checksum: "06dc00f4ad68cb61e86e43dd0ff9c0faeac9be226e15608541fd68507d793b34"
+            path: "Binaries/ios/Cronet.xcframework"
         ),
     ]
 )

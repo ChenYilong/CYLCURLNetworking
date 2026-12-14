@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.chromium.net</groupId>
+  <artifactId>cronet-bundled</artifactId>
+  <version>500.1.0</version>
+  <packaging>aar</packaging>
+  <dependencies>
+    <dependency>
+      <groupId>org.chromium.net</groupId>
+      <artifactId>cronet</artifactId>
+      <version>[500.1.0]</version>
+      <scope>compile</scope>
+      <type>aar</type>
+    </dependency>
+    <dependency>
+      <groupId>org.chromium.net</groupId>
+      <artifactId>cronet-embedded</artifactId>
+      <version>[500.1.0]</version>
+      <scope>compile</scope>
+      <type>aar</type>
+    </dependency>
+  </dependencies>
+  <name>Cronet (Bundled)</name>
+  <description>Bundled variant of Cronet. This artifact contains the entire Cronet library itself for direct embedding, and enables the corresponding Provider.</description>
+  <url>https://developer.android.com/develop/connectivity/cronet</url>
+  <licenses>
+    <license>
+      <name>Chromium License and licenses of built-in dependencies</name>
+      <url>https://chromium.googlesource.com/chromium/src/+/refs/heads/main/LICENSE</url>
+      <distribution>repo</distribution>
+      <comments>For the full set of licenses, see the LICENSE file inside the AAR, under the "Cronet:" heading.</comments>
+    </license>
+  </licenses>
+  <scm>
+    <connection>scm:git:https://chromium.googlesource.com/chromium/src</connection>
+    <developerConnection>scm:git:https://chromium.googlesource.com/chromium/src</developerConnection>
+    <url>https://chromium.googlesource.com/chromium/src.git</url>
+  </scm>
+</project>
