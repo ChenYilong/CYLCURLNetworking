@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Cronet",
-    platforms: [.iOS(.v12), .macOS(.v10_15)],
+    platforms: [.iOS(.v15), .macOS(.v10_15)],
     products: [
         .library(name: "Cronet", targets: ["Cronet"]),
         .library(name: "CYLCronet", targets: ["CYLCronet"]),
