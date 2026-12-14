@@ -1,0 +1,72 @@
+# Agent rules for CYLCURLNetworking (any tool)
+
+CYLCURLNetworking is the networking library for CYLWeb on every platform, built on Cronet with IP direct connection
+(HTTPDNS). `README.md` has the platform table. The repository also keeps the 2017 Objective-C libcurl layer (legacy).
+
+## Behavioral guidelines: read in full first (tag: `behavioral`)
+
+- **Read [`docs/instructions/behavioral.md`](docs/instructions/behavioral.md) in full before any task.**
+
+## Before touching code
+
+- `README.md` lists platforms and their state; `docs/README.md` is the document index.
+- Cronet (current): `Package.swift`, `ios/`, `android/`, `packages/`, prebuilt artifacts in `Binaries/`.
+- libcurl (legacy): `CYLCURLNetworking/` and `CYLCURLNetworkingDemo/`; `docs/Issues.md` lists why the demo does not
+  build. Xcode compiles the root `CYLCURLNetworking/` and links the binaries under the demo's copy.
+- When code and `docs/` disagree, code wins. Fix the document in the same change.
+
+## Tasks (tag: `task-workflow`)
+
+- List other sessions first, record the task in `docs/task-log.md` before starting, score it, `DONE` only at 100.
+
+## Documentation (tag: `documentation`)
+
+- Bilingual (Chinese and English). A new API, fix or limit updates its document in the same change.
+
+## Code (tag: `code`)
+
+- Fix bugs in the library, never only in the demo. Do not add secrets or account IDs.
+
+## macOS builds (tag: `macos`)
+
+- Build from an APFS copy under `/tmp/xpr` with new derived data; use your own simulator by UDID.
+
+## Testing (tag: `testing`)
+
+- There is no CI. Build and test locally before pushing, and say what could not be verified.
+
+## CI and CD (tag: `ci-cd`)
+
+- No CI workflow yet. Verify on this machine first, then ask a related session, wait for remote results last.
+
+## Memory (tag: `memory`)
+
+- Before `/claude-mem:learn-codebase`, read [`docs/learn-codebase/README.md`](docs/learn-codebase/README.md) in full.
+
+## Git and pull requests (tag: `git`)
+
+- **Read [`docs/instructions/git.md`](docs/instructions/git.md) in full before any git operation.**
+
+## Finding a document (tag: `docs-lookup`)
+
+- Use memory and conversation context first; if still unclear, create a new document instead of searching.
+
+## Reply greeting (tag: `reply-greeting`)
+
+- Start every reply with `Hi, <OS>/CYLCURLNetworking:`.
+
+## Tag reference
+
+| Tag | Full rule | When to read |
+|:---|:---|:---|
+| `behavioral` | [behavioral.md](docs/instructions/behavioral.md) | Every task, in full |
+| `task-workflow` | [task-workflow.md](docs/instructions/task-workflow.md) | Starting a task |
+| `documentation` | [documentation.md](docs/instructions/documentation.md) | Editing documents |
+| `code` | [code.md](docs/instructions/code.md) | Editing code |
+| `macos` | [macos.md](docs/instructions/macos.md) | Building or running |
+| `testing` | [testing.md](docs/instructions/testing.md) | Verifying |
+| `ci-cd` | [ci-cd.md](docs/instructions/ci-cd.md) | A task needs build or CI results |
+| `memory` | [README.md](docs/learn-codebase/README.md) | Before learn-codebase |
+| `git` | [git.md](docs/instructions/git.md) | Before any git operation, in full |
+| `docs-lookup` | [docs-lookup.md](docs/instructions/docs-lookup.md) | A prompt names no document |
+| `reply-greeting` | [reply-greeting.md](docs/instructions/reply-greeting.md) | Unsure about the greeting |

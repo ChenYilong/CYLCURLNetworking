@@ -7,3 +7,9 @@ android/local.properties
 android/.kotlin/
 .build/
 .swiftpm/
+docs/todo/
+._*
+.DS_Store
+.claude/.cc-writes
+xcuserdata/
+*.xcuserstate

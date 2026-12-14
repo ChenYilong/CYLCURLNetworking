@@ -1,0 +1,36 @@
+# Cross-platform API / 跨平台接口
+
+按源码整理；各平台验证状态见 [cross-platform-feasibility.md](cross-platform-feasibility.md)。
+Taken from the sources; verification state per platform is in that document.
+
+## Calls / 调用
+
+| | `start` | `setHostMappings` | `request` |
+|:---|:---|:---|:---|
+| iOS | `+[CYLCronet startWithOptions:]` | 改运行中的引擎 / live update | `requestWithURL:method:headers:body:completion:` |
+| Android | `CYLCronet.start(context, options)` | 重建引擎 / new engine | callback, returns `UrlRequest` |
+| Flutter | `CylCronet.start(options)` | 同原生 / as native | `Future<CylCronetResponse>` |
+| React Native | `CylCronet.start(options)` | 同原生 / as native | `Promise` |
+| HarmonyOS | `CylCronet.start(options)` (sync) | 重建会话 / new session | `Promise` |
+| Mini program | `start(options)` | 忽略 / ignored | `Promise` |
+
+## Response / 响应
+
+| | body | 重复响应头 / repeated headers | 错误 / errors |
+|:---|:---|:---|:---|
+| iOS | `NSData` | 系统合并 / joined by the system | `NSError` |
+| Android | `ByteArray` | `List<String>` | `Throwable` |
+| Flutter | `Uint8List` | `, ` | `network`, `invalid_argument`, `not_started` |
+| React Native | base64 | `, ` | `network`；另两个仅 Android / others Android only |
+| HarmonyOS | `ArrayBuffer` | `, ` | `Error` |
+| Mini program | `ArrayBuffer` | `, ` | `network`, `not_started` |
+
+## Differences / 差异
+
+| 情况 / Case | iOS | Android |
+|:---|:---|:---|
+| 重复 `start` / second `start` | 忽略 / ignored | 重建引擎 / new engine |
+| 未 `start` 请求 / request first | `NSAssert` | `IllegalStateException` |
+| 非法映射 / invalid mapping | 静默忽略 / silently ignored | `IllegalArgumentException` |
+
+WebView 代理 / proxy: iOS `CYLLocalProxy` (17+)、Android `cyllocalproxy`，见 [cyllocalproxy.md](cyllocalproxy.md)。
