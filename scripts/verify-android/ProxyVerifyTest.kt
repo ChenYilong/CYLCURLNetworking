@@ -23,7 +23,8 @@ class ProxyVerifyTest {
     fun webViewThroughProxy() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val proxy = CYLLocalProxy()
-        proxy.setHostMappings(mapOf("proxy.cyl.test" to "10.0.2.2"))
+        val serverIp = requireNotNull(InstrumentationRegistry.getArguments().getString("serverIp"))
+        proxy.setHostMappings(mapOf("proxy.cyl.test" to serverIp))
         proxy.start()
         val applied = CountDownLatch(1)
         instrumentation.runOnMainSync {
@@ -59,7 +60,7 @@ class ProxyVerifyTest {
         val finished = loaded.await(60, TimeUnit.SECONDS)
         assertTrue("page loaded ${failure.orEmpty()}", finished)
         assertEquals(null, failure)
-        assertEquals("\"A:\"", page)
+        assertEquals("\"A:0\"", page)
         proxy.stop()
     }
 }
