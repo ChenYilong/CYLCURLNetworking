@@ -24,7 +24,7 @@ root certificate: use your own simulator, booted.
 | Script | Purpose | Use it when | Parameters | To change it |
 |:---|:---|:---|:---|:---|
 | `verify-ios/run.sh` | Cronet IP direct connection and local proxy on a simulator; 8 parser tests; Objective-C names | `ios/` or `Package.swift` changed; a new Cronet iOS build; CI for iOS | `<simulator UDID>` | Add assertions to `VerifyTests.swift` or `VerifyObjCTests.m` |
-| `verify-ios/server.py` | Local TLS server: body `A` on 127.0.0.1, `B` on ::1, logs every SNI. Used by the other `run.sh` files | A check needs another response | `<port> <cert> <key> <log file>` | `do_GET` handles all methods; a path containing `close` closes the connection |
+| `verify-ios/server.py` | Local TLS server: answers `A:<body length>` on 127.0.0.1, `B:…` on ::1, logs every SNI. Used by the other `run.sh` files | A check needs another response | `<port> <cert> <key> <log file>` | `do_GET` handles all methods; a path containing `close` closes the connection |
 | `verify-ios/make-cert.sh` | Test root and server certificate in the current folder | A new test host name | none | Add the name to `subjectAltName` |
 | `verify-android/run.sh` | Unit tests, then Cronet and the WebView proxy on an emulator | `android/` or `Binaries/android` changed; CI for Android | `<emulator serial>`; env `ANDROID_HOME`, `JAVA_HOME` (17), `GRADLE` (8.14) | Edit `CronetVerifyTest.kt`, `ProxyVerifyTest.kt` |
 | `verify-flutter/run.sh` | Flutter plugin in a new app on a simulator | `packages/flutter` or the iOS wrapper changed | `<simulator UDID>`; env `FLUTTER` | Edit `verify_test.dart`; drop the SDK-constraint `sed` once the local Dart is 3.14.3 or newer |

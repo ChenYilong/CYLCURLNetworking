@@ -10,7 +10,7 @@ final class RNCylCronet: NSObject {
 
     @objc(start:resolve:reject:)
     func start(_ options: [String: Any], resolve: @escaping RCTPromiseResolveBlock,
-               reject: @escaping RCTPromiseRejectBlock) {
+               reject _: @escaping RCTPromiseRejectBlock) {
         let parsed = CYLCronetOptions()
         parsed.enableQuic = options["enableQuic"] as? Bool ?? true
         parsed.enableHttp2 = options["enableHttp2"] as? Bool ?? true
@@ -26,7 +26,7 @@ final class RNCylCronet: NSObject {
 
     @objc(setHostMappings:resolve:reject:)
     func setHostMappings(_ hostMappings: [String: String], resolve: @escaping RCTPromiseResolveBlock,
-                         reject: @escaping RCTPromiseRejectBlock) {
+                         reject _: @escaping RCTPromiseRejectBlock) {
         CYLCronet.setHostMappings(hostMappings)
         resolve(nil)
     }

@@ -16,11 +16,12 @@ sed -i '' "s|https://github.com/ChenYilong/CYLCURLNetworking.git\",\$|file://$re
   "$repo/packages/react-native/react-native-cyl-cronet.podspec"
 
 cd "$work"
-npx --yes @react-native-community/cli@latest init CylVerify --skip-git-init --install-pods false --skip-install > init.log 2>&1
-(cd "$repo/packages/react-native" && npm pack --pack-destination "$work") > pack.log 2>&1
+# No package lifecycle scripts run: nothing here needs them.
+npx --yes --ignore-scripts @react-native-community/cli@latest init CylVerify --skip-git-init --install-pods false --skip-install > init.log 2>&1
+(cd "$repo/packages/react-native" && npm pack --ignore-scripts --pack-destination "$work") > pack.log 2>&1
 cd CylVerify
-npm install > ../npm.log 2>&1
-npm install ../react-native-cyl-cronet-*.tgz >> ../npm.log 2>&1
+npm install --ignore-scripts > ../npm.log 2>&1
+npm install --ignore-scripts ../react-native-cyl-cronet-*.tgz >> ../npm.log 2>&1
 cp "$here/App.tsx" App.tsx
 # spm_dependency needs dynamic frameworks.
 (cd ios && USE_FRAMEWORKS=dynamic pod install) > ../pod.log 2>&1
@@ -48,4 +49,4 @@ xcrun simctl terminate "$udid" "$bundle" || true
 echo "--- server log"
 sort server.log | uniq -c
 echo "work folder: $work"
-grep -q 'rn-result-not_started_200_QTpoaQ_Qjo-close' server.log && echo 'React Native verification PASSED'
+grep -q 'rn-result-not_started_200_QToy_Qjow-close' server.log && echo 'React Native verification PASSED'
