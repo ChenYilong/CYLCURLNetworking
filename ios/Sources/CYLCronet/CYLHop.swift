@@ -23,8 +23,10 @@ import Foundation
     public static func response(_ head: CYLHead, to request: URLRequest,
                                 cookies storage: HTTPCookieStorage?) -> HTTPURLResponse {
         let url = URL(string: head.url) ?? request.url!
-        if request.httpShouldHandleCookies, let storage = storage {
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: head.headers, for: url)
+        if request.httpShouldHandleCookies, let storage = storage,
+           // HTTP/2 names are in lower case, and the parser only knows `Set-Cookie`.
+           let lines = head.headers.first(where: { $0.key.lowercased() == "set-cookie" })?.value {
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": lines], for: url)
             storage.setCookies(cookies, for: url, mainDocumentURL: request.mainDocumentURL)
         }
         return HTTPURLResponse(url: url, statusCode: head.status, httpVersion: "HTTP/1.1", headerFields: head.headers)!

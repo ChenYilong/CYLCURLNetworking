@@ -133,6 +133,20 @@ final class CYLSessionVerifyTests: XCTestCase {
         await fulfillment(of: [done], timeout: 20)
     }
 
+    /// HTTP/2 sends header names in lower case.
+    func testLowerCaseSetCookie() async throws {
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        let body = await text(AF.request(api("h2login")))
+        XCTAssertEqual(body, "lower=1", "session")
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        let done = expectation(description: "wrapper")
+        CYLCronet.request(url: api("h2login").absoluteString, method: "GET", headers: nil, body: nil) { response, _ in
+            XCTAssertEqual(String(decoding: response?.body ?? Data(), as: UTF8.self), "lower=1", "wrapper")
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 20)
+    }
+
     /// The task of `CYLCronet.request` cancels, and lower-case header names come back capitalized.
     func testWrapperTask() async throws {
         let done = expectation(description: "lower")

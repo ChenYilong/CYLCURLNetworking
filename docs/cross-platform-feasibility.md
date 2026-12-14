@@ -90,7 +90,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 | --- | --- | --- |
 | `CYLCronet`、`CYLLocalProxy` 编译 | Xcode 27.2，iOS 模拟器与真机 SDK（未签名） | ✅ |
 | iOS 启动时映射、POST、302 重定向、证书域名校验、未映射域名、运行时改映射（含 IPv6）、`installIntoSessionConfiguration:` | iOS 27.2 模拟器（XCTest，无宿主 App） | ✅（修复启动映射之后） |
-| iOS `CYLLocalProxy` + `URLSession` / `WKWebView` | 同上 | ✅ |
+| iOS `CYLLocalProxy` + `WKWebView`（`URLSession` 用例已删除，不再覆盖） | 同上 | ✅ |
 | `swift test` | macOS | ❌ 无法运行：`Package.swift` 声明了 macOS，但 Cronet 没有 macOS 切片。测试请在模拟器上跑 |
 | Android 单元测试 16 个 | JDK 17.0.21，Gradle 8.14.3 | ✅ |
 | Android `cylcronet` IP 直连；`cyllocalproxy` + WebView | Android 15 arm64 模拟器，WebView 124 | ✅（源码构建，不是已发布的 AAR） |

@@ -29,6 +29,11 @@ def handler(name):
                 self.send_response(302)
                 self.send_header("Location", "/after-redirect-close")
                 body = b""
+            elif self.path.startswith("/h2login"):
+                self.send_response(302)
+                self.send_header("set-cookie", "lower=1; Path=/")
+                self.send_header("location", "/get-cookie")
+                body = b""
             elif self.path.startswith("/login"):
                 self.send_response(302)
                 self.send_header("Set-Cookie", "first=1; Expires=Wed, 09 Jun 2100 10:18:14 GMT; Path=/")

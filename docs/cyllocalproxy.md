@@ -70,6 +70,6 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 | Android：AAR 构建并发布到 `Binaries/android/maven` | ✅ |
 | Android：WebView + `ProxyController` | ✅ Android 15 模拟器（WebView 124），2026-12-15；真机未验证 |
 | iOS：请求解析与映射表（`CYLProxyRequestHead`、`CYLProxyHostTable`），8 个 XCTest | ✅ 在 Linux 的 Swift 6.1.2 上通过 |
-| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `URLSession` 和 `WKWebView` 请求通过。前后台重建、真机未验证 |
+| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `WKWebView` 请求通过（`URLSession` 经代理的用例已删除，`verify-ios` 不再覆盖）。前后台重建、真机未验证 |
 
 复现：`scripts/verify-ios/run.sh <模拟器 UDID>`、`scripts/verify-android/run.sh <emulator serial>`。仍需真机：WebSocket、带 body 的 POST、Cookie、前后台切换、HTTPDNS 映射更新。
