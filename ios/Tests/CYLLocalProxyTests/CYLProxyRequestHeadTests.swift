@@ -52,7 +52,7 @@ final class CYLProxyRequestHeadTests: XCTestCase {
     }
 
     func testIPLiterals() {
-        XCTAssertTrue(CYLProxyRequestHead.isIPLiteral("1.2.3.4"))
+        XCTAssertTrue(CYLProxyRequestHead.isIPLiteral("192.0.2.4"))
         XCTAssertTrue(CYLProxyRequestHead.isIPLiteral("[::1]"))
         XCTAssertTrue(CYLProxyRequestHead.isIPLiteral("fe80::1%en0"))
         XCTAssertFalse(CYLProxyRequestHead.isIPLiteral("256.1.1.1"))
@@ -65,8 +65,8 @@ final class CYLProxyRequestHeadTests: XCTestCase {
         let table = CYLProxyHostTable()
         table.set(["API.example.test": ["127.0.0.9", "not-an-ip"]])
         XCTAssertEqual(table.addresses(for: "api.EXAMPLE.test"), ["127.0.0.9"])
-        table.resolver = { $0 == "other.test" ? ["10.0.0.1", "bad"] : nil }
-        XCTAssertEqual(table.addresses(for: "other.test"), ["10.0.0.1"])
+        table.resolver = { $0 == "other.test" ? ["192.0.2.1", "bad"] : nil }
+        XCTAssertEqual(table.addresses(for: "other.test"), ["192.0.2.1"])
         XCTAssertEqual(table.addresses(for: "unknown.test"), [])
     }
 }

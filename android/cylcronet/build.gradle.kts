@@ -25,10 +25,13 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+val cronetVersion = "500.1.0"
+val junitVersion = "4.13.2"
+
 dependencies {
     // Official Cronet with its native library (Chromium 155.0.8059.16), mirrored in Binaries/android/maven.
-    api("org.chromium.net:cronet-embedded:500.1.0")
-    testImplementation("junit:junit:4.13.2")
+    api("org.chromium.net:cronet-embedded:$cronetVersion")
+    testImplementation("junit:junit:$junitVersion")
 }
 
 publishing {
@@ -43,3 +46,6 @@ publishing {
         maven { name = "repo"; url = uri("${rootDir}/../Binaries/android/maven") }
     }
 }
+
+// Locked versions are committed in gradle.lockfile; refresh with `--write-locks`.
+dependencyLocking { lockAllConfigurations() }

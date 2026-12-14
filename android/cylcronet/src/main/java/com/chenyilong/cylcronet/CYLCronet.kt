@@ -108,6 +108,7 @@ object CYLCronet {
         try {
             old?.shutdown()
         } catch (_: IllegalStateException) {
+            // Expected while requests are running, see above.
         }
     }
 

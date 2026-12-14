@@ -118,14 +118,14 @@ class CYLLocalProxyEndToEndTest {
         assertEquals(process.inputStream.bufferedReader().readText(), 0, process.waitFor())
 
         val ks = KeyStore.getInstance("PKCS12").apply { FileInputStream(keystore).use { load(it, password) } }
-        val serverContext = SSLContext.getInstance("TLS").apply {
+        val serverContext = SSLContext.getInstance("TLSv1.3").apply {
             init(KeyManagerFactory.getInstance("PKIX").apply { init(ks, password) }.keyManagers, null, null)
         }
         val trustStore = KeyStore.getInstance("PKCS12").apply {
             load(null, null)
             setCertificateEntry("server", ks.getCertificate("server"))
         }
-        val clientContext = SSLContext.getInstance("TLS").apply {
+        val clientContext = SSLContext.getInstance("TLSv1.3").apply {
             init(null, TrustManagerFactory.getInstance("PKIX").apply { init(trustStore) }.trustManagers, null)
         }
 

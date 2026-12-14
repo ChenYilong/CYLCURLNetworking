@@ -24,10 +24,13 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+val webkitVersion = "1.12.1"
+val junitVersion = "4.13.2"
+
 dependencies {
     // ProxyController (WebView proxy override). Only CYLLocalProxyWebView uses it; the proxy itself is plain JVM code.
-    implementation("androidx.webkit:webkit:1.12.1")
-    testImplementation("junit:junit:4.13.2")
+    implementation("androidx.webkit:webkit:$webkitVersion")
+    testImplementation("junit:junit:$junitVersion")
 }
 
 publishing {
@@ -41,3 +44,6 @@ publishing {
         maven { name = "repo"; url = uri("${rootDir}/../Binaries/android/maven") }
     }
 }
+
+// Locked versions are committed in gradle.lockfile; refresh with `--write-locks`.
+dependencyLocking { lockAllConfigurations() }

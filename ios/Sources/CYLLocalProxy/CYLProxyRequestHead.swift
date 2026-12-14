@@ -30,7 +30,9 @@ public struct CYLProxyRequestHead: Equatable {
         let requestLine = text.components(separatedBy: "\r\n").first ?? ""
         let parts = requestLine.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 3, parts[2].hasPrefix("HTTP/1.") else { return nil }
-        let method = parts[0], target = parts[1], version = parts[2]
+        let method = parts[0]
+        let target = parts[1]
+        let version = parts[2]
 
         if method.uppercased() == "CONNECT" {
             guard let (host, port) = Self.splitHostPort(target, defaultPort: nil) else { return nil }
@@ -43,8 +45,8 @@ public struct CYLProxyRequestHead: Equatable {
         var authority = String(rest[..<slash])
         if let at = authority.lastIndex(of: "@") { authority = String(authority[authority.index(after: at)...]) }
         var path = String(rest[slash...])
-        if path.isEmpty { path = "/" }
-        if path.hasPrefix("?") { path = "/" + path }
+        // `rest[slash...]` is empty or starts with `/` or `?`.
+        if !path.hasPrefix("/") { path = "/\(path)" }
         guard let (host, port) = Self.splitHostPort(authority, defaultPort: 80) else { return nil }
         self.init(isConnect: false, method: method, host: host, port: port, path: path, version: version)
     }
