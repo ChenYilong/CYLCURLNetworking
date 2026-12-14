@@ -2,6 +2,8 @@
 
 > 状态：调研稿 v2（补充 IP 直连 / SSURLSession） · 日期：2026-12-14 · 目标使用方：CYLWeb
 >
+> ⚠️ **v3 更正（2026-12-14）**：Chromium `main` 上 `components/cronet/ios` 与 `components/cronet/native`（C API）**已被删除**，README 写明 "Cronet dropped its best-effort iOS implementation as of version M108"。因此本文下面凡是"iOS / C API 用当前 Stable 源码自行构建"的说法都**不成立**：iOS 最新只能用 M107（本仓库已打包，见 [cronet-ios.md](cronet-ios.md)），更新版本需要自己把 M107 的 iOS / C API 封装层移植到新版 Chromium 并长期维护。官方只继续维护 Android 版 Cronet。"Chromium 全平台"的可行性和对 CYLWebViewController 的影响见 [cronet-ios-cylwebviewcontroller-validation.md](cronet-ios-cylwebviewcontroller-validation.md)。
+>
 > 标记说明：**【待实测】** = 需要在真实构建环境中跑一次才能得出准确数字；**【待核实】** = 依赖外部平台当前政策/版本，落地前需再查官方文档。
 
 ---
@@ -20,7 +22,7 @@
 | --- | --- |
 | 要编译的是整个 chromium 吗？ | **不是**。只需要 Chromium 的网络栈子集 **Cronet**（`//components/cronet`），它是 Google 官方为 Android / iOS 提供的、可嵌入 App 的 Chromium 网络库（HTTP/2、HTTP/3(QUIC)、Brotli、BoringSSL）。 |
 | Android 需要自己编吗？ | P0 验证阶段**不需要**：Google Maven 官方发布 `org.chromium.net:cronet-embedded` / `cronet-api` / `cronet-fallback`，可直接用 `HostResolverRules` 验证 IP 直连。正式版因需要 IP 直连补丁（运行时更新映射），**需要自编**，与 iOS 共用同一套补丁。 |
-| iOS 需要自己编吗？ | **上线需要**。已确认 Google 官方存储桶 `gs://chromium-cronet/ios/` 的构建只到 M108（最后一个完整 Release 稳定版 **107.0.5304.114**，2022-11）；社区包装（akshetpandey/Cronet.framework 已标注 Deprecated，fuziki/cronet-xcframework 停在 104）也都停更了。**验证阶段**可以直接用 107 官方包：本仓库已重新打包为 XCFramework 并接入 SPM（见 [cronet-ios.md](cronet-ios.md)）。**上线**需要在 macOS 上用当前 Stable 源码自行构建。 |
+| iOS 需要自己编吗？ | **无法从当前源码构建**（v3 更正）。官方存储桶 `gs://chromium-cronet/ios/` 只到 M108，最后一个完整 Release 稳定版是 **107.0.5304.114**（2022-11）；M108 起 Chromium 删除了 iOS 版 Cronet。验证可直接用 107（本仓库已打包为 XCFramework 并接入 SPM，见 [cronet-ios.md](cronet-ios.md)）；要用更新版本，只能自己移植并维护 iOS 封装层。社区包装（akshetpandey/Cronet.framework 已标注 Deprecated，fuziki/cronet-xcframework 停在 104）也都停更了。 |
 | 编好的库能直接放进本仓库 git 里吗？ | **不建议放进 git 树**。GitHub 单文件 >100 MB 拒收、>50 MB 警告，且 SPM 会克隆整个仓库历史，二进制入库会让每个使用者都下载全部历史版本。**推荐放在本仓库的 GitHub Releases 附件里**（单文件上限 2 GB，不计入仓库体积），由 `Package.swift` 的 `binaryTarget(url:checksum:)` 和 Maven 元数据指向它。 |
 | 需要单独的"镜像仓库"吗？ | **不需要镜像 Chromium 源码**（体积远超 GitHub 限制）。只在本仓库保存：Chromium 版本号锁定 + 补丁 + 构建脚本。Android 的 Maven 仓库可用**本仓库的 `gh-pages` 分支**（静态 Maven 布局）或 Maven Central 承载，也无需额外仓库。 |
 | SPM / Gradle 能否都在本仓库支持？ | **可以**。`Package.swift` 必须放在仓库根目录；Gradle 侧发布 AAR 到 Maven（Maven Central / gh-pages 静态仓库 / JitPack 三选一，见 §5.3）。 |
@@ -59,7 +61,7 @@ Cronet 位于 Chromium 源码 `components/cronet/`，提供三套接口：
 | --- | --- | --- | --- |
 | Android | Java API（`org.chromium.net.CronetEngine` / `UrlRequest`） | `cronet_api.jar`、`cronet_impl_*.jar`、`libcronet.<ver>.so`（每 ABI 一个） | 官方 Maven 发布；可再包装为 AAR |
 | iOS | ObjC API（`Cronet` 类），并可**注入 `NSURLSession`**（`+[Cronet installIntoSessionConfiguration:]`）或注册 `NSURLProtocol` | `Cronet.framework`（动态 framework） | 需自编；可再打成 XCFramework |
-| 通用 | **C API**（`components/cronet/native`，头文件 `cronet_c.h`，`Cronet_EngineParams` / `Cronet_UrlRequest`…） | `libcronet.so` / 动态库 | 跨平台统一 ABI，适合给 Flutter FFI、RN JSI、C++ 共享层使用 |
+| 通用 | **C API**（`components/cronet/native`，头文件 `cronet_c.h`，`Cronet_EngineParams` / `Cronet_UrlRequest`…） | `libcronet.so` / 动态库 | 跨平台统一 ABI，适合给 Flutter FFI、RN JSI、C++ 共享层使用 **v3 更正：`main` 上已删除，最后可用版本同样是 M107/M108** |
 
 关键构建入口（以实际 Chromium 版本为准【待核实】）：
 
@@ -292,7 +294,7 @@ let package = Package(
 
 | 方案 | IP 直连 + SNI | 证书锁定 | HTTP/3 | 平台覆盖 | 包体增量 | 构建/维护成本 | 结论 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Cronet / Chromium（主线）** | ✅ 解析层映射（引擎级开箱，动态需小补丁） | Android ✅；iOS【待核实】可补丁暴露 | ✅ | iOS、Android、macOS/Windows/Linux（C API），RN/Flutter 通过原生层 | iOS 约 10 MB 级/架构、Android 每 ABI 数 MB【待实测】 | 很高（自托管构建机、补丁 rebase） | **采用**，满足全平台目标 |
+| **Cronet / Chromium** | ✅ 解析层映射（iOS 107 有运行时接口；Android 需小补丁） | ✅ 两端都有接口 | ✅ | **官方只剩 Android**；iOS 停在 M107，C API（桌面 / Flutter FFI）同样已删除 | iOS 动态库真机切片约 5.8 MB；Android 每 ABI 数 MB【待实测】 | Android 中；iOS 极高（需自维护分叉） | Android 采用；iOS 见验证文档 |
 | SSURLSession（curl + swift-corelibs URLSession） | ✅ 请求头 `resolve`/`connectTo` | ❌ challenge 未实现 | ❌ | 仅 Apple、仅 Swift | curl 数 MB | 中（依赖个人维护的 3 个仓库） | iOS 对照组 / 临时降级 |
 | 升级本仓库 libcurl 8.x（+BoringSSL、nghttp2、可选 ngtcp2） | ✅ `CURLOPT_RESOLVE` | ✅ 可自实现 | 实验性 | 全平台（C） | 2–5 MB | 中（普通交叉编译，免费 CI 可承担） | 降级后端 / 过渡期方案 |
 | 替换 host + 信任证书（URLSession） | ❌ SNI 失败；iOS 17 ATS 限制 | ❌ | — | iOS | 0 | 低 | **不采用**（不安全） |
@@ -300,7 +302,7 @@ let package = Package(
 | 平台原生 + 系统 DNS（URLSession / OkHttp `Dns`） | iOS ❌ / Android ✅ | ✅ | iOS ✅ / OkHttp ❌ | 各自 | 0 | 低 | 双端不一致，不满足 iOS 需求 |
 | 七牛 HappyDNS 等 DNS 库 | 只负责**拿到 IP**，不解决 iOS 发请求时的 SNI | — | — | — | 小 | 低 | 可作为 IP 来源之一，需配合上面的网络库 |
 
-结论：**主线 Cronet，全平台统一**；保留 curl 后端（本仓库现有能力升级而来）作为 Cronet 初始化失败、或包体敏感场景的降级。封装层 API 设计成"后端可插拔"，CYLWeb 无感切换。
+结论（v3 更正）：**Android 用官方 Cronet；iOS 不再以 Cronet 为主线**，iOS 17+ 用 WebView 代理 / Network 框架，Native 请求用升级后的 curl 或系统网络栈，Cronet 107 仅作验证（见 [cronet-ios-cylwebviewcontroller-validation.md](cronet-ios-cylwebviewcontroller-validation.md)）。原结论为：主线 Cronet，全平台统一；保留 curl 后端（本仓库现有能力升级而来）作为 Cronet 初始化失败、或包体敏感场景的降级。封装层 API 设计成"后端可插拔"，CYLWeb 无感切换。
 
 ---
 

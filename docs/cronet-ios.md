@@ -14,7 +14,7 @@ Chromium 网络栈（Cronet）的 iOS 二进制，以 XCFramework 形式通过 S
 | SHA-256 | 动态 `06dc00f4ad68cb61e86e43dd0ff9c0faeac9be226e15608541fd68507d793b34`<br>静态 `b7fde504ba4e8bf7b19c24e2a2bc631f2b3e8e24065ce34284a9bb24485dd5d8` |
 | 存放位置 | 本仓库 GitHub Release `cronet-ios-107.0.5304.114` 的附件（不进 git） |
 
-> ⚠️ **只用于验证，不建议直接上线**：Google 在 M108 之后不再向 `chromium-cronet` 存储桶发布 iOS 构建，107 是最后一个有完整 Release 产物的稳定版（2022 年 11 月）。此后 Chromium 修复的网络栈和 BoringSSL 安全漏洞都不在这个版本里。正式上线需要在 macOS 上用当前 Stable 版本的 Chromium 源码自行构建（见调研文档 §2、§3.1），产物结构和本 Package 一致，届时只需替换 URL 和 checksum。
+> ⚠️ **只用于验证，不建议直接上线**：Google 在 M108 之后不再向 `chromium-cronet` 存储桶发布 iOS 构建，107 是最后一个有完整 Release 产物的稳定版（2022 年 11 月）。此后 Chromium 修复的网络栈和 BoringSSL 安全漏洞都不在这个版本里。**也不能用当前源码重新构建**：Chromium `main` 已删除 `components/cronet/ios` 和 `components/cronet/native`（README："Cronet dropped its best-effort iOS implementation as of version M108"）。要用更新版本，只能自己把 M107 的封装层移植到新版 Chromium 并长期维护。是否值得，见 [cronet-ios-cylwebviewcontroller-validation.md](cronet-ios-cylwebviewcontroller-validation.md)。
 
 ## 安装（SPM）
 
@@ -80,7 +80,7 @@ NSData *json = [NSJSONSerialization dataWithJSONObject:options options:0 error:n
 ```
 
 `setHostResolverRulesForTesting:` 是 iOS 版 Cronet 已有的接口，可以在 `start` 之后调用，所以 iOS 上**不打补丁就能动态更新映射**（调研文档 §3.4.2 中的方式 B）。但需要注意：
-- 名字带 `ForTesting`，不属于稳定 API，后续 Chromium 版本可能改名或删除，自行构建新版本时要确认它是否还在，不在就用补丁补回。
+- 名字带 `ForTesting`，不属于稳定 API；若以后自己维护新版本的 iOS 封装层，要保留这个接口。
 - 规则在整个引擎内生效，不是按单个请求生效；更新时需要带上全部域名的规则。
 - 行为（是否立即生效、对已建立的连接有无影响）需在真机上验证。
 
@@ -131,4 +131,4 @@ scripts/cronet-ios/package_prebuilt.py --version 107.0.5304.114 --out out
 3. 更新 `Package.swift` 中的 `cronetVersion` 和 `checksum`；
 4. 提交并打 tag。
 
-自行从源码构建的新版本，只要产出同样的 `Release-iphoneos` / `Release-iphonesimulator` / `Release-m1simulator` 目录结构，就可以复用打包和发布这部分流程。
+如果以后自己维护新版本的 iOS 封装层，只要产出同样的 `Release-iphoneos` / `Release-iphonesimulator` / `Release-m1simulator` 目录结构，就可以复用打包和发布这部分流程。
