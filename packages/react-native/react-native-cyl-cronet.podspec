@@ -19,7 +19,7 @@ Pod::Spec.new do |s|
   # (spm_dependency is available in React Native 0.75 and later).
   spm_dependency(s,
     url: "https://github.com/ChenYilong/CYLCURLNetworking.git",
-    requirement: { kind: "branch", branch: "claude/focused-hypatia-nx219r" },
+    requirement: { kind: "branch", branch: "master" },
     products: ["CYLCronet"]
   )
 end

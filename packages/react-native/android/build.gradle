@@ -19,7 +19,7 @@ apply plugin: "org.jetbrains.kotlin.android"
 def localMaven = file("../../../Binaries/android/maven")
 def cylCronetMavenUrl = project.findProperty("cylCronetMavenUrl")
     ?: (localMaven.isDirectory() ? localMaven.toURI().toString()
-        : "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/claude/focused-hypatia-nx219r/Binaries/android/maven")
+        : "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
 
 // The app resolves this module's dependencies with its own repositories, so add the repository to every project.
 rootProject.allprojects {
