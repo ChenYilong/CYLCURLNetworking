@@ -362,3 +362,26 @@ let package = Package(
 因此“本仓库用的是最新版本”只在**今天还能从该桶下载到的稳定版**范围内成立。当时 116 目录里是否有可用的二进制无法核实：文章评论区有读者说 116 的链接进去是空文件夹，能看到的最新版本是 108.x。如果手头有 114 或 116 的 `Release-iphoneos`、`Release-iphonesimulator`、`Release-m1simulator` 产物，可以放到同样的目录结构里，用 `scripts/cronet-ios/package_prebuilt.py` 的打包步骤替换（脚本目前从公开桶下载，需要先改下载来源）。
 
 复查命令：`scripts/cronet-ios/list_versions.py --last 15`。
+
+## 附：`SagerNet/cronet-go` 能不能用（2026-12-15 实测）
+
+仓库：<https://github.com/SagerNet/cronet-go>（naiveproxy 的 Go 绑定，`go` / `go_dev` 分支带预编译静态库）。
+
+**结论：技术上能用，但不建议把它的预编译库直接放进本仓库；改为从同一份源码自行编译。**
+
+| 项 | 实测结果 |
+| --- | --- |
+| iOS 切片 | `ios_arm64`、`ios_arm64_simulator`、`ios_amd64_simulator`，静态库 `libcronet.a` 约 46 MB |
+| 版本 | `go`、`go_dev` 分支均为 **154.0.8037.49**（源码 `SagerNet/naiveproxy` 提交 `7078e4ca`） |
+| 接口 | 只有 C API（`Cronet_Engine_*` 等），**没有** Objective-C 的 `Cronet` 类；`experimental_options` 可设置 |
+| 最低系统 | iOS 15.0（本仓库 `Package.swift` 现为 iOS 12） |
+| 链接 | ❌ 直接链接失败：缺 `base::MessagePumpKqueue::InitializeFeatures()`。补一个同名空实现后链接通过 |
+| 运行 | 未测（没有运行第三方二进制） |
+| 许可证 | 仓库是 **GPL-3.0**，`lib/` 下没有单独的许可声明；源码 `naiveproxy` 是 BSD |
+| 用法 | 面向 Go（cgo / gomobile）；Swift 要自己通过 C 头文件调用，头文件需先包含 `stdbool.h` |
+
+链接失败的原因（源码里确认）：Cronet 的 iOS 构建编译的是 `message_pump_io_ios.cc`，不编译 `message_pump_kqueue.cc`（`base/BUILD.gn`），
+但 `base/features.cc` 仍然调用 `MessagePumpKqueue::InitializeFeatures()`。
+
+换用它或自编的 154 都需要改封装层：`CYLCronet` 用 C API 重写；域名映射改为启动参数 `experimental_options` 里的
+`HostResolverRules`（运行时改映射要重建引擎）；`install(into:)` 接管 `URLSession` 没有现成对应实现。
