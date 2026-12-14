@@ -31,6 +31,8 @@ XML
   cat >> "android/$module/build.gradle.kts" <<'KTS'
 
 android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+// Without it a test APK of minSdk 21 gets the system's "review permissions" screen over its Activity.
+android.testOptions.targetSdk = 35
 dependencies {
     "androidTestImplementation"("androidx.test:runner:1.6.2")
     "androidTestImplementation"("junit:junit:4.13.2")
