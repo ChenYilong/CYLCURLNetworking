@@ -53,3 +53,15 @@
 - **Status / 状态:** 90. Verified on this Mac: iOS build and simulator runtime, Android unit and emulator tests,
   Flutter iOS plugin, HarmonyOS compile (scripts `scripts/verify-*`, results in `cross-platform-feasibility.md`).
   `TODO` (10): React Native iOS not built (taken up by the Swift wrapper task).
+
+## TODO (2026-12-15): confirm the newest Cronet iOS build and write the iOS wrapper layer in Swift
+
+- **Context / 背景:** the owner attached the article "iOS 集成 Cronet 方法和测试过程" and asked to confirm the version.
+- **Prompt (verbatim):** cronet iOS你编译的版本是最新的吗？ 请按照附件的方法再次确认你编译的是最新版本的，而且本项目iOS相关的代码请wapper层用swift 。
+- **Prompt (English):** Is the Cronet iOS version you built the newest? Confirm again, the way the attachment does, that
+  you built the newest version, and write the wrapper layer of this project's iOS code in Swift.
+- **Requirements:** check Google's bucket; rewrite `CYLCronet` (and the React Native iOS module) in Swift with the same
+  Swift and Objective-C names; keep the start-time mapping fix. The legacy libcurl layer is not a wrapper and stays.
+- **Rubric:** 100 = version check recorded; wrappers in Swift; `verify-ios`, the device build, `verify-flutter` and a
+  React Native iOS build pass; documents updated. 60 = `CYLCronet` in Swift and `verify-ios` passes.
+- **Status / 状态:** 0.
