@@ -96,3 +96,16 @@
 - **Status / 状态:** 100. 154.0.8037.49 compiled here; `verify-ios` (request, mapping, certificate, cancel, 40 concurrent
   requests), the device SDK build, `verify-flutter` and `verify-react-native` pass. The owner accepted iOS 15 and the
   loss of `install(into:)` ("接受"). Limits are in [cronet-ios.md](cronet-ios.md).
+
+## TODO (2026-12-15): Alamofire API on Cronet, with SNI headers
+
+- **Context / 背景:** iOS runs on self-built Cronet 154; Alamofire is built on `URLSession`.
+- **Prompt (verbatim) / 原文:** "iOS端改造为Cronet的接口做alamofire适配map，以alamofire对外接口api为准，但 内部实现采用Cronet ，我推测alamofire 内部采用的是NSuRLSession，现在替换为 Cronet 实现，新增sni相关接口，sni 接口模仿https://github.com/zhtut/SSURLSession  里readme描述的方式，底层依然通过调用 CYLCURLNetworking  然后底层下调用 Cronet 。spm库的对外名称为：CYLCURLNetworking"
+- **English:** Adapt Alamofire to Cronet on iOS: Alamofire's public API stays, Cronet does the work instead of
+  `URLSession`. Add SNI interfaces like zhtut/SSURLSession's readme (`resolve` / `connectTo` headers). Calls go through
+  CYLCURLNetworking down to Cronet. The SPM library is called `CYLCURLNetworking`.
+- **Rubric:** 100 = `import CYLCURLNetworking` gives the Alamofire API running on Cronet; `resolve` and `connectTo`
+  work with the right SNI; request, upload, download, redirect, cancel, validation, cookies and errors are tested on a
+  simulator; a table states what is mapped and what Cronet cannot do.
+- **Status / 状态:** 0.
+
