@@ -18,11 +18,12 @@ final class CYLProxyRequestHeadTests: XCTestCase {
     }
 
     func testAbsoluteForm() throws {
-        let r = try XCTUnwrap(parse("GET http://Example.com:8080/a/b?c=1 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        let origin = "/a/b?c=1"
+        let r = try XCTUnwrap(parse("GET http://Example.com:8080\(origin) HTTP/1.1\r\nHost: example.com\r\n\r\n"))
         XCTAssertFalse(r.isConnect)
         XCTAssertEqual(r.host, "Example.com")
         XCTAssertEqual(r.port, 8080)
-        XCTAssertEqual(r.path, "/a/b?c=1")
+        XCTAssertEqual(r.path, origin)
         let q = try XCTUnwrap(parse("GET http://example.com?x HTTP/1.1\r\n\r\n"))
         XCTAssertEqual(q.port, 80)
         XCTAssertEqual(q.path, "/?x")
