@@ -1,0 +1,75 @@
+# CYLLocalProxy：WebView 的本地 CONNECT 代理（HTTPDNS / IP 直连）
+
+为什么是代理而不是本地 Web Server，见 [webview-local-server-research.md](webview-local-server-research.md)。
+
+## 原理
+
+```
+WebView ──CONNECT api.example.com:443──▶ CYLLocalProxy (127.0.0.1:port)
+                                          │ 域名 → IP：setHostMappings / resolver（HTTPDNS），否则系统 DNS
+                                          ▼
+                                   TCP 203.0.113.10:443，之后只转发字节
+WebView ◀════════ TLS（SNI = api.example.com，证书按域名校验）════════▶ 源站
+```
+
+- `https://`、`wss://`：WebView 发 `CONNECT`，代理只做 TCP 转发，不解密、不装证书。
+- `http://`：WebView 发绝对 URI 形式的请求，代理改成 origin 形式转发，并加 `Connection: close`（每个连接一个请求）。
+- 映射的 IP 全部连不上时，默认再用系统 DNS 试一次（`fallbackToSystemDns` / `fallbackToSystemDNS` 可关）。
+- 只监听 `127.0.0.1`。同机其他 App 也能连回环端口（任何本地 Server 都一样）；代理不会替它们做任何它们自己做不到的连接。
+- 与 Cronet 无关，单独的产物，不带 Cronet 的体积。原生请求仍走 `CYLCronet` / `cylcronet`；HTTPDNS 结果两边各设置一次。
+
+## iOS（Swift Package 产品 `CYLLocalProxy`，iOS 17+ 生效）
+
+```swift
+import CYLLocalProxy
+import WebKit
+
+let proxy = CYLLocalProxy.shared
+proxy.setHostMappings(["api.example.com": "203.0.113.10"])   // HTTPDNS 结果；更新时再调用
+proxy.hostTable.resolver = { host in HTTPDNS.cachedIPs(host) } // 可选：没有映射时同步查 HTTPDNS SDK 缓存
+proxy.start { port, error in
+    guard error == nil else { return }
+    if #available(iOS 17.0, *) {
+        proxy.apply(to: WKWebsiteDataStore.default())   // 用这个 data store 的所有 WKWebView 都走代理
+    }
+}
+proxy.portDidChange = { _ in                               // 后台被回收后换了端口
+    if #available(iOS 17.0, *) { proxy.apply(to: WKWebsiteDataStore.default()) }
+}
+```
+
+- `apply(to:)` 设置的是 `WKWebsiteDataStore.proxyConfigurations`（Network 框架的 `ProxyConfiguration(httpCONNECTProxy:)`）。iOS 16 及以下没有这个属性，继续用 CYLWebViewController 现有的 `NSURLProtocol` 路线。
+- App 进后台被挂起后监听可能失效：回到前台时自动重建，优先同一端口；端口变了会回调 `portDidChange`。
+- `connectionLogger` 可以记录每个连接用的 IP 或失败原因。
+
+## Android（`com.chenyilong:cyllocalproxy:0.1.0`）
+
+```kotlin
+// settings.gradle.kts：maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/claude/focused-hypatia-nx219r/Binaries/android/maven")
+implementation("com.chenyilong:cyllocalproxy:0.1.0")   // 依赖 androidx.webkit（Google Maven）
+```
+
+```kotlin
+val proxy = CYLLocalProxy()
+proxy.setHostMappings(mapOf("api.example.com" to "203.0.113.10"))
+proxy.resolver = { host -> httpDns.cachedIps(host) }   // 可选
+proxy.start()
+if (!CYLLocalProxyWebView.apply(proxy)) {
+    // WebView 不支持 PROXY_OVERRIDE：退回 shouldInterceptRequest + cylcronet
+}
+```
+
+- `CYLLocalProxyWebView.apply` 用 `androidx.webkit.ProxyController.setProxyOverride`，对本进程所有 WebView 生效；`localhost` 等默认绕过规则保留。
+- 主线程调用 `apply`；代理本身在后台线程运行（阻塞 IO，每个隧道两个线程）。
+
+## 验证情况
+
+| 项 | 结果 |
+| --- | --- |
+| Android：7 个解析测试 + 5 个端到端测试（`gradle :cyllocalproxy:testDebugUnitTest`，JVM） | ✅ 全部通过。端到端测试在 127.0.0.1 上起真实服务，用只有代理映射才能解析的域名（`*.cyl.invalid` / `api.cyl.test`）：CONNECT 隧道、明文 HTTP 改写、未知域名返回 502、重启复用端口，以及 **HTTPS：TLS 服务端收到的 SNI 是 `api.cyl.test`，客户端开启主机名校验后握手成功** |
+| Android：AAR 构建并发布到 `Binaries/android/maven` | ✅ |
+| Android：真机 WebView + `ProxyController` | ❌ 未验证（没有设备 / 模拟器） |
+| iOS：请求解析与映射表（`CYLProxyRequestHead`、`CYLProxyHostTable`），8 个 XCTest | ✅ 在 Linux 的 Swift 6.1.2 上通过 |
+| iOS：Network.framework 部分（`NWListener` / `NWConnection` 转发、前后台重建、`proxyConfigurations`） | ⚠️ 只做了语法检查（`swiftc -parse`），**未类型检查、未编译、未运行**：Linux 没有 Network.framework，本环境没有 Xcode |
+
+在 Mac 上补验证：`swift build --target CYLLocalProxy`（或 Xcode 打开本包），然后真机：iOS 17+ 上 HTTPS 页面、WebSocket、带 body 的 POST、Cookie、前后台切换、HTTPDNS 映射更新。

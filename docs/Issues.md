@@ -1,5 +1,8 @@
 # Known issues / 已知问题
 
+范围：旧 libcurl 层；Cronet 层的风险见 [cross-platform-feasibility.md](cross-platform-feasibility.md)。
+Scope: the legacy libcurl layer only.
+
 2026-12-15。编译项用 Xcode 27.2 验证，其余来自阅读代码。 / Build rows were checked with Xcode 27.2, the rest by reading
 code. 状态 / status: `TODO` 全部未修复 / none fixed.
 

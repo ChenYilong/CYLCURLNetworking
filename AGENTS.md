@@ -1,7 +1,7 @@
 # Agent rules for CYLCURLNetworking (any tool)
 
-CYLCURLNetworking is an Objective-C (ARC) iOS networking layer built on a prebuilt libcurl, with Aliyun HTTPDNS,
-a disk cache with cache policies, and `If-Modified-Since` support.
+CYLCURLNetworking is the networking library for CYLWeb on every platform, built on Cronet with IP direct connection
+(HTTPDNS). `README.md` has the platform table. The repository also keeps the 2017 Objective-C libcurl layer (legacy).
 
 ## Behavioral guidelines: read in full first (tag: `behavioral`)
 
@@ -9,10 +9,10 @@ a disk cache with cache policies, and `If-Modified-Since` support.
 
 ## Before touching code
 
-- `docs/README.md` is the document index; `docs/Issues.md` lists the known defects and why the demo does not build.
-- The public API is `CYLCURLNetworking/CYLCURLNetworking.h`.
-- **Two copies of the sources exist.** Xcode compiles `CYLCURLNetworking/` (repository root) and takes `libcurl.a` and
-  the frameworks from `CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty/`. Edit the root copy.
+- `README.md` lists platforms and their state; `docs/README.md` is the document index.
+- Cronet (current): `Package.swift`, `ios/`, `android/`, `packages/`, prebuilt artifacts in `Binaries/`.
+- libcurl (legacy): `CYLCURLNetworking/` and `CYLCURLNetworkingDemo/`; `docs/Issues.md` lists why the demo does not
+  build. Xcode compiles the root `CYLCURLNetworking/` and links the binaries under the demo's copy.
 - When code and `docs/` disagree, code wins. Fix the document in the same change.
 
 ## Tasks (tag: `task-workflow`)

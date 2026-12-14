@@ -1,12 +1,14 @@
 # Release / 发布
 
-**现在不可发布。 / Not releasable yet.** 合并、打标签、发布由仓库所有者决定。 / Merging, tagging and publishing are
+合并、打标签、发布由仓库所有者决定。 / Merging, tagging and publishing are
 the owner's decisions.
 
-没有版本号、标签、podspec、`Package.swift` 或发布脚本。
-There is no version, tag, podspec, `Package.swift` or release script.
+Cronet 层：Android 的 `cylcronet`、`cyllocalproxy` 0.1.0 在 `Binaries/android/maven`；iOS 通过 SPM 按分支引用；没有 git tag。
+Cronet: Android 0.1.0 artifacts are in `Binaries/android/maven`; iOS is taken by branch through SPM; there is no git tag.
 
-发布前 / Before a first release:
+**旧 libcurl 层不可发布。 / The legacy libcurl layer is not releasable.**
+
+旧层发布前 / Before releasing the legacy layer:
 
 1. 编译和测试通过（[Test-Handoff.md](Test-Handoff.md)）。 / Build and tests pass.
 2. 添加 `LICENSE`，并确认第三方二进制可分发。 / Add a license; check the vendored binaries.

@@ -1,4 +1,6 @@
-# iOS usage / iOS 使用说明
+# iOS usage, legacy libcurl layer / iOS 使用说明（旧 libcurl 层）
+
+Cronet 用法见 [cronet-ios.md](cronet-ios.md)。 / For Cronet see that page.
 
 中英文对照：每段先中文，后英文。 / Chinese first, English second.
 

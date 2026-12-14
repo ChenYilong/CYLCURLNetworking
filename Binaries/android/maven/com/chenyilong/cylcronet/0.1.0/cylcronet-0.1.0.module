@@ -1,0 +1,110 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.chenyilong",
+    "module": "cylcronet",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.chromium.net",
+          "module": "cronet-embedded",
+          "version": {
+            "requires": "500.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cylcronet-0.1.0.aar",
+          "url": "cylcronet-0.1.0.aar",
+          "size": 13139,
+          "sha512": "4a98a2a4258907ddf013e24fa778d7adfe1b8028c0cb42bdee45df3f65ca8fcbe62f5a9139f5d5fe9415f8aca804552436c05078e0dea1e903a104c569781ca4",
+          "sha256": "3269cd6d84da8b47f900309a9484eb1f2512320fd12bc210836910fc63ebc17a",
+          "sha1": "be1ac4698ac57229f0ede8853c8ef0be71afd9ea",
+          "md5": "6282abf0b597ebf0bbe32b9aca891f30"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.chromium.net",
+          "module": "cronet-embedded",
+          "version": {
+            "requires": "500.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cylcronet-0.1.0.aar",
+          "url": "cylcronet-0.1.0.aar",
+          "size": 13139,
+          "sha512": "4a98a2a4258907ddf013e24fa778d7adfe1b8028c0cb42bdee45df3f65ca8fcbe62f5a9139f5d5fe9415f8aca804552436c05078e0dea1e903a104c569781ca4",
+          "sha256": "3269cd6d84da8b47f900309a9484eb1f2512320fd12bc210836910fc63ebc17a",
+          "sha1": "be1ac4698ac57229f0ede8853c8ef0be71afd9ea",
+          "md5": "6282abf0b597ebf0bbe32b9aca891f30"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cylcronet-0.1.0-sources.jar",
+          "url": "cylcronet-0.1.0-sources.jar",
+          "size": 3146,
+          "sha512": "9e49fcc9fde488121670dc52dc11ae28777fe3d042321c4753595eba5e3a599970d3781700903ab18242d507091099a0b897a65a2ecc6f3bb700eabcddd588bc",
+          "sha256": "c098fb054cd32500bf1f5fa510a3d9f4077be7b1ae5e0989aee8a3b898be9acb",
+          "sha1": "1a42728df643c9c8c115a44c43b1651a31d21124",
+          "md5": "ffaa32bfc9336e56f71782ea91fb9b58"
+        }
+      ]
+    }
+  ]
+}
