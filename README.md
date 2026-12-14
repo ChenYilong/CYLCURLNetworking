@@ -8,8 +8,8 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | --- | --- | --- | --- |
 | iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 107.0.5304.114 (`Binaries/ios`) | packaged; wrapper not yet compiled on Xcode |
 | Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | built and unit-tested |
-| Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; Android build |
-| React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; Android module build |
+| Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; Android APK builds |
+| React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; Android module compiles |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
 | HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | not compiled |
 

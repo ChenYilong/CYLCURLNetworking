@@ -8,8 +8,8 @@
 | --- | --- | --- | --- | --- | --- |
 | Android | Cronet **155.0.8059.16**（Google Maven `cronet-embedded:500.1.0`，持续更新） | ✅ HostResolverRules；运行时更新需重建引擎 | `Binaries/android/maven`（Maven 镜像）+ `android/cylcronet`（Kotlin 封装 `com.chenyilong:cylcronet:0.1.0`） | ✅ 编译、4 个单元测试、发布到镜像、从 raw.githubusercontent.com 拉取均通过 | **可行，推荐** |
 | iOS | Cronet **107.0.5304.114**（官方最后一版 iOS 预编译包，2022-11） | ✅ HostResolverRules；`setHostResolverRulesForTesting:` 运行时更新 | `Binaries/ios`（XCFramework）+ `Package.swift`（产品 `Cronet`、`CYLCronet`） | ⚠️ 打包可复现；**封装层与运行时未编译/未运行**（没有 Xcode） | **技术上可行，但版本冻结在 107**，不建议上线 |
-| Flutter | 调用上面两者 | 同 Android / iOS | `packages/flutter/cyl_cronet`（MethodChannel） | ✅ `flutter analyze`、Dart 单元测试、示例 App 测试；Android APK 构建见下 | **可行** |
-| React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS） | ✅ TypeScript 编译 + 3 个 JS 测试；Android 模块编译见下；iOS 未验证 | **可行** |
+| Flutter | 调用上面两者 | 同 Android / iOS | `packages/flutter/cyl_cronet`（MethodChannel） | ✅ `flutter analyze`、Dart 单元测试、示例 App 测试、Android APK 构建 | **可行** |
+| React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS） | ✅ TypeScript 编译 + 3 个 JS 测试 + Android 模块编译；iOS 未验证 | **可行** |
 | 微信小程序 | `wx.request`（微信客户端网络栈） | ❌ 不可能：不能加载原生代码，域名需在白名单，IP 请求过不了 TLS 校验 | `packages/miniprogram`（同名 API，`setHostMappings` 只告警） | ✅ 4 个 node 测试（模拟 `wx`） | **只能做 API 对齐，没有 Cronet 能力** |
 | 鸿蒙 NEXT | 系统 RCP（Remote Communication Kit），不是 Cronet | ✅（按文档）RCP 静态 DNS 规则 | `packages/harmonyos/cyl_cronet`（ArkTS HAR） | ❌ 未编译（没有鸿蒙 SDK） | **思路可行，待 DevEco 验证** |
 
@@ -100,7 +100,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 - Android：`CylCronetPlugin.kt` 调 `com.chenyilong.cylcronet.CYLCronet`，回调切回主线程再回复 Dart。
 - iOS：`CylCronetPlugin.swift` 调 `CYLCronet`（`NS_SWIFT_NAME` 已加到头文件），SPM 依赖本仓库。
 - 通过：`flutter analyze`（无问题）、插件 4 个 Dart 测试（参数编码、响应解码、错误码）、示例 App 的 widget 测试。
-- Android APK：`flutter build apk --debug`（示例 App，arm64），结果见本文末尾"构建结果"。
+- Android APK：`flutter build apk --debug`（示例 App，arm64）通过，见本文末尾"构建结果"。
 - 没验证：iOS 构建、设备上的集成测试（`example/integration_test`，需要网络和设备）。
 
 ### React Native（`packages/react-native`）
@@ -108,7 +108,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 - JS/TS：`NativeModules.CylCronet`，`normalizeOptions` 补全默认值，保证两端收到同样的字段。旧架构 bridge 模块，在新架构下通过 interop 层运行（RN 0.74+ 默认开启）；以后可以改成 TurboModule。
 - Android：`CylCronetModule.kt` + `CylCronetPackage.kt`，依赖 `com.chenyilong:cylcronet:0.1.0`；`react-android` 版本由 App 的 RN Gradle 插件提供。
 - iOS：`ios/RNCylCronet.m` + podspec 的 `spm_dependency`。
-- 通过：`tsc` 编译、3 个 node 测试（模拟 `react-native`）。Android 模块单独编译结果见"构建结果"。
+- 通过：`tsc` 编译、3 个 node 测试（模拟 `react-native`）。Android 模块单独编译通过（见"构建结果"）。
 - 没验证：iOS（没有 Xcode / CocoaPods），完整 RN App。
 
 ### 微信小程序（`packages/miniprogram`）
@@ -136,4 +136,9 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 
 ## 构建结果
 
-（见下一节更新）
+| 构建 | 环境 | 结果 |
+| --- | --- | --- |
+| Flutter 示例 App：`flutter build apk --debug --target-platform android-arm64` | Flutter 3.50.3，AGP 9.3.1，Kotlin 2.4.20，compileSdk 36 | ✅ 通过。APK 内含 `lib/arm64-v8a/libcronet.155.0.8059.16.so`（7.3 MB，未压缩），以及 armeabi-v7a（4.4 MB）、x86_64（8.3 MB）的同名库。Cronet 和 `cylcronet` 从仓库内的 `Binaries/android/maven` 解析 |
+| React Native Android 模块：`:rncylcronet:compileReleaseKotlin` | 独立 Gradle 工程引入 `packages/react-native/android`，`react-android` 0.79.2，AGP 8.13.2，Kotlin 2.1.21 | ✅ 通过，`CylCronetModule`、`CylCronetPackage` 编译成功。没有在完整 RN App 中构建 |
+
+说明：Maven Central 会把 `react-android` 的 AAR 重定向到 `repo.reactnative.dev`，这台构建机需要允许该域名。
