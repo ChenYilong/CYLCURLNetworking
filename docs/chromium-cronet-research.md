@@ -1,6 +1,6 @@
 # 调研：将 Chromium 网络栈（Cronet）编译为多端二进制并通过 CYLCURLNetworking 统一分发
 
-> 状态：调研稿 · 日期：2026-12-14 · 目标使用方：CYLWeb
+> 状态：调研稿 v2（补充 IP 直连 / SSURLSession） · 日期：2026-12-14 · 目标使用方：CYLWeb
 >
 > 标记说明：**【待实测】** = 需要在真实构建环境中跑一次才能得出准确数字；**【待核实】** = 依赖外部平台当前政策/版本，落地前需再查官方文档。
 
@@ -8,17 +8,25 @@
 
 ## 0. 结论先行（TL;DR）
 
+> **定位（v2 更新）**：本调研的核心诉求是 **iOS / Android 的 IP 直连（HTTPDNS）且正确支持 SNI**，并希望一套实现覆盖全平台。方向确定为：**以 Chromium 网络栈（Cronet）为主线，编译后支持全平台**；SSURLSession / libcurl 作为对照与降级备选（详见 §3.4、§6）。
+
+| 问题 | 结论 |
+| --- | --- |
+| Chromium 能解决 iOS IP 直连 + SNI 吗？ | **能，而且是语义最正确的做法**。Chromium 用自己的 socket + BoringSSL，**不受 iOS ATS 限制**（iOS 17 起 ATS 默认禁止连接裸 IP 的问题不存在）；把"域名→IP"交给 Chromium 的解析层后，TLS 握手仍以**域名**作 SNI、以域名校验证书，不需要"信任任意证书"这种不安全写法。 |
+| 现成能力够用吗？ | 引擎级 `HostResolverRules`（`MAP host ip`）开箱即用，但**不是按请求、运行时不可改**；要达到 SSURLSession 那种"每个请求指定 IP"的体验，需要给 Cronet **打一个小补丁**（可运行时更新映射或注入外部 DNS 回调，见 §3.4）。 |
+| SSURLSession 能否替代？ | 可作为 **iOS 短期方案 / 对照组**，但不满足全平台目标：只支持 Swift、只支持 Apple 平台；基于 swift-corelibs-foundation，`URLAuthenticationChallenge` 等未实现 → **无法做证书锁定（SSL pinning）**；底层 curl 用 Secure Transport（Apple 已弃用），无 HTTP/3。 |
+
 | 问题 | 结论 |
 | --- | --- |
 | 要编译的是整个 chromium 吗？ | **不是**。只需要 Chromium 的网络栈子集 **Cronet**（`//components/cronet`），它是 Google 官方为 Android / iOS 提供的、可嵌入 App 的 Chromium 网络库（HTTP/2、HTTP/3(QUIC)、Brotli、BoringSSL）。 |
-| Android 需要自己编吗？ | **大概率不需要**。Google 在 Google Maven 上官方发布 `org.chromium.net:cronet-embedded` / `cronet-api` / `cronet-fallback`，另有 Play Services 提供的 Cronet。仅当需要**打补丁**（如自定义 DNS/HTTPDNS 钩子）时才需自编。 |
+| Android 需要自己编吗？ | P0 验证阶段**不需要**：Google Maven 官方发布 `org.chromium.net:cronet-embedded` / `cronet-api` / `cronet-fallback`，可直接用 `HostResolverRules` 验证 IP 直连。正式版因需要 IP 直连补丁（运行时更新映射），**需要自编**，与 iOS 共用同一套补丁。 |
 | iOS 需要自己编吗？ | **需要**。Google 早已不再维护对外的 iOS Cronet 预编译包（历史上的 CocoaPods `Cronet` 已停更）【待核实】，必须在 macOS 上从源码构建 `Cronet.framework`，再打成 `XCFramework`。 |
 | 编好的库能直接放进本仓库 git 里吗？ | **不建议放进 git 树**。GitHub 单文件 >100 MB 拒收、>50 MB 警告，且 SPM 会克隆整个仓库历史，二进制入库会让每个使用者都下载全部历史版本。**推荐放在本仓库的 GitHub Releases 附件里**（单文件上限 2 GB，不计入仓库体积），由 `Package.swift` 的 `binaryTarget(url:checksum:)` 和 Maven 元数据指向它。 |
 | 需要单独的"镜像仓库"吗？ | **不需要镜像 Chromium 源码**（体积远超 GitHub 限制）。只在本仓库保存：Chromium 版本号锁定 + 补丁 + 构建脚本。Android 的 Maven 仓库可用**本仓库的 `gh-pages` 分支**（静态 Maven 布局）或 Maven Central 承载，也无需额外仓库。 |
 | SPM / Gradle 能否都在本仓库支持？ | **可以**。`Package.swift` 必须放在仓库根目录；Gradle 侧发布 AAR 到 Maven（Maven Central / gh-pages 静态仓库 / JitPack 三选一，见 §5.3）。 |
 | RN / Flutter？ | 以"组件/插件"形式放在 `packages/` 下：RN 用 TurboModule + 替换 RN 底层网络层；Flutter 用 plugin（Android 可直接复用官方 `cronet_http`，iOS 需走 Cronet 的 C API + FFI 或 ObjC 桥）。 |
 | 小程序？ | **无法使用 Cronet / 任何原生库**。小程序只能通过宿主提供的 `wx.request` 等 API 联网，WebAssembly 也拿不到 socket。只能提供**同名 API 的 JS 适配层**，保证上层业务代码一致。 |
-| 最大的难点 | ① Chromium 构建环境（磁盘 100 GB+、数小时编译、iOS 必须 macOS）；② CI 无法用 GitHub 免费 runner；③ HTTPDNS 等定制需要给 Chromium 打补丁并持续 rebase；④ iOS 静态库方案下 BoringSSL 符号冲突；⑤ CYLWeb 若基于 WKWebView，WebView 自身的流量**无法**直接走 Cronet。 |
+| 最大的难点 | ① Chromium 构建环境（磁盘 100 GB+、数小时编译、iOS 必须 macOS）；② CI 无法用 GitHub 免费 runner；③ IP 直连（HTTPDNS）的动态映射需要给 Chromium 打补丁并随版本持续 rebase；④ iOS 静态库方案下 BoringSSL 符号冲突；⑤ CYLWeb 若基于 WKWebView，WebView 自身的流量**无法**直接走 Cronet。 |
 
 ---
 
@@ -102,16 +110,67 @@ ninja -C out/Release cronet_package                       # Android: cronet_pack
 - `.so` 天然隐藏符号，Android 侧符号冲突风险小于 iOS 静态库。
 - minSdk 随 Chromium 版本上调【待核实当前要求】。
 
-### 3.4 HTTPDNS 与现有能力的迁移
+### 3.4 IP 直连（HTTPDNS）+ SNI —— 本项目的核心难点
 
-现有方案是 HTTPDNS 解析出 IP → `LCCurlObject.IPs` → curl 直连。Cronet 对应能力较弱：
+#### 3.4.1 问题背景（参考附件《iOS 实现 IP 直连的几种方案》，掘金 2023-12）
 
-| 方案 | 可行性 | 问题 |
+- 目的：防域名劫持/封禁。Android 的 OkHttp 可以直接注入 `Dns` 接口；**iOS 的 URLSession 没有提供自定义解析的入口**。
+- 业界在 iOS 上的几种做法及问题：
+
+| 方案 | 做法 | 问题 |
 | --- | --- | --- |
-| 实验参数 `HostResolverRules`（`MAP host ip`） | 可用，无需改源码 | **引擎级**配置，非按请求；IP 变化需重建 Engine（代价大） |
-| IP 直连 + `Host` 头 | 不推荐 | HTTPS 下 SNI / 证书校验出错 |
-| **给 Chromium 打补丁**，在 `HostResolver` 增加外部解析回调并暴露到 Java/ObjC/C API | 最佳体验 | 需要长期维护补丁，每次升 Chromium 都要 rebase |
-| 放弃 HTTPDNS，依赖 Cronet 自身 DNS（含 DoH） | 最简单 | 需评估国内劫持场景 |
+| ① URL 中把 host 换成 IP + 信任证书 | `https://<ip>/…`，在 `didReceiveChallenge` 里无条件信任 | URLSession **只拿 URL 的 host 做 SNI**，忽略 `Host` 头 → SNI 场景（CDN/云服务器一 IP 多证书）握手直接失败（-1200，甚至不走 challenge 回调）；**iOS 17 起 ATS 默认禁止连接 IP 地址**，只能开 `NSAllowsArbitraryLoads`；无条件信任证书本身就是安全漏洞 |
+| ② CFNetwork（`CFReadStreamCreateForHTTPRequest` + `kCFStreamSSLPeerName`） | 手动指定 SNI | API 已弃用、极底层，并发/重定向/代理/证书/缓存都要自己写；腾讯 HTTPDNS SDK 内含闭源实现 |
+| ③ 直接用 libcurl（`CURLOPT_RESOLVE` / `CURLOPT_CONNECT_TO`） | curl 自己解析与握手 | C API，需自行封装（**本仓库现状**，基于 curl 7.45.0） |
+| ④ SSURLSession（封装的 curl，见 §3.4.3） | URLSession 同名 API + 请求头 `resolve` / `connectTo` | Swift-only、功能缺失、无 SSL pinning |
+| ⑤ **Chromium / Cronet**（附件评论区：今日头条客户端的做法） | Chromium 解析层映射 host→IP | 构建重、iOS 需自编；按请求映射需补丁（本节下文） |
+
+#### 3.4.2 Chromium 方案的技术点
+
+**为什么语义正确**：Chromium 的请求链路是 `URLRequest → HttpStreamFactory → HostResolver → socket → SSLClientSocket(BoringSSL)`。只要在 `HostResolver` 层把域名解析成 HTTPDNS 给的 IP，后续 TLS 的 SNI 与证书校验仍然使用**原始域名**，等价于 curl 的 `--resolve`，且：
+- 不经过 CFNetwork/URLSession → **ATS 规则不适用**，iOS 17 的 IP 限制无影响【待实测确认审核与运行时均无问题】；
+- 证书校验在 iOS 上走系统 `SecTrust`（`CertVerifyProcIOS`），在 Android 走系统信任库，安全性与系统一致；
+- HTTP/2 连接复用、QUIC 的 Alt-Svc 都按域名维度工作，不会因为 IP 直连而失效。
+
+**实现方式（由易到难）**：
+
+| 方式 | 改 Chromium？ | 粒度 | 说明 |
+| --- | --- | --- | --- |
+| A. 实验参数 `HostResolverRules`：`{"HostResolverRules":{"host_resolver_rules":"MAP api.example.com 1.2.3.4"}}` | 否 | **引擎级**、创建时固定 | 最快验证 SNI/证书/ATS 行为；IP 变化需重建 `CronetEngine`（丢连接池），只适合 P0 验证 |
+| B. 补丁：让 `MappedHostResolver` 的规则可在运行时增删，并在 Java / ObjC / C API 暴露 `setHostResolverRules()` / `mapHost(host, ips)` | 是（小，约百行级） | 引擎级、可动态更新 | **推荐的第一版**。HTTPDNS 结果刷新时更新映射；补丁面小、rebase 成本低 |
+| C. 补丁：在 Cronet 引擎上注册外部 DNS 回调（`HostResolver` 自定义实现，异步回调到宿主 HTTPDNS SDK） | 是（中） | 每次解析回调 | 与 OkHttp `Dns` 接口体验一致；需处理线程切换、超时、回退到系统 DNS |
+| D. 补丁：按请求指定 IP（`UrlRequest.Builder` 增加 `setResolvedAddresses()`） | 是（大） | 按请求 | 与 SSURLSession 的 `resolve` 头一致，但与连接池/QUIC 会话复用冲突，不推荐 |
+
+**需重点验证的风险**：
+- 证书锁定：Android Cronet 提供 `addPublicKeyPins`；iOS Cronet 的 ObjC API 是否暴露同等能力【待核实】，没有则补丁中一并暴露。
+- 附件评论提到"Chromium iOS 不再维护、注入 URLSession 后部分 delegate（如下载进度）不回调"：这是 **`+[Cronet installIntoSessionConfiguration:]` 走 NSURLProtocol 桥接**的已知局限。建议 iOS 侧**直接调用 Cronet 的 ObjC/C API**（`bidirectional_stream` 或 C API 的 `Cronet_UrlRequest`），由本仓库的封装层自行实现进度回调，不依赖 NSURLSession 桥接【待实测】。
+- HTTPDNS SDK 本身（阿里云/腾讯）是各自平台的原生 SDK，补丁只负责"接收 IP"，不内置 HTTPDNS 服务；IP 获取失败时回退 Chromium 自身 DNS。
+
+#### 3.4.3 SSURLSession 调研（https://github.com/zhtut/SSURLSession）
+
+基于本次拉取的源码（主分支最新提交 2025-08-06）：
+
+| 项 | 情况 |
+| --- | --- |
+| 来源 | 用 `update.py` 从 `swiftlang/swift-corelibs-foundation` 的 `Sources/FoundationNetworking` 拷出 `URLSession`、`URLCache`、`URLProtocol` 等源码并做文本替换，形成独立的 `SSURLSession.URLSession` |
+| IP 直连 | 在 `HTTPURLProtocol.swift` 中读取请求头 `resolve`（`host:443:ip`）/ `connectTo`（`host:443:ip:443`），映射到 curl 的 `CURLOPT_RESOLVE` / `CURLOPT_CONNECT_TO`，并在发送前移除这两个头；SNI 正确 |
+| 依赖链 | `SSURLSession` → `zhtut/CFURLSessionInterface`（0.2.0，最后提交 2023-12）→ `zhtut/curl`（8.0.1 pin，tag 最高 8.5.0，最后提交 2024-01） |
+| curl 二进制 | `zhtut/curl` 把 **`curl.xcframework` 直接提交在 git 仓库里**，`Package.swift` 用 `binaryTarget(path:)` —— 正是 §5 中不建议的"二进制入 git"做法的实例 |
+| TLS | curl 以 `--with-secure-transport` 编译（Apple Secure Transport，已被 Apple 弃用；curl 上游已计划/已移除对 Secure Transport 的支持【待核实具体版本】）；含 nghttp2（HTTP/2），**无 HTTP/3** |
+| 平台 / 语言 | 仅 Apple（podspec：iOS 11 / macOS 10.13）；**仅 Swift**，ObjC 不能直接使用（`URLSession` 等是纯 Swift 类型） |
+| 功能缺失 | 继承自 swift-corelibs-foundation：`URLAuthenticationChallenge`、`URLProtectionSpace`、`URLCredentialStorage` 未实现 → **收不到证书挑战，无法做 SSL pinning**；作者自述"商用不够" |
+| 体积 | 源码约 600 KB；curl.xcframework 另计 |
+| 许可 | MIT（上游 swift-corelibs-foundation 为 Apache-2.0） |
+
+**结论**：SSURLSession 证明了"URLSession 同名 API + curl resolve"在 iOS 上可行，可作为：
+1. **P0 期间的对照组**（与 Cronet 方案对比成功率、耗时、包体）；
+2. Cronet 未就绪前 iOS 的**临时降级方案**（需自行 fork 升级 curl、改用 BoringSSL/OpenSSL 并补上证书校验回调）。
+
+但它**不能**满足"全平台 + ObjC 可用 + 证书锁定 + HTTP/3"的目标，不作为主线。其 `update.py` "脚本化同步上游 + 打补丁"的维护模式值得借鉴到 Chromium 补丁管理上（§5.1 `chromium/patches/`）。
+
+#### 3.4.4 与本仓库现有实现的映射
+
+现有 `LCCurlObject.IPs` + 阿里云 HTTPDNS 的能力，迁移到 Cronet 后由封装层负责：HTTPDNS SDK 取 IP → 调用补丁暴露的 `mapHost()` → 正常按域名发请求。对上层（CYLWeb）API 不变。
 
 ### 3.5 CYLWeb 若是 WebView 容器 —— 注意流量覆盖范围
 
@@ -227,15 +286,19 @@ let package = Package(
 
 ---
 
-## 6. 备选方案对比（是否一定要 Chromium）
+## 6. 备选方案对比
 
-| 方案 | HTTP/3 | 双端一致 | 包体增量 | 构建复杂度 | HTTPDNS | 结论 |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Cronet（本调研）** | ✅ | ✅ | iOS 动态库约 10 MB 级/架构、Android 每 ABI 数 MB【待实测】 | 很高（iOS 自编） | 需补丁或引擎级规则 | 需要 QUIC 与强一致性时选择 |
-| 升级 libcurl 8.x（+ nghttp2 / ngtcp2 / nghttp3 + BoringSSL/quictls） | ✅（实验性渐成熟） | ✅ | 2–5 MB | 中（普通交叉编译，CI 免费 runner 可承担） | ✅ `CURLOPT_RESOLVE` 原生支持，与现有设计一致 | **改造成本最低**，可作为第一阶段 |
-| 平台原生（URLSession / OkHttp） | iOS 15+ URLSession 支持 HTTP/3；OkHttp 默认无 | ❌ | 0 | 低 | 各自实现 | 最轻，但双端行为不一致 |
+| 方案 | IP 直连 + SNI | 证书锁定 | HTTP/3 | 平台覆盖 | 包体增量 | 构建/维护成本 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Cronet / Chromium（主线）** | ✅ 解析层映射（引擎级开箱，动态需小补丁） | Android ✅；iOS【待核实】可补丁暴露 | ✅ | iOS、Android、macOS/Windows/Linux（C API），RN/Flutter 通过原生层 | iOS 约 10 MB 级/架构、Android 每 ABI 数 MB【待实测】 | 很高（自托管构建机、补丁 rebase） | **采用**，满足全平台目标 |
+| SSURLSession（curl + swift-corelibs URLSession） | ✅ 请求头 `resolve`/`connectTo` | ❌ challenge 未实现 | ❌ | 仅 Apple、仅 Swift | curl 数 MB | 中（依赖个人维护的 3 个仓库） | iOS 对照组 / 临时降级 |
+| 升级本仓库 libcurl 8.x（+BoringSSL、nghttp2、可选 ngtcp2） | ✅ `CURLOPT_RESOLVE` | ✅ 可自实现 | 实验性 | 全平台（C） | 2–5 MB | 中（普通交叉编译，免费 CI 可承担） | 降级后端 / 过渡期方案 |
+| 替换 host + 信任证书（URLSession） | ❌ SNI 失败；iOS 17 ATS 限制 | ❌ | — | iOS | 0 | 低 | **不采用**（不安全） |
+| CFNetwork + `kCFStreamSSLPeerName` | ✅ | 可 | ❌ | 仅 Apple | 0 | 高（全部自己实现，API 已弃用） | 不采用 |
+| 平台原生 + 系统 DNS（URLSession / OkHttp `Dns`） | iOS ❌ / Android ✅ | ✅ | iOS ✅ / OkHttp ❌ | 各自 | 0 | 低 | 双端不一致，不满足 iOS 需求 |
+| 七牛 HappyDNS 等 DNS 库 | 只负责**拿到 IP**，不解决 iOS 发请求时的 SNI | — | — | — | 小 | 低 | 可作为 IP 来源之一，需配合上面的网络库 |
 
-建议：**阶段一**先把现有 libcurl 升级并 XCFramework 化、补齐 SPM/Gradle/RN/Flutter/小程序的统一 API 与分发管线（这部分与 Cronet 无关、必须做）；**阶段二**在统一 API 之下新增 Cronet 后端，可按端灰度切换。
+结论：**主线 Cronet，全平台统一**；保留 curl 后端（本仓库现有能力升级而来）作为 Cronet 初始化失败、或包体敏感场景的降级。封装层 API 设计成"后端可插拔"，CYLWeb 无感切换。
 
 ---
 
@@ -243,18 +306,18 @@ let package = Package(
 
 | 阶段 | 内容 | 产出 / 验收 |
 | --- | --- | --- |
-| P0 调研验证（1–2 周） | 在自托管机器上跑通 Android/iOS Cronet 构建；记录磁盘、时长、产物体积；Android 先直接用 Google Maven 版本验证 | 构建脚本 + 实测数据回填本文【待实测】项 |
-| P1 分发骨架（1–2 周） | 根目录 `Package.swift`（先用现有 curl 的 XCFramework 验证 binaryTarget 流程）、Android 模块 + 发布到所选 Maven、Release CI | CYLWeb 能通过 SPM / Gradle 拉取 |
-| P2 统一 API（2–3 周） | iOS/Android 封装层 API 对齐；RN、Flutter、小程序适配包 | 各端 Demo |
-| P3 Cronet 后端（3–4 周） | iOS `Cronet.xcframework` 接入；HTTPDNS 方案定型（规则 or 补丁）；NetLog、指标上报 | 与 curl 后端 A/B 对比数据 |
-| P4 运维 | Chromium 版本季度升级、补丁 rebase、安全通告跟进、License 自动生成 | 升级 Runbook |
+| P0 验证（1–2 周） | ① 自托管机器跑通 Android/iOS Cronet 构建，记录磁盘、时长、体积；② 用**未打补丁**的 Cronet + `HostResolverRules` 验证 IP 直连：SNI 站点（CDN 多证书）握手、iOS 17+ 不开 ATS 例外能否连通、证书校验是否按域名；③ 同场景跑 SSURLSession 作对照 | 构建脚本 + 实测数据回填【待实测】项；IP 直连可行性结论 |
+| P1 补丁 + 分发骨架（2–3 周） | 实现 §3.4.2 方式 B 补丁（运行时 `mapHost`，含 Java/ObjC/C API）；`chromium/patches/` + 构建脚本；根目录 `Package.swift`（binaryTarget 指向 Release）、Android AAR 发布、Release CI | CYLWeb 能通过 SPM / Gradle 拉取打过补丁的 Cronet |
+| P2 统一 API + HTTPDNS 接入（2–3 周） | iOS/Android 封装层 API 对齐（保留现有 `CYLCURLNetworking` 风格），接入阿里云 HTTPDNS → `mapHost`；证书锁定、进度回调、NetLog | 原生 Demo，IP 直连全链路打通 |
+| P3 全平台组件（3–4 周） | RN（TurboModule + 替换 fetch 底层）、Flutter plugin（Android 复用 cronet；iOS 走 C API + FFI）、桌面端（C API 动态库，按需）、小程序 JS 适配层 | 各端 Demo |
+| P4 运维 | Chromium 版本季度升级、补丁 rebase、安全通告跟进、License 自动生成；curl 降级后端维护 | 升级 Runbook |
 
 ---
 
 ## 8. 待决问题
 
 1. CYLWeb 中需要被 Cronet 覆盖的流量具体是哪些（Native 接口 / 资源预取 / WebView 本身）？这决定了收益上限（见 §3.5）。
-2. 是否必须保留 HTTPDNS？若必须，是否接受维护 Chromium 补丁？
+2. IP 直连粒度：引擎级动态映射（§3.4.2 方式 B，补丁小）是否足够，还是必须做到按请求指定 IP（方式 D，补丁大且与连接复用冲突）？
 3. iOS 是否强制要求"静态库"？原因是什么（包体、启动速度、审核）？
 4. 包体预算：iOS / Android 各允许增加多少 MB？
 5. 是否接受依赖 Google Maven（Android 官方 Cronet），还是所有产物必须自托管？
@@ -273,3 +336,7 @@ let package = Package(
 - Swift Package Manager：Distributing binary frameworks as Swift packages
 - GitHub 文档：About large files on GitHub、About releases、GitHub Pages limits
 - Sonatype Central Portal（Maven Central 发布）
+- ttz，《iOS 实现 IP 直连的几种方案》，掘金，2023-12-13（本次附件）
+- zhtut/SSURLSession、zhtut/CFURLSessionInterface、zhtut/curl（GitHub）
+- swiftlang/swift-corelibs-foundation：`Docs/Status.md`（FoundationNetworking 实现状态）
+- Apple：iOS 17 Release Notes（ATS 默认禁止连接 IP 地址）、`NSAllowsLocalNetworking` / `NSExceptionDomains` 文档
