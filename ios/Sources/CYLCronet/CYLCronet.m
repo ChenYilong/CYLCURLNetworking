@@ -41,13 +41,12 @@ static BOOL CYLCronetStarted;
         if (options.userAgent.length > 0) {
             [Cronet setUserAgent:options.userAgent partial:NO];
         }
+        [Cronet start];
+        // Set after the start: on iOS, Cronet 107 ignores the "HostResolverRules" experimental option.
         NSString *rules = [self hostResolverRulesForMappings:options.hostMappings];
         if (rules.length > 0) {
-            NSDictionary *experimental = @{ @"HostResolverRules": @{ @"host_resolver_rules": rules } };
-            NSData *json = [NSJSONSerialization dataWithJSONObject:experimental options:0 error:nil];
-            [Cronet setExperimentalOptions:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
+            [Cronet setHostResolverRulesForTesting:rules];
         }
-        [Cronet start];
         NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration defaultSessionConfiguration];
         [Cronet installIntoSessionConfiguration:configuration];
         CYLCronetSession = [NSURLSession sessionWithConfiguration:configuration];
