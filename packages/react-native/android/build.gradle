@@ -1,0 +1,55 @@
+// React Native Android module. The app's React Native Gradle plugin supplies the react-android version.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.android.tools.build:gradle:8.13.2"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21"
+    }
+}
+
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+// com.chenyilong:cylcronet and its Cronet dependencies live in a static Maven repository inside
+// https://github.com/ChenYilong/CYLCURLNetworking (Binaries/android/maven). Use the checkout when this module is
+// inside it, otherwise the same files over raw.githubusercontent.com. Override with -PcylCronetMavenUrl=... .
+def localMaven = file("../../../Binaries/android/maven")
+def cylCronetMavenUrl = project.findProperty("cylCronetMavenUrl")
+    ?: (localMaven.isDirectory() ? localMaven.toURI().toString()
+        : "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/claude/focused-hypatia-nx219r/Binaries/android/maven")
+
+// The app resolves this module's dependencies with its own repositories, so add the repository to every project.
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url cylCronetMavenUrl }
+    }
+}
+
+def safeExtGet(prop, fallback) {
+    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+}
+
+android {
+    namespace "com.chenyilong.rncylcronet"
+    compileSdk safeExtGet("compileSdkVersion", 35)
+    defaultConfig {
+        minSdk Math.max(24, safeExtGet("minSdkVersion", 24) as int)
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation "com.facebook.react:react-android" + (project.hasProperty("reactAndroidVersion") ? ":${project.property("reactAndroidVersion")}" : "")
+    implementation "com.chenyilong:cylcronet:0.1.0"
+}

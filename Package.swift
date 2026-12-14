@@ -17,11 +17,18 @@ let package = Package(
         // Dynamic framework (recommended): keeps BoringSSL and other Chromium
         // internals out of the app's global symbol namespace.
         .library(name: "Cronet", targets: ["Cronet"]),
+        // Objective-C wrapper with the API shared by all platforms (start, setHostMappings, request).
+        .library(name: "CYLCronet", targets: ["CYLCronet"]),
     ],
     targets: [
         .binaryTarget(
             name: "Cronet",
             path: "Binaries/ios/Cronet.xcframework"
+        ),
+        .target(
+            name: "CYLCronet",
+            dependencies: ["Cronet"],
+            path: "ios/Sources/CYLCronet"
         ),
     ]
 )

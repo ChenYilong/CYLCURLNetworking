@@ -12,7 +12,7 @@ Chromium 网络栈（Cronet）的 iOS 二进制，以 XCFramework 形式通过 S
 | 最低系统 | framework 自身 `MinimumOSVersion` = 11.0；`Package.swift` 声明 iOS 12（Xcode 15+ 的下限） |
 | 产物 | `Cronet.xcframework.zip` 动态，10.8 MB（SPM 默认使用）；`Cronet-Static.xcframework.zip` 静态，22.4 MB |
 | SHA-256 | 动态 `06dc00f4ad68cb61e86e43dd0ff9c0faeac9be226e15608541fd68507d793b34`<br>静态 `b7fde504ba4e8bf7b19c24e2a2bc631f2b3e8e24065ce34284a9bb24485dd5d8` |
-| 存放位置 | 本仓库 GitHub Release `cronet-ios-107.0.5304.114` 的附件（不进 git） |
+| 存放位置 | 直接提交在本仓库 git 中：`Binaries/ios/Cronet.xcframework`（解压后的目录，`Package.swift` 用 `binaryTarget(path:)` 引用）、`Binaries/ios/Cronet-Static.xcframework.zip`、`Binaries/ios/checksums.txt` |
 
 > ⚠️ **只用于验证，不建议直接上线**：Google 在 M108 之后不再向 `chromium-cronet` 存储桶发布 iOS 构建，107 是最后一个有完整 Release 产物的稳定版（2022 年 11 月）。此后 Chromium 修复的网络栈和 BoringSSL 安全漏洞都不在这个版本里。**也不能用当前源码重新构建**：Chromium `main` 已删除 `components/cronet/ios` 和 `components/cronet/native`（README："Cronet dropped its best-effort iOS implementation as of version M108"）。要用更新版本，只能自己把 M107 的封装层移植到新版 Chromium 并长期维护。是否值得，见 [cronet-ios-cylwebviewcontroller-validation.md](cronet-ios-cylwebviewcontroller-validation.md)。
 
@@ -27,9 +27,13 @@ dependencies: [
 targets: [
     .target(name: "YourTarget", dependencies: [
         .product(name: "Cronet", package: "CYLCURLNetworking"),
+        // 或者用封装层（Objective-C，带 IP 直连映射）：
+        // .product(name: "CYLCronet", package: "CYLCURLNetworking"),
     ]),
 ]
 ```
+
+`CYLCronet`（`ios/Sources/CYLCronet`）是 Flutter / React Native 插件在 iOS 上调用的同一层：`startWithOptions:`、`setHostMappings:`、`installIntoSessionConfiguration:`、`requestWithURL:method:headers:body:completion:`。**尚未在 Xcode 中编译过**（本环境没有 Xcode）。
 
 Xcode 中：File → Add Package Dependencies… → 填写本仓库地址并选择上面的分支。
 
@@ -113,7 +117,7 @@ framework 同时包含 `cronet_c.h`（`Cronet_Engine` / `Cronet_UrlRequest` …�
 
 - 通过 `installIntoSessionConfiguration:` 接管 NSURLSession 时，部分 delegate 回调（如上传进度）可能不触发，需要真机验证；必要时改用 C 接口。
 - WKWebView 的网络请求在独立进程里，**不会**走 Cronet。
-- 静态版（`Cronet-Static.xcframework`）没有接入 `Package.swift`：它会把 BoringSSL 等符号直接链接进 App，容易和其他内含 OpenSSL/BoringSSL 的 SDK 冲突。确实需要时，从 Release 下载后手动集成。
+- 静态版（`Cronet-Static.xcframework`）没有接入 `Package.swift`：它会把 BoringSSL 等符号直接链接进 App，容易和其他内含 OpenSSL/BoringSSL 的 SDK 冲突。确实需要时，解压 `Binaries/ios/Cronet-Static.xcframework.zip` 后手动集成。
 - 动态版的模拟器切片由两个单架构二进制合并而成，原有签名已移除，Xcode 嵌入时会重新签名；真机切片保留 Google 的原始签名。
 
 ## 重新打包 / 升级
@@ -127,8 +131,10 @@ scripts/cronet-ios/package_prebuilt.py --version 107.0.5304.114 --out out
 脚本生成的 zip 内容和时间戳是固定的，多次运行 SHA-256 不变。发布步骤：
 
 1. 运行脚本；
-2. 创建 Release `cronet-ios-<version>` 并上传两个 zip；
-3. 更新 `Package.swift` 中的 `cronetVersion` 和 `checksum`；
+2. 把 `Cronet.xcframework.zip` 解压到 `Binaries/ios/Cronet.xcframework`（替换旧目录），把 `Cronet-Static.xcframework.zip` 和 `checksums.txt` 复制到 `Binaries/ios/`；
+3. 更新本文的版本号和 SHA-256；
 4. 提交并打 tag。
+
+二进制在 git 里，SPM 解析时会克隆完整历史，每次升级都会让仓库增大约 30 MB。版本多了以后可以改回 Release 附件 + `binaryTarget(url:checksum:)`。
 
 如果以后自己维护新版本的 iOS 封装层，只要产出同样的 `Release-iphoneos` / `Release-iphonesimulator` / `Release-m1simulator` 目录结构，就可以复用打包和发布这部分流程。
