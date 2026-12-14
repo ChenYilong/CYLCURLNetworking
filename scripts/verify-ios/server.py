@@ -1,4 +1,4 @@
-"""Local TLS server for run.sh: answers on 127.0.0.1 with body A and on ::1 with body B, and logs each SNI."""
+"""Local TLS server for run.sh: answers `A:<request body length>` on 127.0.0.1, `B:...` on ::1, and logs SNIs."""
 import socket
 import ssl
 import sys
@@ -27,7 +27,7 @@ def handler(name):
                 body = b""
             else:
                 self.send_response(200)
-                body = name.encode() + b":" + received
+                body = f"{name}:{len(received)}".encode()
             if "close" in self.path:
                 self.send_header("Connection", "close")
                 self.close_connection = True
@@ -38,7 +38,7 @@ def handler(name):
         do_GET = do_POST = reply
 
         def log_message(self, *args):
-            pass
+            """Silences the default access log on stderr; `log` records the requests."""
 
     return Handler
 

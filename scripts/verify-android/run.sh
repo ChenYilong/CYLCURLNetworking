@@ -26,7 +26,7 @@ XML
 </manifest>
 XML
   activity=""
-  if [ "$module" = cyllocalproxy ]; then activity='<activity android:name="com.chenyilong.cyllocalproxy.HostActivity"/>'; fi
+  if [[ "$module" = cyllocalproxy ]]; then activity='<activity android:name="com.chenyilong.cyllocalproxy.HostActivity"/>'; fi
   sed -i.bak "s|ACTIVITY|$activity|" "$dir/AndroidManifest.xml" && rm "$dir/AndroidManifest.xml.bak"
   cat >> "android/$module/build.gradle.kts" <<'KTS'
 
@@ -46,7 +46,8 @@ server=$!
 trap 'kill $server' EXIT
 
 status=0
-(cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest connectedDebugAndroidTest) > "$work/test.log" 2>&1 || status=$?
+(cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2) > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
 echo "--- server log"
 sort "$work/server.log" | uniq -c
