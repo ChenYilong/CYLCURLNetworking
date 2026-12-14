@@ -29,4 +29,7 @@
   no counterpart. `docs/todo/` stays local: it holds private notes of other projects and this repository is public.
 - **Rubric:** 100 = no copied document left in `docs/` except `docs/todo/`, links resolve, pushed. 60 = per-platform
   usage documents written.
-- **Status / 状态:** in progress.
+- **Status / 状态:** 90. Nine documents rewritten from the sources; code blocks not compiled or run.
+  `TODO` (10): copied files without a counterpart here are still on disk, untracked (deleting is the owner's call):
+  `Ask-Owner-Hook.md`, `File-Scope-Hook.md`, `Free-RAM.md`, `Scenario-Theme-CYLTabBarController.md`,
+  `Merge-Readiness-PR36.md`, `Merge-Readiness-PR39.md`, the two dated `learn-codebase-2026-11-29*` folders.

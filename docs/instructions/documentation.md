@@ -1,7 +1,7 @@
 # Documentation (tag: `documentation`)
 
 - [`docs/README.md`](../README.md) is the index: every document has a row there.
-- Documents are bilingual (`[CN]` / `[EN]`, headings or table columns).
+- Documents are bilingual (Chinese and English); agent rules and procedure documents are English only.
 - A new API, fix, limit or demo updates its document and `README.md` in the same change.
 - Screenshots and recordings are not committed here. They go to the image repository `ChenYilong/ChenYilong`, folder
   `CYLCURLNetworking/docs/assets`, and are linked as

@@ -35,6 +35,14 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 - There is no CI. Build and test locally before pushing, and say what could not be verified.
 
+## CI and CD (tag: `ci-cd`)
+
+- No CI workflow yet. Verify on this machine first, then ask a related session, wait for remote results last.
+
+## Memory (tag: `memory`)
+
+- Before `/claude-mem:learn-codebase`, read [`docs/learn-codebase/README.md`](docs/learn-codebase/README.md) in full.
+
 ## Git and pull requests (tag: `git`)
 
 - **Read [`docs/instructions/git.md`](docs/instructions/git.md) in full before any git operation.**
@@ -57,6 +65,8 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 | `code` | [code.md](docs/instructions/code.md) | Editing code |
 | `macos` | [macos.md](docs/instructions/macos.md) | Building or running |
 | `testing` | [testing.md](docs/instructions/testing.md) | Verifying |
+| `ci-cd` | [ci-cd.md](docs/instructions/ci-cd.md) | A task needs build or CI results |
+| `memory` | [README.md](docs/learn-codebase/README.md) | Before learn-codebase |
 | `git` | [git.md](docs/instructions/git.md) | Before any git operation, in full |
 | `docs-lookup` | [docs-lookup.md](docs/instructions/docs-lookup.md) | A prompt names no document |
 | `reply-greeting` | [reply-greeting.md](docs/instructions/reply-greeting.md) | Unsure about the greeting |

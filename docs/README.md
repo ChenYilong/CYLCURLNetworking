@@ -8,6 +8,14 @@
 | [webview-local-server-research.md](webview-local-server-research.md) | 本地服务器与代理调研 | Local server vs. proxy research |
 | [chromium-cronet-research.md](chromium-cronet-research.md) | Cronet 构建与分发调研 | Building and distributing Cronet |
 | [cronet-ios-cylwebviewcontroller-validation.md](cronet-ios-cylwebviewcontroller-validation.md) | CYLWebViewController 验证 | Validation in CYLWebViewController |
+| [Cross-Platform-API.md](Cross-Platform-API.md) | 跨平台接口对照 | API map across platforms |
+| [Lifecycle-Callbacks.md](Lifecycle-Callbacks.md) | 生命周期与回调线程 | Lifecycle and callback threads |
+| [Usage-Android.md](Usage-Android.md) | Android 用法 | Android usage |
+| [Usage-Flutter.md](Usage-Flutter.md) | Flutter 用法 | Flutter usage |
+| [Usage-ReactNative.md](Usage-ReactNative.md) | React Native 用法 | React Native usage |
+| [Usage-HarmonyOS.md](Usage-HarmonyOS.md) | 鸿蒙用法 | HarmonyOS usage |
+| [Usage-MiniProgram.md](Usage-MiniProgram.md) | 小程序用法 | Mini program usage |
+| [learn-codebase/](learn-codebase/README.md) | 代码学习笔记流程 | learn-codebase procedure |
 | [Usage-iOS.md](Usage-iOS.md) | 旧 libcurl 层用法与缓存策略 | Legacy libcurl usage and cache policies |
 | [Observing-and-Debugging.md](Observing-and-Debugging.md) | 日志与调试 | Logging and debugging |
 | [Issues.md](Issues.md) | 已知问题与编译阻塞项 | Known defects and build blockers |

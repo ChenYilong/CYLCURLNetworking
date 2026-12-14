@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Usage guides per platform, API map, lifecycle notes and CI rules.
+  **[CN]** 各平台用法、接口对照、生命周期说明与 CI 规则。
 - **[EN]** Project documentation and agent rules written for this repository.
   **[CN]** 为本仓库编写项目文档和代理规则。
 - **[EN]** Cronet packages for iOS, Android, Flutter, React Native, mini program and HarmonyOS (PR #1).
