@@ -15,6 +15,7 @@ slices=("$@")
 ref="${NAIVE_REF:-7078e4cabc98dcf008b483d4f9998a9cca4cc4f3}" # Chromium 154.0.8037.49
 ios_target="${IOS_TARGET:-15.0}"
 ninja_version=1.13.1
+ninja_sha256=da7797794153629aca5570ef7c813342d0be214ba84632af886856e8f0063dd9
 
 mkdir -p "$work"
 work="$(cd "$work" && pwd)"
@@ -36,8 +37,9 @@ echo "Chromium $(cat "$repo/CHROMIUM_VERSION"), commit $(git -C "$repo" rev-pars
 
 if [[ ! -x "$work/bin/ninja" ]]; then
   mkdir -p "$work/bin"
-  curl -sSfL -o "$work/bin/ninja.zip" \
+  curl -sSfL --proto '=https' --tlsv1.2 -o "$work/bin/ninja.zip" \
     "https://github.com/ninja-build/ninja/releases/download/v$ninja_version/ninja-mac.zip"
+  echo "$ninja_sha256  $work/bin/ninja.zip" | shasum -a 256 -c - > /dev/null
   unzip -oq "$work/bin/ninja.zip" -d "$work/bin"
 fi
 
@@ -49,25 +51,26 @@ frameworks=(CoreFoundation CoreGraphics CoreText Foundation Security UIKit CFNet
 
 # link_slice <slice> <sdk> <arch> <min-version flag>: a dynamic library from one static slice.
 link_slice() {
-  local flags=() name
+  local slice="$1" sdk="$2" arch="$3" min_flag="$4" flags=() name
   for name in "${frameworks[@]}"; do flags+=(-framework "$name"); done
-  xcrun --sdk "$2" clang++ -dynamiclib -arch "$3" "$4=$ios_target" \
-    -Wl,-force_load,"out/cronet-ios-$1/obj/components/cronet/libcronet_static.a" \
+  xcrun --sdk "$sdk" clang++ -dynamiclib -arch "$arch" "$min_flag=$ios_target" \
+    -Wl,-force_load,"out/cronet-ios-$slice/obj/components/cronet/libcronet_static.a" \
     -Wl,-dead_strip -Wl,-exported_symbol,'_Cronet_*' -install_name @rpath/Cronet.framework/Cronet \
-    -lresolv "${flags[@]}" -o "$work/out/$1.dylib"
-  xcrun strip -x "$work/out/$1.dylib"
+    -lresolv "${flags[@]}" -o "$work/out/$slice.dylib"
+  xcrun strip -x "$work/out/$slice.dylib"
 }
 
 # framework <folder> <platform name> <binary>: Cronet.framework with headers, module map, Info.plist and license.
 framework() {
-  local dir="$work/out/$1/Cronet.framework" version
+  local folder="$1" platform="$2" binary="$3" version
+  local dir="$work/out/$folder/Cronet.framework"
   version="$(cat "$repo/CHROMIUM_VERSION")"
   mkdir -p "$dir/Headers" "$dir/Modules"
-  cp "$3" "$dir/Cronet"
+  cp "$binary" "$dir/Cronet"
   cp components/cronet/native/generated/cronet.idl_c.h components/cronet/native/include/cronet_export.h "$dir/Headers/"
   printf '#include <stdbool.h>\n#include "cronet.idl_c.h"\n' > "$dir/Headers/Cronet.h"
   printf 'framework module Cronet {\n  umbrella header "Cronet.h"\n  export *\n}\n' > "$dir/Modules/module.modulemap"
-  cp "$repo/LICENSE" "$dir/LICENSE"
+  cp "$work/out/LICENSE" "$dir/LICENSE"
   plutil -create xml1 "$dir/Info.plist"
   local key
   for key in CFBundleExecutable=Cronet CFBundleIdentifier=org.chromium.Cronet CFBundleName=Cronet \
@@ -75,12 +78,35 @@ framework() {
     "MinimumOSVersion=$ios_target"; do
     plutil -insert "${key%%=*}" -string "${key#*=}" "$dir/Info.plist"
   done
-  plutil -insert CFBundleSupportedPlatforms -json "[\"$2\"]" "$dir/Info.plist"
+  plutil -insert CFBundleSupportedPlatforms -json "[\"$platform\"]" "$dir/Info.plist"
+}
+
+# Chromium's license, then the license of every third_party directory that is linked into the library.
+licenses() {
+  local directory file
+  cat "$repo/LICENSE"
+  ./gn/out/gn desc out/cronet-ios-device //components/cronet:cronet_static deps --all |
+    sed -nE 's#^//((.*/)?third_party/[^/:]+).*#\1#p' | sed 's#^buildtools/##' | sort -u |
+    while read -r directory; do
+      file="$(find "$directory" -maxdepth 2 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' \) | sort | sed -n 1p)"
+      printf '\n\n==== %s ====\n\n' "$directory"
+      if [[ -n "$file" ]]; then
+        cat "$file"
+        continue
+      fi
+      # The trimmed naiveproxy tree has no license file for these two.
+      case "$directory" in
+        third_party/perfetto) echo "Apache License 2.0: https://github.com/google/perfetto/blob/main/LICENSE" ;;
+        third_party/protobuf) echo "BSD 3-Clause: https://github.com/protocolbuffers/protobuf/blob/main/LICENSE" ;;
+        *) echo "no license file: $directory" >&2; exit 1 ;;
+      esac
+    done
 }
 
 package() {
   rm -rf "$work/out"
   mkdir -p "$work/out"
+  licenses > "$work/out/LICENSE"
   link_slice device iphoneos arm64 -miphoneos-version-min
   link_slice sim-arm64 iphonesimulator arm64 -mios-simulator-version-min
   link_slice sim-x64 iphonesimulator x86_64 -mios-simulator-version-min
