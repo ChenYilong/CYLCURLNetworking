@@ -16,6 +16,20 @@ Chromium 网络栈（Cronet）的 iOS 二进制，以 XCFramework 形式通过 S
 
 > ⚠️ **只用于验证，不建议直接上线**：Google 在 M108 之后不再向 `chromium-cronet` 存储桶发布 iOS 构建，107 是最后一个有完整 Release 产物的稳定版（2022 年 11 月）。此后 Chromium 修复的网络栈和 BoringSSL 安全漏洞都不在这个版本里。**也不能用当前源码重新构建**：Chromium `main` 已删除 `components/cronet/ios` 和 `components/cronet/native`（README："Cronet dropped its best-effort iOS implementation as of version M108"）。要用更新版本，只能自己把 M107 的封装层移植到新版 Chromium 并长期维护。是否值得，见 [cronet-ios-cylwebviewcontroller-validation.md](cronet-ios-cylwebviewcontroller-validation.md)。
 
+### 版本核查（2026-12-15）
+
+方法：直接列出 Google 公开桶 `gs://chromium-cronet/ios/`（即社区文章《iOS 集成 Cronet 方法和测试过程》用 `gsutil` 挑版本的做法；这里用无需登录的 JSON 接口 `https://storage.googleapis.com/storage/v1/b/chromium-cronet/o?prefix=ios/&delimiter=/`）。
+
+| 版本 | 生成日期 | 性质 |
+| --- | --- | --- |
+| **107.0.5304.114**（本仓库使用） | 2022-11-11 | M107 稳定分支，**最新的稳定版构建** |
+| 108.0.5325.0（版本号最大） | 2022-09-27 | M108 主干快照（补丁号 0）；iOS 从未进入 M108 稳定分支（Android 的 M108 稳定版从 5359 起） |
+| 114.0.5735.140、116.0.5820.0（文章提到） | — | 桶里已不存在（HTTP 404） |
+
+`experimental/ios/` 只有 77.x 等旧版本。如需改用 108.0.5325.0：`scripts/cronet-ios/package_prebuilt.py --version 108.0.5325.0`（二进制进 git，仓库会再增大约 30–40 MB）。本仓库**不从源码编译** Cronet，只重新打包官方预编译产物。
+
+与该文章的做法差异：文章用 `lipo` 把真机与 Intel 模拟器合成一个胖二进制，因此没有 arm64 模拟器切片；本仓库打成 XCFramework，真机 arm64、模拟器 arm64 和 x86_64 可以并存。
+
 ## 安装（SPM）
 
 ```swift

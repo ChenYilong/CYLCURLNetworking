@@ -50,4 +50,6 @@
 - **Rubric:** 100 = every unverified row that this Mac can test is verified, with command, tool versions and commit, or
   recorded as failed with its cause; what remains is listed with what it needs. 60 = `CYLCronet` and `CYLLocalProxy`
   compile for iOS and the documents are updated.
-- **Status / 状态:** 0.
+- **Status / 状态:** 90. Verified on this Mac: iOS build and simulator runtime, Android unit and emulator tests,
+  Flutter iOS plugin, HarmonyOS compile (scripts `scripts/verify-*`, results in `cross-platform-feasibility.md`).
+  `TODO` (10): React Native iOS not built (taken up by the Swift wrapper task).

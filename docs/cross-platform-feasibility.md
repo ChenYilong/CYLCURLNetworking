@@ -13,7 +13,7 @@
 | 微信小程序 | `wx.request`（微信客户端网络栈） | ❌ 不可能：不能加载原生代码，域名需在白名单，IP 请求过不了 TLS 校验 | `packages/miniprogram`（同名 API，`setHostMappings` 只告警） | ✅ 4 个 node 测试（模拟 `wx`） | **只能做 API 对齐，没有 Cronet 能力** |
 | 鸿蒙 NEXT | 系统 RCP（Remote Communication Kit），不是 Cronet | ✅（按文档）RCP 静态 DNS 规则，端口固定 443 | `packages/harmonyos/cyl_cronet`（ArkTS HAR） | ⚠️ DevEco 6.0.1 编译通过，未运行 | **接口可编译，行为待设备验证** |
 
-一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过；Flutter / RN 作为包装层可行（iOS 端尚未构建）；iOS 受限于 Cronet 107 无法升级；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
+一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过；Flutter / RN 作为包装层可行（Flutter iOS 已实测，RN iOS 尚未构建）；iOS 受限于 Cronet 107 无法升级；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
 
 ## 统一 API
 
@@ -93,6 +93,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 | Android 单元测试 16 个 | JDK 17.0.21，Gradle 8.14.3 | ✅ |
 | Android `cylcronet` IP 直连；`cyllocalproxy` + WebView | Android 15 arm64 模拟器，WebView 124 | ✅（源码构建，不是已发布的 AAR） |
 | 鸿蒙 HAR | DevEco Studio 6.0.1 | ✅ 编译通过（只有 syscap 提示类警告） |
+| Flutter 插件 iOS：启动映射、POST、运行时改映射（`scripts/verify-flutter/run.sh`） | Flutter 3.47.9 / Dart 3.13.7，iOS 27.2 模拟器 | ✅（脚本副本里把插件的 `sdk: ^3.14.3` 放宽为 `^3.13.0`；原约束会挡住当前稳定版 Flutter） |
 
 发现并处理的问题：
 
@@ -109,7 +110,6 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 | iOS / Android / 鸿蒙真机运行；前后台切换；WebSocket、Cookie | 真机与签名 |
 | QUIC / HTTP3 | 支持 QUIC 的测试服务器 |
 | 宿主 App 内的 ATS 行为；iOS 17 / 18 | 示例 App 和对应模拟器 |
-| Flutter iOS 构建 | Dart ≥ 3.14.3（本机 Flutter 3.47.9 自带版本较旧） |
 | React Native iOS / 完整 RN App | 一个 RN 示例工程 |
 | 鸿蒙 RCP 运行时行为 | 模拟器 + 宿主应用 |
 
@@ -165,7 +165,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 1. **iOS 版本冻结**（最大风险）：Cronet 107 之后没有官方 iOS 构建。上线前要么接受 2022 年的网络栈和 BoringSSL，要么投入自维护 iOS 封装层。CYLWebViewController 自己的建议（iOS 17+ 用 `proxyConfigurations` + 本地代理）不依赖 Cronet，可以作为 iOS 主方案，Cronet 作为可选插件。
 2. iOS 和 Android 的 Cronet 版本相差 48 个大版本，QUIC 版本、行为差异需要在两端分别测试。
 3. 包体积：Android 每个 ABI 增加约 3–4 MB（`cronet-bundled` AAR 共 14 MB，四个 ABI），建议 App 用 ABI 拆分；iOS 约 5.8 MB。
-4. 有 Mac 仍需补齐：Flutter iOS 构建、RN iOS pod install（SPM 解析和 `CYLCronet` 编译已完成）。
+4. 有 Mac 仍需补齐：RN iOS（pod install 与构建）。
 5. 需要有设备的环境补齐：真机请求、HTTPDNS 切换、前后台、QUIC。
 6. 打 tag 后，把文档和配置里的 `master` 换成版本号。修复权限后的 `cylcronet` 需要以新版本号发布（由仓库所有者决定）。
 
