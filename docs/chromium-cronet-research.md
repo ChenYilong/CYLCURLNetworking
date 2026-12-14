@@ -20,7 +20,7 @@
 | --- | --- |
 | 要编译的是整个 chromium 吗？ | **不是**。只需要 Chromium 的网络栈子集 **Cronet**（`//components/cronet`），它是 Google 官方为 Android / iOS 提供的、可嵌入 App 的 Chromium 网络库（HTTP/2、HTTP/3(QUIC)、Brotli、BoringSSL）。 |
 | Android 需要自己编吗？ | P0 验证阶段**不需要**：Google Maven 官方发布 `org.chromium.net:cronet-embedded` / `cronet-api` / `cronet-fallback`，可直接用 `HostResolverRules` 验证 IP 直连。正式版因需要 IP 直连补丁（运行时更新映射），**需要自编**，与 iOS 共用同一套补丁。 |
-| iOS 需要自己编吗？ | **需要**。Google 早已不再维护对外的 iOS Cronet 预编译包（历史上的 CocoaPods `Cronet` 已停更）【待核实】，必须在 macOS 上从源码构建 `Cronet.framework`，再打成 `XCFramework`。 |
+| iOS 需要自己编吗？ | **上线需要**。已确认 Google 官方存储桶 `gs://chromium-cronet/ios/` 的构建只到 M108（最后一个完整 Release 稳定版 **107.0.5304.114**，2022-11）；社区包装（akshetpandey/Cronet.framework 已标注 Deprecated，fuziki/cronet-xcframework 停在 104）也都停更了。**验证阶段**可以直接用 107 官方包：本仓库已重新打包为 XCFramework 并接入 SPM（见 [cronet-ios.md](cronet-ios.md)）。**上线**需要在 macOS 上用当前 Stable 源码自行构建。 |
 | 编好的库能直接放进本仓库 git 里吗？ | **不建议放进 git 树**。GitHub 单文件 >100 MB 拒收、>50 MB 警告，且 SPM 会克隆整个仓库历史，二进制入库会让每个使用者都下载全部历史版本。**推荐放在本仓库的 GitHub Releases 附件里**（单文件上限 2 GB，不计入仓库体积），由 `Package.swift` 的 `binaryTarget(url:checksum:)` 和 Maven 元数据指向它。 |
 | 需要单独的"镜像仓库"吗？ | **不需要镜像 Chromium 源码**（体积远超 GitHub 限制）。只在本仓库保存：Chromium 版本号锁定 + 补丁 + 构建脚本。Android 的 Maven 仓库可用**本仓库的 `gh-pages` 分支**（静态 Maven 布局）或 Maven Central 承载，也无需额外仓库。 |
 | SPM / Gradle 能否都在本仓库支持？ | **可以**。`Package.swift` 必须放在仓库根目录；Gradle 侧发布 AAR 到 Maven（Maven Central / gh-pages 静态仓库 / JitPack 三选一，见 §5.3）。 |
@@ -124,6 +124,7 @@ ninja -C out/Release cronet_package                       # Android: cronet_pack
 | ③ 直接用 libcurl（`CURLOPT_RESOLVE` / `CURLOPT_CONNECT_TO`） | curl 自己解析与握手 | C API，需自行封装（**本仓库现状**，基于 curl 7.45.0） |
 | ④ SSURLSession（封装的 curl，见 §3.4.3） | URLSession 同名 API + 请求头 `resolve` / `connectTo` | Swift-only、功能缺失、无 SSL pinning |
 | ⑤ **Chromium / Cronet**（附件评论区：今日头条客户端的做法） | Chromium 解析层映射 host→IP | 构建重、iOS 需自编；按请求映射需补丁（本节下文） |
+| ⑥ 阿里云 EMASCurl（`aliyun/alicloud-ios-sdk-emascurl`） | 阿里云官方的 curl + NSURLProtocol 方案，配合其 HTTPDNS | 只覆盖 iOS；可作为 curl 降级后端的参考实现【待评估】 |
 
 #### 3.4.2 Chromium 方案的技术点
 
@@ -142,7 +143,8 @@ ninja -C out/Release cronet_package                       # Android: cronet_pack
 | D. 补丁：按请求指定 IP（`UrlRequest.Builder` 增加 `setResolvedAddresses()`） | 是（大） | 按请求 | 与 SSURLSession 的 `resolve` 头一致，但与连接池/QUIC 会话复用冲突，不推荐 |
 
 **需重点验证的风险**：
-- 证书锁定：Android Cronet 提供 `addPublicKeyPins`；iOS Cronet 的 ObjC API 是否暴露同等能力【待核实】，没有则补丁中一并暴露。
+- 证书锁定：Android Cronet 提供 `addPublicKeyPins`；iOS Cronet 提供 `+addPublicKeyPinsForHost:pinHashes:includeSubdomains:expirationDate:error:`（已在 107 头文件中确认），两端都无需补丁。
+- **iOS 已有运行时映射接口**：iOS Cronet 头文件中有 `+[Cronet setHostResolverRulesForTesting:]`，注释写明在 `start` 之后调用，可以在运行时替换映射规则，相当于不打补丁就实现了方式 B。但它带 `ForTesting` 后缀，不属于稳定 API，升级 Chromium 时要确认还在；Android / C 接口上没有对应接口，仍需补丁。用法见 [cronet-ios.md](cronet-ios.md)。
 - 附件评论提到"Chromium iOS 不再维护、注入 URLSession 后部分 delegate（如下载进度）不回调"：这是 **`+[Cronet installIntoSessionConfiguration:]` 走 NSURLProtocol 桥接**的已知局限。建议 iOS 侧**直接调用 Cronet 的 ObjC/C API**（`bidirectional_stream` 或 C API 的 `Cronet_UrlRequest`），由本仓库的封装层自行实现进度回调，不依赖 NSURLSession 桥接【待实测】。
 - HTTPDNS SDK 本身（阿里云/腾讯）是各自平台的原生 SDK，补丁只负责"接收 IP"，不内置 HTTPDNS 服务；IP 获取失败时回退 Chromium 自身 DNS。
 
