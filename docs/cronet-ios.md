@@ -18,7 +18,7 @@ The iOS build of Cronet, distributed as an XCFramework through SPM.
 注意 / Limits:
 
 - 这不是 Google 发布的二进制：安全更新要靠跟进 naiveproxy 后重新编译。 / Updates mean rebuilding.
-- framework 内的 `LICENSE` 是 Chromium 的 BSD 许可；BoringSSL 等第三方组件的声明没有汇总。 / Third-party notices are not collected.
+- framework 内的 `LICENSE` 汇总了 Chromium 和链接进来的第三方组件许可；perfetto 和 protobuf 在精简源码树里没有许可文件，只写了许可名和链接。 / Third-party notices are in `LICENSE`; two are links only.
 - 真机只编译过，没有运行过。 / Built for devices, not run on one.
 
 ## 安装（SPM）
@@ -48,7 +48,8 @@ Objective-C 用 `@import CYLCronet;`：`startWithOptions:`、`setHostMappings:`�
 
 - `request` 返回 `CYLCronetTask`，可 `cancel()`。`start` 之前返回 nil，错误域 `CYLCronet`、code 1。
 - 网络错误：域 `CYLCronetNetwork`，code 是 Chromium 网络错误码（证书域名不符 `-200`，解析失败 `-105`）。取消为 `NSURLErrorCancelled`；60 秒没有进展为 `NSURLErrorTimedOut`。
-- 不保存 Cookie，不缓存。重定向自动跟随。带 body 但没有 `Content-Type` 时按 `application/octet-stream` 发送。
+- 默认 `User-Agent` 是 `Cronet/<版本>`。
+- 不保存 Cookie，不缓存（107 版经 `URLSession` 时会保存 Cookie，升级后不会）。重定向自动跟随。带 body 但没有 `Content-Type` 时按 `application/octet-stream` 发送。
 - `setHostMappings` 会**新建一个引擎**（和 Android 一样）：进行中的请求在旧引擎上完成，之后的请求用新映射、新连接。
 - SNI 与证书校验仍按原域名。
 - 0.1（Cronet 107）的 `install(into:)`（接管 `URLSession`）**已删除**：154 没有对应实现。需要让系统网络栈走 IP 直连时用 [CYLLocalProxy](cyllocalproxy.md)。

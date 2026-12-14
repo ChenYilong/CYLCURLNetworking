@@ -34,6 +34,7 @@ Taken from the sources; verification state per platform is in that document.
 | 非法映射 / invalid mapping | 静默忽略 / silently ignored | `IllegalArgumentException` |
 
 | 改映射后已有连接 / open connections after a new mapping | 新引擎不带旧连接 / not carried over | 新引擎不带旧连接 / not carried over |
+| Cookie | 不保存（107 版会保存） / not kept (107 kept them) | 不保存 / not kept |
 | 证书被拒 / rejected certificate | `CYLCronetNetwork` `-200`… | `ERR_CERT_*` |
 
 WebView 代理 / proxy: iOS `CYLLocalProxy` (17+)、Android `cyllocalproxy`，见 [cyllocalproxy.md](cyllocalproxy.md)。

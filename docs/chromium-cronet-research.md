@@ -394,4 +394,4 @@ let package = Package(
 - 链接缺陷按源码修正（`base/features.cc`），没有用空实现顶替。
 - 静态库打成只导出 `Cronet_*` 的动态 framework，约 20 MB（原 107 目录约 21 MB）。
 - `HostResolverRules` 启动参数在 154 上生效（107 iOS 不生效）。
-- Cronet C API 默认开启内存缓存，封装层已关闭。
+- C API 发送的 `User-Agent` 就是传入的值，不传则没有这个头；封装层默认发 `Cronet/<版本>`。
