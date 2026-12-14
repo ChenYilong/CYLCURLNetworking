@@ -1,0 +1,54 @@
+#!/bin/bash
+# Verifies cylcronet and cyllocalproxy on an Android emulator against a local TLS server.
+# Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
+set -euo pipefail
+export ANDROID_SERIAL=${1:?emulator serial}
+: "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GRADLE:?}"
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d /tmp/cylverify.XXXXXX)
+rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here/../../android" "$here/../../Binaries" "$work/"
+cd "$work"
+"$here/../verify-ios/make-cert.sh"
+
+for module in cylcronet cyllocalproxy; do
+  dir="android/$module/src/androidTest"
+  mkdir -p "$dir/java" "$dir/res/raw" "$dir/res/xml"
+  cp ca.pem "$dir/res/raw/cylca.pem"
+  cat > "$dir/res/xml/nsc.xml" <<'XML'
+<network-security-config>
+  <base-config><trust-anchors><certificates src="system"/><certificates src="@raw/cylca"/></trust-anchors></base-config>
+</network-security-config>
+XML
+  cat > "$dir/AndroidManifest.xml" <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <application android:networkSecurityConfig="@xml/nsc">ACTIVITY</application>
+</manifest>
+XML
+  activity=""
+  if [ "$module" = cyllocalproxy ]; then activity='<activity android:name="com.chenyilong.cyllocalproxy.HostActivity"/>'; fi
+  sed -i.bak "s|ACTIVITY|$activity|" "$dir/AndroidManifest.xml" && rm "$dir/AndroidManifest.xml.bak"
+  cat >> "android/$module/build.gradle.kts" <<'KTS'
+
+android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+dependencies {
+    "androidTestImplementation"("androidx.test:runner:1.6.2")
+    "androidTestImplementation"("junit:junit:4.13.2")
+}
+configurations.configureEach { resolutionStrategy.deactivateDependencyLocking() }
+KTS
+done
+cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
+cp "$here/ProxyVerifyTest.kt" android/cyllocalproxy/src/androidTest/java/
+
+python3 "$here/../verify-ios/server.py" 18443 leaf.pem leaf.key server.log &
+server=$!
+trap 'kill $server' EXIT
+
+status=0
+(cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest connectedDebugAndroidTest) > "$work/test.log" 2>&1 || status=$?
+grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
+echo "--- server log"
+sort "$work/server.log" | uniq -c
+echo "work folder: $work (gradle exit $status)"
+exit $status

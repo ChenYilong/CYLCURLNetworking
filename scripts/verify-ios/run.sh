@@ -13,11 +13,7 @@ package.targets.append(.testTarget(name: "CYLVerifyTests", dependencies: ["CYLCr
 SWIFT
 
 cd "$work"
-openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=CYL verify root" -keyout ca.key -out ca.pem \
-  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" 2>/dev/null
-openssl req -newkey rsa:2048 -nodes -subj "/CN=api.cyl.test" -keyout leaf.key -out leaf.csr 2>/dev/null
-printf 'subjectAltName=DNS:api.cyl.test,DNS:proxy.cyl.test\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > leaf.ext
-openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 30 -extfile leaf.ext -out leaf.pem 2>/dev/null
+"$here/make-cert.sh"
 xcrun simctl keychain "$udid" add-root-cert ca.pem
 
 python3 "$here/server.py" 18443 leaf.pem leaf.key server.log &
