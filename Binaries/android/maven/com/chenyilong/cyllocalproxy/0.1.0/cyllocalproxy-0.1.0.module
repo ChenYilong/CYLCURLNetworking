@@ -1,0 +1,103 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.chenyilong",
+    "module": "cyllocalproxy",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyllocalproxy-0.1.0.aar",
+          "url": "cyllocalproxy-0.1.0.aar",
+          "size": 23253,
+          "sha512": "e58d8ea1033e7bc167338d335f7ef42ecdeac7927053eb96892cd1782b3a6a7abc526b7d93a4ef13addcfe5e5e3602a337691c97029908d7d4d9a8a6b10bb8ac",
+          "sha256": "5524d7493947fbe91cf23083d2aec0a5c053a91868e1191926743d9420545530",
+          "sha1": "2f1134dd18448178e56bfbd55a1e62b986da2bd7",
+          "md5": "c6deaa31c011e244ac51b0b256d9627f"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.webkit",
+          "module": "webkit",
+          "version": {
+            "requires": "1.12.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyllocalproxy-0.1.0.aar",
+          "url": "cyllocalproxy-0.1.0.aar",
+          "size": 23253,
+          "sha512": "e58d8ea1033e7bc167338d335f7ef42ecdeac7927053eb96892cd1782b3a6a7abc526b7d93a4ef13addcfe5e5e3602a337691c97029908d7d4d9a8a6b10bb8ac",
+          "sha256": "5524d7493947fbe91cf23083d2aec0a5c053a91868e1191926743d9420545530",
+          "sha1": "2f1134dd18448178e56bfbd55a1e62b986da2bd7",
+          "md5": "c6deaa31c011e244ac51b0b256d9627f"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyllocalproxy-0.1.0-sources.jar",
+          "url": "cyllocalproxy-0.1.0-sources.jar",
+          "size": 6365,
+          "sha512": "f210b06dfc99190251dbfee5f0a2d3b623b451c03aed8f241a8d78fd063cbd3cc6267474c53ef47d451453923ef17b459bc397606bce59ca747ec40b212d2cc3",
+          "sha256": "69b75515763bb04b72d9fdd2ff368e215039a97cdfaf91dee9a907459f0b3fe5",
+          "sha1": "bb1dc4e9ce7b458569c8731902460030336b9dce",
+          "md5": "7ced197f6a15a3010e66a7f3434acfd0"
+        }
+      ]
+    }
+  ]
+}
