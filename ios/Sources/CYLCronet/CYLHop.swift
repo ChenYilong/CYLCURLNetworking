@@ -1,0 +1,55 @@
+import Foundation
+
+/// What Cronet does not do around a request: cookies and redirects. Shared by
+/// `CYLCronet.request` and the CYLCURLNetworking module.
+@_spi(CYLCURLNetworking) public enum CYLHop {
+    public static let redirectLimit = 20
+
+    /// The headers to send: the request's own, and the stored cookies unless it has a `Cookie` header.
+    public static func headers(of request: URLRequest, cookies storage: HTTPCookieStorage?) -> [String: String] {
+        var headers = request.allHTTPHeaderFields ?? [:]
+        // Cronet sets these itself, and only decodes what it asked for.
+        for name in headers.keys where ["accept-encoding", "content-length"].contains(name.lowercased()) {
+            headers[name] = nil
+        }
+        if request.httpShouldHandleCookies, request.value(forHTTPHeaderField: "Cookie") == nil, let url = request.url,
+           let cookies = storage?.cookies(for: url), !cookies.isEmpty {
+            headers.merge(HTTPCookie.requestHeaderFields(with: cookies)) { _, new in new }
+        }
+        return headers
+    }
+
+    /// The response of one hop, after its cookies are stored.
+    public static func response(_ head: CYLHead, to request: URLRequest,
+                                cookies storage: HTTPCookieStorage?) -> HTTPURLResponse {
+        let url = URL(string: head.url) ?? request.url!
+        if request.httpShouldHandleCookies, let storage = storage,
+           // HTTP/2 names are in lower case, and the parser only knows `Set-Cookie`.
+           let lines = head.headers.first(where: { $0.key.lowercased() == "set-cookie" })?.value {
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": lines], for: url)
+            storage.setCookies(cookies, for: url, mainDocumentURL: request.mainDocumentURL)
+        }
+        return HTTPURLResponse(url: url, statusCode: head.status, httpVersion: "HTTP/1.1", headerFields: head.headers)!
+    }
+
+    /// The request that follows a redirect to `location`, or nil when the location is not a URL.
+    public static func redirected(_ request: URLRequest, after response: HTTPURLResponse,
+                                  to location: String) -> URLRequest? {
+        guard let target = URL(string: location, relativeTo: response.url)?.absoluteURL else { return nil }
+        var next = request
+        next.url = target
+        let method = request.httpMethod ?? "GET"
+        let status = response.statusCode
+        if status == 303 && method != "HEAD" || (status == 301 || status == 302) && method == "POST" {
+            next.httpMethod = "GET"
+            next.httpBody = nil
+            next.httpBodyStream = nil
+            next.setValue(nil, forHTTPHeaderField: "Content-Type")
+        }
+        if target.host != response.url?.host {
+            next.setValue(nil, forHTTPHeaderField: "Authorization")
+            next.setValue(nil, forHTTPHeaderField: "Cookie")
+        }
+        return next
+    }
+}

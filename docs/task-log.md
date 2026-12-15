@@ -96,3 +96,33 @@
 - **Status / 状态:** 100. 154.0.8037.49 compiled here; `verify-ios` (request, mapping, certificate, cancel, 40 concurrent
   requests), the device SDK build, `verify-flutter` and `verify-react-native` pass. The owner accepted iOS 15 and the
   loss of `install(into:)` ("接受"). Limits are in [cronet-ios.md](cronet-ios.md).
+
+## DONE (2026-12-15): Alamofire API on Cronet, with SNI headers
+
+- **Context / 背景:** iOS runs on self-built Cronet 154; Alamofire is built on `URLSession`.
+- **Prompt (verbatim) / 原文:** "iOS端改造为Cronet的接口做alamofire适配map，以alamofire对外接口api为准，但 内部实现采用Cronet ，我推测alamofire 内部采用的是NSuRLSession，现在替换为 Cronet 实现，新增sni相关接口，sni 接口模仿https://github.com/zhtut/SSURLSession  里readme描述的方式，底层依然通过调用 CYLCURLNetworking  然后底层下调用 Cronet 。spm库的对外名称为：CYLCURLNetworking"
+- **English:** Adapt Alamofire to Cronet on iOS: Alamofire's public API stays, Cronet does the work instead of
+  `URLSession`. Add SNI interfaces like zhtut/SSURLSession's readme (`resolve` / `connectTo` headers). Calls go through
+  CYLCURLNetworking down to Cronet. The SPM library is called `CYLCURLNetworking`.
+- **Follow-up (verbatim) / 追加:** "不走不保留真正的 Alamofire，不用走 Cronet 的 URLProtocol。直接采用新的网络库CYLCURLNetworking，api模仿Alamofire，底层实现直接调用Cronet"
+- **English:** Do not keep the real Alamofire and do not use a `URLProtocol`. Write the new library CYLCURLNetworking
+  with an API that imitates Alamofire's, calling Cronet directly.
+- **Rubric:** 100 = no Alamofire dependency; `import CYLCURLNetworking` offers the Alamofire-named API on Cronet;
+  `resolve` and `connectTo` work with the right SNI; request, upload, download, redirect, retry, cancel, validation,
+  cookies and errors are tested on a simulator; a table states what matches Alamofire and what does not.
+- **Status / 状态:** 100. `verify-ios` (iOS 27.2 simulator), `verify-flutter` and `verify-react-native` pass on the
+  final code. No Alamofire, `URLSession` or `URLProtocol` in the code. The `URLSession` local-proxy test was deleted;
+  the `WKWebView` one still covers the proxy. The map is in [CYLCURLNetworking.md](CYLCURLNetworking.md). Not run on a
+  device.
+- **Follow-up 2 (verbatim) / 追加:** "修复以下使用方需要改的地方，默认实现无须集成方修改： 。 2. 不再保存 Cookie。原来的封装层会保存，依赖登录 Cookie 的
+  App 会受影响。（需要修复为自动cookie保存） 3. request 返回值改为可取消的 CYLCronetTask。 4. 网络错误改为 CYLCronetNetwork 域加
+  Chromium 错误码。"
+- **English:** Fix the changes integrators would have to make, so that they change nothing: keep cookies
+  automatically again, `request`'s return value, and the network error domain. (Item 1 is left empty: iOS 15 and
+  `install(into:)`, already accepted.)
+- **Overrule (verbatim) / 更正:** "URLSessionDataTask 应为删除，改为. request 返回值改为可取消的 CYLCronetTask。"
+- **English:** Drop `URLSessionDataTask`; `request` returns a cancellable `CYLCronetTask`.
+- **Follow-up 3 (verbatim) / 追加:** "删除所有NSURLsession代码替换为CYLCronet"
+- **English:** Delete all `NSURLSession` code and use CYLCronet instead.
+- **Rubric:** 100 = no `NSURLSession` / `URLSession` type in the code; cookies are kept, also across a redirect; `request` returns a cancellable `CYLCronetTask`; errors
+  are `NSURLErrorDomain`; iOS, Flutter and React Native checks pass.
