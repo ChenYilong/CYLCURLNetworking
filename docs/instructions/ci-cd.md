@@ -1,6 +1,6 @@
 # CI and CD (tag: `ci-cd`)
 
-English only. There is no CI workflow in this repository; SonarCloud analyzes pull requests.
+English only. The only workflow is `publish-registries.yml` (publishes a release); no workflow builds or tests. SonarCloud analyzes pull requests.
 
 When a task needs build or test results, use these in order; GitHub CI is the last choice (owner, 2026-12-01):
 
