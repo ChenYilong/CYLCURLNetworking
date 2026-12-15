@@ -3,18 +3,15 @@
 	archiveVersion = 1;
 	objectVersion = 77;
 	objects = {
-		C10000000000000000000001 = {isa = PBXBuildFile; productRef = C10000000000000000000002; };
-		C10000000000000000000002 = {isa = XCSwiftPackageProductDependency; productName = CYLCURLNetworking; };
-		C10000000000000000000003 = {isa = XCLocalSwiftPackageReference; relativePath = ..; };
 		C10000000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
 		C10000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CYLCURLNetworkingDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000006 = {isa = PBXGroup; children = (C10000000000000000000004, C10000000000000000000007, ); sourceTree = "<group>"; };
 		C10000000000000000000007 = {isa = PBXGroup; children = (C10000000000000000000005, ); name = Products; sourceTree = "<group>"; };
 		C10000000000000000000008 = {isa = PBXSourcesBuildPhase; files = (); };
-		C10000000000000000000009 = {isa = PBXFrameworksBuildPhase; files = (C10000000000000000000001, ); };
+		C10000000000000000000009 = {isa = PBXFrameworksBuildPhase; files = (C10000000000000000000015, ); };
 		C1000000000000000000000A = {isa = PBXResourcesBuildPhase; files = (); };
-		C1000000000000000000000B = {isa = PBXNativeTarget; buildConfigurationList = C1000000000000000000000C; buildPhases = (C10000000000000000000008, C10000000000000000000009, C1000000000000000000000A, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (C10000000000000000000004, ); name = CYLCURLNetworkingDemo; packageProductDependencies = (C10000000000000000000002, ); productName = CYLCURLNetworkingDemo; productReference = C10000000000000000000005; productType = "com.apple.product-type.application"; };
-		C1000000000000000000000D = {isa = PBXProject; buildConfigurationList = C1000000000000000000000E; mainGroup = C10000000000000000000006; packageReferences = (C10000000000000000000003, ); productRefGroup = C10000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (C1000000000000000000000B, ); };
+		C1000000000000000000000B = {isa = PBXNativeTarget; buildConfigurationList = C1000000000000000000000C; buildPhases = (C10000000000000000000008, C10000000000000000000009, C1000000000000000000000A, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (C10000000000000000000004, ); name = CYLCURLNetworkingDemo; packageProductDependencies = (C10000000000000000000014, ); productName = CYLCURLNetworkingDemo; productReference = C10000000000000000000005; productType = "com.apple.product-type.application"; };
+		C1000000000000000000000D = {isa = PBXProject; buildConfigurationList = C1000000000000000000000E; mainGroup = C10000000000000000000006; packageReferences = (C10000000000000000000013, ); productRefGroup = C10000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (C1000000000000000000000B, ); };
 		C1000000000000000000000F = {isa = XCBuildConfiguration; buildSettings = {
 			ASSETCATALOG_COMPILER_APPICON_NAME = "";
 			CODE_SIGN_STYLE = Automatic;
@@ -55,6 +52,9 @@
 		}; name = Release; };
 		C1000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (C1000000000000000000000F, C10000000000000000000010, ); defaultConfigurationName = Release; };
 		C1000000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (C10000000000000000000011, C10000000000000000000012, ); defaultConfigurationName = Release; };
+		C10000000000000000000013 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git"; requirement = { kind = upToNextMinorVersion; minimumVersion = 0.2.0; }; };
+		C10000000000000000000014 = {isa = XCSwiftPackageProductDependency; package = C10000000000000000000013; productName = CYLCURLNetworking; };
+		C10000000000000000000015 = {isa = PBXBuildFile; productRef = C10000000000000000000014; };
 	};
 	rootObject = C1000000000000000000000D;
 }

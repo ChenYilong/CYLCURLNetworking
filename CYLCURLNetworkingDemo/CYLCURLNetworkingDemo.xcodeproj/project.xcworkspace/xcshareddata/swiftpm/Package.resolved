@@ -1,0 +1,15 @@
+{
+  "originHash" : "9733d088f62f0cd303edbf4136ad17815dd9d50e9ab13ff1912fcab3642d5dbb",
+  "pins" : [
+    {
+      "identity" : "cylcurlnetworking",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ChenYilong/CYLCURLNetworking.git",
+      "state" : {
+        "revision" : "6b32a70b4cfeafe56e840505bcf04f3682ffc6bb",
+        "version" : "0.2.0"
+      }
+    }
+  ],
+  "version" : 3
+}

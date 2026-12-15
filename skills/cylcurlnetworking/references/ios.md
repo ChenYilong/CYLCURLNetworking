@@ -4,11 +4,11 @@ Full documents: [CYLCURLNetworking.md](https://github.com/ChenYilong/CYLCURLNetw
 
 ## Add the package
 
-Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Major Version" from 0.2.0 (see SKILL.md for the newest). In a `Package.swift`:
+Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Minor Version" from 0.2.0 (see SKILL.md for the newest; while the version is 0.x, a minor release may break the API). In a `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "0.2.0"),
+    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", .upToNextMinor(from: "0.2.0")),
 ],
 targets: [
     .target(name: "App", dependencies: [
@@ -22,6 +22,26 @@ targets: [
 - iOS 15 or later. `Cronet.xcframework` is dynamic (about 20 MB in the repository); SPM embeds it.
 - The package clone includes the committed binaries; the first resolve takes a while.
 - CocoaPods-only apps: there is no podspec for the native library. Add the Swift package in Xcode next to CocoaPods.
+
+### Without the Xcode UI
+
+Edit `<App>.xcodeproj/project.pbxproj`. All five are needed; use new 24-digit hexadecimal ids:
+
+```
+<REF> = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git"; requirement = { kind = upToNextMinorVersion; minimumVersion = 0.2.0; }; };
+<PRODUCT> = {isa = XCSwiftPackageProductDependency; package = <REF>; productName = CYLCURLNetworking; };
+<FILE> = {isa = PBXBuildFile; productRef = <PRODUCT>; };
+```
+
+- `PBXProject`: add `<REF>` to `packageReferences`.
+- The app's `PBXNativeTarget`: add `<PRODUCT>` to `packageProductDependencies`.
+- The target's `PBXFrameworksBuildPhase`: add `<FILE>` to `files`. Without it the product is not linked.
+
+Then resolve and commit the resulting `Package.resolved`:
+
+```bash
+xcodebuild -resolvePackageDependencies -project <App>.xcodeproj -scheme <App>
+```
 
 ## Choose the API
 
@@ -38,7 +58,9 @@ AF.request("https://api.example.com/user", parameters: ["id": 1])
     .validate()
     .responseDecodable(of: User.self) { response in print(response.result) }
 
-// Per request, curl style; never sent to the server:
+// Response handlers: response, responseData, responseString, responseDecodable, and serializing… for async/await.
+
+// Per request, curl style; never sent to the server. The text form headers: ["resolve": "host:port:IP"] works too:
 AF.request("https://api.example.com/", headers: [.resolve(host: "api.example.com", ip: "203.0.113.10")])
 ```
 
