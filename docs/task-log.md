@@ -150,3 +150,17 @@
   (`CYLCURLNetworking/`, about 12,700 lines with headers, and its demo), owner to choose between deleting it and
   porting it.
 
+## TODO (2026-12-15): integration skills and a Swift demo on SwiftPM
+
+- **Context:** third parties should integrate from skill files; the iOS demo still carries the 2017 layer.
+- **Prompt (verbatim) / 原文:** "添加skills文件供第三方集成，让集成方通过skills文件集成。 改造这个demo
+  https://github.com/ChenYilong/CYLCURLNetworking/tree/master/CYLCURLNetworkingDemo 移除里面无关的，CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty
+  网络库，比如CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty/libcurl 以及CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty/AFNetworking
+  改用我们自己的新的支持spm方式集成。其他demo需要的也用spm集成。其他平台使用其他平台的库版本管理，比如graddle maven npm等等 迁移deno"
+- **English:** Add skill files that third parties integrate from. Rework the iOS demo: remove what is unrelated,
+  including its copies of libcurl and AFNetworking, and use our library through SwiftPM; other demos that need it too.
+  Other platforms use their own package managers (Gradle, Maven, npm, ...). Migrate the demos.
+- **Rubric:** 100 = the demo is Swift, depends on the package by SwiftPM, builds and sends a request on a simulator;
+  no copy of the old libraries in it; skills per platform whose install steps were each run; no CocoaPods.
+  60 = the demo done.
+- **Status / 状态:** 0.
