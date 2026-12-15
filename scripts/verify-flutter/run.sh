@@ -1,7 +1,6 @@
 #!/bin/bash
 # Builds the Flutter plugin into a throwaway app and runs it on an iOS simulator against a local TLS server.
 # Usage: scripts/verify-flutter/run.sh <booted simulator UDID>. FLUTTER overrides the flutter command.
-# The plugin asks for Dart 3.14.3; the copy here is relaxed to 3.13 so that an older SDK can build it.
 set -euo pipefail
 udid=${1:?simulator UDID}
 flutter=${FLUTTER:-flutter}
@@ -10,7 +9,6 @@ work=$(mktemp -d /tmp/cylverify.XXXXXX)
 repo="$work/CYLCURLNetworking"
 rsync -a --exclude '._*' --exclude .git --exclude .build --exclude .dart_tool --exclude build "$here/../../" "$repo/"
 plugin="$repo/packages/flutter/cyl_cronet"
-sed -i '' 's/sdk: \^3\.14\.3/sdk: ^3.13.0/' "$plugin/pubspec.yaml"
 # The working copy instead of the Git branch.
 sed -i '' "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", branch: \"[^\"]*\")|.package(name: \"CYLCURLNetworking\", path: \"$repo\")|" "$plugin/ios/cyl_cronet/Package.swift"
 

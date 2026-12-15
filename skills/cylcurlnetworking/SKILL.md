@@ -8,7 +8,7 @@ description: Integrate CYLCURLNetworking (github.com/ChenYilong/CYLCURLNetworkin
 Repository: https://github.com/ChenYilong/CYLCURLNetworking. Prebuilt binaries are committed in `Binaries/`.
 Use the `master` branch until the project publishes a version tag; if a tag exists, use it everywhere this skill says `master`.
 
-Ignore the repository's root folder `CYLCURLNetworking/` and `CYLCURLNetworkingDemo/`: they are a legacy Objective-C libcurl layer from 2017 that does not build. Everything below is the Cronet-based library.
+Ignore the repository's root folder `CYLCURLNetworking/`: a legacy Objective-C libcurl layer from 2017 that nothing builds. `CYLCURLNetworkingDemo/` is the iOS sample app for the library described here.
 
 ## 1. Find out what the app needs
 
@@ -38,7 +38,7 @@ Ask the user only what the project cannot tell you:
 | `com.chenyilong:cylcronet:0.1.0` (Gradle) | Android, minSdk 24 | Same small API on Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) |
 | `CYLLocalProxy` (SPM) / `com.chenyilong:cyllocalproxy:0.1.0` (Gradle) | iOS 17+ / Android WebView with proxy override | WebView traffic through a local CONNECT proxy; no Cronet |
 | `packages/flutter/cyl_cronet` | Flutter (Android, iOS) | Dart API over `cylcronet` and `CYLCronet` |
-| `packages/react-native` | React Native 0.75+ | JS API over `cylcronet` and `CYLCronet` |
+| `packages/react-native` | React Native 0.75+; iOS 0.87+ on Swift Package Manager | JS API over `cylcronet` and `CYLCronet` |
 | `packages/miniprogram` | WeChat mini program | Same API over `wx.request`; no Cronet, no IP direct connection |
 | `packages/harmonyos/cyl_cronet` | HarmonyOS NEXT | Same API over system RCP DNS rules; compiles, never run |
 
@@ -62,7 +62,7 @@ Run what the project supports and report each step as passed, failed (with the o
 - iOS: resolve packages (`xcodebuild -resolvePackageDependencies`) and build for a simulator.
 - Android: `./gradlew :app:assembleDebug`; when `cylcronet` is used, the APK contains `lib/<abi>/libcronet.155.0.8059.16.so`.
 - Flutter: `flutter pub get`, `flutter analyze`, `flutter build apk --debug`, and `flutter build ios --simulator` on macOS.
-- React Native: type check, `cd android && ./gradlew assembleDebug`, `cd ios && USE_FRAMEWORKS=dynamic pod install` and a simulator build.
+- React Native: type check, `cd android && ./gradlew assembleDebug`, a simulator build of the `.xcodeproj` (iOS uses Swift Package Manager, not CocoaPods).
 - At runtime, when a device or simulator is available: map an HTTPS host to an IP that serves it, make one request (or load one WebView page through the proxy) and check the status. Then map it to an IP that does not serve it and check that the request fails, which proves the mapping is used. Restore the mapping.
 
 If something fails, read [references/troubleshooting.md](references/troubleshooting.md) before changing the integration.

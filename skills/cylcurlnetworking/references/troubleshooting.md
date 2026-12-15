@@ -10,7 +10,7 @@ Known library issues: [Issues.md](https://github.com/ChenYilong/CYLCURLNetworkin
 | Gradle cannot download the `react-android` AAR | Maven Central redirects it to `repo.reactnative.dev`, which the network blocks | Allow `repo.reactnative.dev` |
 | `minSdkVersion 21 cannot be smaller than version 24` | `cylcronet` and Cronet 500.x need minSdk 24 | Raise the app's minSdk (ask the user), or use only `cyllocalproxy` |
 | Android requests fail with a permission error | The published 0.1.0 AAR declares no permissions | Declare `INTERNET` and `ACCESS_NETWORK_STATE` in the app |
-| React Native iOS app stops at launch: `Library not loaded: @rpath/Cronet.framework` | `spm_dependency` links Cronet into the pod without embedding it | Add the `Cronet` product to the app target (see react-native.md) |
+| React Native `pod install` fails: `react-native-cyl-cronet supports Swift Package Manager only` | The library has no CocoaPods support | Migrate with `npx react-native spm add --deintegrate` (see react-native.md) |
 | iOS requests ignore the mapping | `setHostMappings` was called before `start` | Pass the first answers in `options.hostMappings` |
 | iOS `CYLCronet.request` returns nil | Called before `start` | Call `start` early |
 | Error `-1202` / Chromium `-200` | The server at the mapped IP has no certificate for the host | Check the HTTPDNS answer; the mapping must point at a server for that host |

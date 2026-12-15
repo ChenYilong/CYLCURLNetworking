@@ -1,6 +1,6 @@
 # React Native (`react-native-cyl-cronet`)
 
-Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-ReactNative.md). React Native 0.75 or later.
+Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-ReactNative.md). React Native 0.75 or later on Android; 0.87 or later on iOS (Swift Package Manager, New Architecture).
 
 ## Add
 
@@ -10,10 +10,15 @@ The package is in the subfolder `packages/react-native`, which npm cannot instal
 
 Autolinking finds the module. `minSdk` 24; declare the two permissions in [android.md](android.md). The module's Gradle file adds the CYLCURLNetworking Maven repository; with `FAIL_ON_PROJECT_REPOS`, add it to the app's settings instead. Gradle downloads `react-android` from `repo.reactnative.dev` (Maven Central redirects there).
 
-### iOS (two required steps)
+### iOS (Swift Package Manager only)
 
-1. Install pods with dynamic frameworks: `cd ios && USE_FRAMEWORKS=dynamic pod install` (required by `spm_dependency`, which the podspec uses to pull `CYLCronet`).
-2. In Xcode, File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git` (branch `master`), and add the **`Cronet`** product to the **app target**. Without it the app stops at launch with `Library not loaded: @rpath/Cronet.framework`, because `spm_dependency` links Cronet into the pod but does not embed it.
+The library has no CocoaPods support: `pod install` fails on purpose with the message below. In an app that still uses CocoaPods, ask the user first, because this migrates the whole app:
+
+```bash
+npx react-native spm add --deintegrate
+```
+
+A new React Native 0.89 app already uses Swift Package Manager; run `npx react-native spm add` after installing the package. `Cronet.framework` is embedded without extra Xcode steps. Build the `.xcodeproj`.
 
 ## Use
 

@@ -96,7 +96,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 | Android `cylcronet` IP 直连；`cyllocalproxy` + WebView | Android 15 arm64 模拟器，WebView 124 | ✅（源码构建，不是已发布的 AAR） |
 | React Native 模块 iOS：启动前错误码、POST、运行时改映射（`scripts/verify-react-native/run.sh`） | React Native 0.89.0，iOS 27.2 模拟器 | ✅。发现：只按 `spm_dependency` 安装的 App 启动即崩溃（`Cronet.framework` 没有嵌入），需把 `Cronet` 产品加到 App target |
 | 鸿蒙 HAR | DevEco Studio 6.0.1 | ✅ 编译通过（只有 syscap 提示类警告） |
-| Flutter 插件 iOS：启动映射、POST、运行时改映射（`scripts/verify-flutter/run.sh`） | Flutter 3.47.9 / Dart 3.13.7，iOS 27.2 模拟器 | ✅（脚本副本里把插件的 `sdk: ^3.14.3` 放宽为 `^3.13.0`；原约束会挡住当前稳定版 Flutter） |
+| Flutter 插件 iOS：启动映射、POST、运行时改映射（`scripts/verify-flutter/run.sh`） | Flutter 3.47.9 / Dart 3.13.7，iOS 27.2 模拟器 | ✅（当时脚本副本放宽了 `sdk: ^3.14.3`，2026-12-15 起插件本身为 `^3.13.0`；原约束会挡住当时稳定版 Flutter） |
 
 发现并处理的问题：
 
