@@ -215,3 +215,12 @@
   one version under the names the owner's naming rule gives; the skill installs from the registries. 60 = the folder
   is gone and every registry this machine can publish to is published.
 - **Status / 状态:** 60. Folder deleted, 0.3.0 released, pub.dev published and installed fresh. npm (login), ohpm (publish key) and Maven Central (Portal token, GPG passphrase) need the owner.
+
+## TODO (2026-12-15): copy the publishing secrets and publish npm and Maven Central
+
+- **Context:** follows the registry task above; a GitHub secret value cannot be read back.
+- **Prompt (verbatim) / 原文:** "读取cyltabbar项目GitHub的secret 复制一份配置到本项目的GitHub secret中"
+- **English:** Read the CYLTabBarController project's GitHub secrets and copy that configuration into this project's secrets.
+- **Rubric:** 100 = the publishing secrets and the `release` environment are set here without any plaintext leaving
+  GitHub, nothing temporary is left behind, and a workflow publishes npm and Maven Central with them. 60 = secrets set.
+- **Status / 状态:** 0.
