@@ -126,3 +126,11 @@
 - **English:** Delete all `NSURLSession` code and use CYLCronet instead.
 - **Rubric:** 100 = no `NSURLSession` / `URLSession` type in the code; cookies are kept, also across a redirect; `request` returns a cancellable `CYLCronetTask`; errors
   are `NSURLErrorDomain`; iOS, Flutter and React Native checks pass.
+
+## TODO (2026-12-15): merge PRs #3 to #6 into master
+
+- **Context:** four stacked pull requests; #5 must not land without #6.
+- **Prompt (verbatim) / 原文:** "do 下一步：按 #3 → #4 → #5 → #6 的顺序合并，#5 和 #6 要一起合（#5 单独合会丢 Cookie、改错误域）。"
+- **English:** Merge in the order #3, #4, #5, #6; #5 and #6 go together.
+- **Rubric:** 100 = #3 to #6 show as merged, `master` has the same tree as the tested branch head, no force push.
+- **Status / 状态:** 0.
