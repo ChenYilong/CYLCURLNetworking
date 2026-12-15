@@ -15,7 +15,7 @@ for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy; do
     cp "$file" "$work/bundle/$path/"
     cp "$file.md5" "$file.sha1" "$work/bundle/$path/"
     if [ "${2:-}" != --bundle-only ]; then
-      if [ -n "${SIGNING_PASSWORD:-}" ]; then
+      if [[ -n "${SIGNING_PASSWORD:-}" ]]; then
         printf '%s' "$SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
           --armor --detach-sign --output "$work/bundle/$path/$name.asc" "$work/bundle/$path/$name"
       else
