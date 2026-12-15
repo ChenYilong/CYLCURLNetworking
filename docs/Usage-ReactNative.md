@@ -6,7 +6,7 @@ Installation: the "使用方式" section there. API map: [Cross-Platform-API.md]
 包 / package: `packages/react-native` (Android, iOS)
 
 ```ts
-import CylCronet from 'react-native-cyl-cronet';
+import CylCronet from 'cyl-curl-networking-react-native';
 
 await CylCronet.start({ hostMappings: { 'api.example.com': '203.0.113.10' } });
 const r = await CylCronet.request('https://api.example.com/ping', { method: 'GET' });
@@ -22,6 +22,6 @@ console.log(r.status, r.bodyBase64);
   `Cronet.framework` 自动嵌入，不用改 App target。 / iOS is Swift Package Manager only (React Native 0.87 or later,
   New Architecture). A CocoaPods app runs `npx react-native spm add --deintegrate` first. `Cronet.framework` is
   embedded without extra steps.
-- 包里的 `react-native-cyl-cronet.podspec` 只是占位：React Native CLI 找到它才认为这个包有 iOS 代码。 / The `.podspec`
+- 包里的 `cyl-curl-networking-react-native.podspec` 只是占位：React Native CLI 找到它才认为这个包有 iOS 代码。 / The `.podspec`
   is only a marker: React Native's CLI needs the file to find the iOS code.
 - 原生模块未链接时抛错，重新构建 App。 / An unlinked module throws; rebuild the app.

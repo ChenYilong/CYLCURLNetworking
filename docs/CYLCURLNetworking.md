@@ -4,7 +4,6 @@
 An HTTP library with Alamofire's names that calls Cronet directly: no `URLSession`, no Alamofire dependency.
 
 它与仓库根目录的旧 Objective-C 目录 `CYLCURLNetworking/`（libcurl）同名但无关。
-It is unrelated to the legacy Objective-C folder `CYLCURLNetworking/` (libcurl) at the repository root.
 
 ## 接入 / Install
 

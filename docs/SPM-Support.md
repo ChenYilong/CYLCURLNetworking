@@ -3,7 +3,7 @@
 **Cronet 层支持：`Package.swift` 提供 `Cronet`、`CYLCronet`、`CYLLocalProxy`（见 [README.md](../README.md)）。**
 **Supported for Cronet: `Package.swift` provides those products.**
 
-**旧 libcurl 层不支持。 / The legacy libcurl layer is not in the package.**
+旧 libcurl 层已删除。 / The legacy libcurl layer was removed.
 
 | 中文 | English |
 |:---|:---|

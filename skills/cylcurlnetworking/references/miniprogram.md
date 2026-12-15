@@ -1,4 +1,4 @@
-# WeChat mini program (`miniprogram-cyl-cronet`)
+# WeChat mini program (`cyl-curl-networking-miniprogram`)
 
 Full document: [Usage-MiniProgram.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-MiniProgram.md).
 
@@ -6,11 +6,11 @@ Tell the user first: a mini program cannot load native code, so there is **no Cr
 
 The package gives the same API so shared code runs:
 
-1. `npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.2.0/miniprogram-cyl-cronet-0.2.0.tgz`, then use Tools → Build npm in WeChat DevTools.
+1. `npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-miniprogram-0.3.0.tgz`, then use Tools → Build npm in WeChat DevTools.
 2. Use it:
 
 ```js
-const cronet = require('miniprogram-cyl-cronet');
+const cronet = require('cyl-curl-networking-miniprogram');
 await cronet.start();
 const r = await cronet.request('https://api.example.com/ping'); // r.status, r.headers, r.body (ArrayBuffer)
 ```

@@ -10,7 +10,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
 
-/** Forwards `NativeModules.CylCronet` to [CYLCronet] (`com.chenyilong:cylcronet`). */
+/** Forwards `NativeModules.CylCronet` to [CYLCronet] (`io.github.chenyilong:cyl-curl-networking-cronet`). */
 class CylCronetModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
     override fun getName() = NAME
 

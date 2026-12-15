@@ -15,7 +15,7 @@ let warned = false;
 
 function api() {
   if (typeof wx === 'undefined' || typeof wx.request !== 'function') {
-    throw new TypeError('miniprogram-cyl-cronet: wx.request is not available');
+    throw new TypeError('cyl-curl-networking-miniprogram: wx.request is not available');
   }
   return wx;
 }
@@ -32,7 +32,7 @@ function start(startOptions) {
 function setHostMappings(hostMappings) {
   if (!warned && hostMappings && Object.keys(hostMappings).length > 0) {
     warned = true;
-    console.warn('miniprogram-cyl-cronet: host mappings are not supported in mini programs and are ignored');
+    console.warn('cyl-curl-networking-miniprogram: host mappings are not supported in mini programs and are ignored');
   }
   return Promise.resolve();
 }

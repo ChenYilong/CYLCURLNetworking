@@ -3,7 +3,7 @@
 安装方式见 [cross-platform-feasibility.md](cross-platform-feasibility.md) 的“使用方式”；接口对照见 [Cross-Platform-API.md](Cross-Platform-API.md)。
 Installation: the "使用方式" section there. API map: [Cross-Platform-API.md](Cross-Platform-API.md).
 
-包 / package: `com.chenyilong:cylcronet`
+包 / package: `io.github.chenyilong:cyl-curl-networking-cronet`
 
 0.2.0 起 AAR 自带 `INTERNET` 和 `ACCESS_NETWORK_STATE` 权限声明（0.1.0 没有）。 / Since 0.2.0 the AAR declares both
 permissions; 0.1.0 declares none.

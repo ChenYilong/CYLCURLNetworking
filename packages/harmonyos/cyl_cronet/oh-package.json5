@@ -1,6 +1,6 @@
 {
-  "name": "@chenyilong/cyl_cronet",
-  "version": "0.2.0",
+  "name": "cyl-curl-networking",
+  "version": "0.3.0",
   "description": "The CYLCronet API for HarmonyOS NEXT, over Remote Communication Kit (RCP). No Cronet: IP direct connection uses RCP DNS rules.",
   "main": "Index.ets",
   "author": "ChenYilong",

@@ -1,0 +1,130 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.chenyilong",
+    "module": "cyl-curl-networking-cronet",
+    "version": "0.3.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.chromium.net",
+          "module": "cronet-embedded",
+          "version": {
+            "requires": "500.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyl-curl-networking-cronet-0.3.0.aar",
+          "url": "cyl-curl-networking-cronet-0.3.0.aar",
+          "size": 13247,
+          "sha512": "f9c0e595ae5826c4b06a42e70f6d2c78d918da37870661ab4854ad815803b151521201d8adad527391abbb8d04d57ba30191ac3dc80cf403345af73383e6bc7f",
+          "sha256": "ba8ea81016a33815d3df4190f7f45d89fba6763ba2a505f1e79cf8e4a63eeeec",
+          "sha1": "4050fa5ac47c19b76ffd70673d29810ba66a1758",
+          "md5": "ee3b5f1c151a18e0293cd364c1819216"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.chromium.net",
+          "module": "cronet-embedded",
+          "version": {
+            "requires": "500.1.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyl-curl-networking-cronet-0.3.0.aar",
+          "url": "cyl-curl-networking-cronet-0.3.0.aar",
+          "size": 13247,
+          "sha512": "f9c0e595ae5826c4b06a42e70f6d2c78d918da37870661ab4854ad815803b151521201d8adad527391abbb8d04d57ba30191ac3dc80cf403345af73383e6bc7f",
+          "sha256": "ba8ea81016a33815d3df4190f7f45d89fba6763ba2a505f1e79cf8e4a63eeeec",
+          "sha1": "4050fa5ac47c19b76ffd70673d29810ba66a1758",
+          "md5": "ee3b5f1c151a18e0293cd364c1819216"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyl-curl-networking-cronet-0.3.0-sources.jar",
+          "url": "cyl-curl-networking-cronet-0.3.0-sources.jar",
+          "size": 3159,
+          "sha512": "39563435a47a8f6b8eb560ef6c2f215733cae53177fa324a4b35f56563ec6de18643601d874258d94fd8480be3b5a4407fb0d08994ff1dc9d4360f60ba6fe306",
+          "sha256": "754efcffe0bf07df77c28ead4b13b5b7cb8c2230fa506db7df614ab72d9c8cb4",
+          "sha1": "ff7edf765885a5094c49a08fa8a30621b3024534",
+          "md5": "3ec600d78a039f47f0aed4c105380bc4"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyl-curl-networking-cronet-0.3.0-javadoc.jar",
+          "url": "cyl-curl-networking-cronet-0.3.0-javadoc.jar",
+          "size": 273787,
+          "sha512": "23384e86c7b13e53465fc557d5350af4319167c058a3f831927bd497ebea76a6145b48e9d70779b4e63a3491d3e6066e5e8ad9f5899d7143098048f1ee32d844",
+          "sha256": "f0ccefde93974d94e7f1d99efe8d460fff19870bde69ad00cbe042b1936c1734",
+          "sha1": "06d06ba40dccb307846c0e5f1acc9d774277bfc3",
+          "md5": "43d4cc8701e1a840956cc7fc0d12f386"
+        }
+      ]
+    }
+  ]
+}

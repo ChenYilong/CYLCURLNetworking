@@ -1,1 +1,1 @@
-rootProject.name = "cyl_cronet"
+rootProject.name = "cyl_curl_networking"

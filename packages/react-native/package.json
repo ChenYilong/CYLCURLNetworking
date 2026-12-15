@@ -1,12 +1,12 @@
 {
-  "name": "react-native-cyl-cronet",
-  "version": "0.2.0",
+  "name": "cyl-curl-networking-react-native",
+  "version": "0.3.0",
   "description": "Cronet (Chromium's network stack) for React Native on Android and iOS, with IP direct connection.",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "react-native": "src/index.ts",
   "source": "src/index.ts",
-  "files": ["src", "lib", "android/build.gradle", "android/src", "ios", "react-native-cyl-cronet.podspec"],
+  "files": ["src", "lib", "android/build.gradle", "android/src", "ios", "cyl-curl-networking-react-native.podspec"],
   "scripts": {
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",

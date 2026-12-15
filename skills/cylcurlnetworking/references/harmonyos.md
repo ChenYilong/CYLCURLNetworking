@@ -1,4 +1,4 @@
-# HarmonyOS NEXT (`@chenyilong/cyl_cronet`)
+# HarmonyOS NEXT (`cyl-curl-networking`)
 
 Full document: [Usage-HarmonyOS.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-HarmonyOS.md).
 
@@ -6,11 +6,11 @@ Cronet has no HarmonyOS build. This package gives the same API over the system R
 
 **Status: compiles (DevEco 6.0.1) but has never been run.** Tell the user, and test it on a device before relying on it.
 
-1. Download https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.2.0/cyl_cronet-0.2.0.har into the project (for example `libs/`) and add `"@chenyilong/cyl_cronet": "file:../libs/cyl_cronet-0.2.0.har"` to the entry module's `oh-package.json5`, then `ohpm install`. The package declares `ohos.permission.INTERNET`.
+1. Download https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-0.3.0.har into the project (for example `libs/`) and add `"cyl-curl-networking": "file:../libs/cyl-curl-networking-0.3.0.har"` to the entry module's `oh-package.json5`, then `ohpm install`. The package declares `ohos.permission.INTERNET`.
 2. Use it:
 
 ```ts
-import { CylCronet } from '@chenyilong/cyl_cronet';
+import { CylCronet } from 'cyl-curl-networking';
 
 CylCronet.start({ hostMappings: { 'api.example.com': '203.0.113.10' } });
 const r = await CylCronet.request('https://api.example.com/ping');

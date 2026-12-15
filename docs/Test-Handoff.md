@@ -17,8 +17,8 @@ scripts/verify-harmonyos/run.sh                          # DevEco Studio
 ## Demo
 
 `CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` 通过 SPM 按版本号引用已发布的包（`verify-ios` 在副本里换成本地包），直接在 Xcode 里运行。`verify-ios` 会构建它并
-发一个带 `resolve` 头的请求。旧 libcurl 层没有工程可编译。 / The demo uses the released version; `verify-ios` points a
-copy at the working tree, builds it and sends one request with a `resolve` header. No project builds the legacy layer.
+发一个带 `resolve` 头的请求。The demo uses the released version; `verify-ios` points a
+copy at the working tree, builds it and sends one request with a `resolve` header.
 
 ## 记录 / Record
 

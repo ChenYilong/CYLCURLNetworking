@@ -1,6 +1,6 @@
 {
-  "name": "miniprogram-cyl-cronet",
-  "version": "0.2.0",
+  "name": "cyl-curl-networking-miniprogram",
+  "version": "0.3.0",
   "description": "The CYLCronet API for WeChat mini programs, over wx.request. No Cronet and no IP direct connection: a mini program cannot load native code.",
   "main": "index.js",
   "miniprogram": ".",

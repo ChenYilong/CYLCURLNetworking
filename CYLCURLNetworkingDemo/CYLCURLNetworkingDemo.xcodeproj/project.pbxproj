@@ -52,7 +52,7 @@
 		}; name = Release; };
 		C1000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (C1000000000000000000000F, C10000000000000000000010, ); defaultConfigurationName = Release; };
 		C1000000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (C10000000000000000000011, C10000000000000000000012, ); defaultConfigurationName = Release; };
-		C10000000000000000000013 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git"; requirement = { kind = upToNextMinorVersion; minimumVersion = 0.2.0; }; };
+		C10000000000000000000013 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git"; requirement = { kind = upToNextMinorVersion; minimumVersion = 0.3.0; }; };
 		C10000000000000000000014 = {isa = XCSwiftPackageProductDependency; package = C10000000000000000000013; productName = CYLCURLNetworking; };
 		C10000000000000000000015 = {isa = PBXBuildFile; productRef = C10000000000000000000014; };
 	};

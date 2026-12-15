@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-15)
+
+- **[EN] BREAKING:** packages are renamed; the 2017 libcurl layer is removed (readable at tag 0.2.0).
+  **[CN]** 破坏性变更：包改名；删除 2017 年的 libcurl 旧层（0.2.0 标签可查）。
+
+| 0.2.0 | 0.3.0 |
+|:---|:---|
+| `com.chenyilong:cylcronet` | `io.github.chenyilong:cyl-curl-networking-cronet` |
+| `com.chenyilong:cyllocalproxy` | `io.github.chenyilong:cyl-curl-networking-local-proxy` |
+| Flutter `cyl_cronet`, `package:cyl_cronet/…` | `cyl_curl_networking`, `package:cyl_curl_networking/…` |
+| `react-native-cyl-cronet` | `cyl-curl-networking-react-native` |
+| `miniprogram-cyl-cronet` | `cyl-curl-networking-miniprogram` |
+| `@chenyilong/cyl_cronet` | `cyl-curl-networking` |
+
 ## 0.2.0 (2026-12-15)
 
 First tagged release / 第一个打标签的版本。

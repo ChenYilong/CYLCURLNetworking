@@ -1,4 +1,4 @@
-# React Native (`react-native-cyl-cronet`)
+# React Native (`cyl-curl-networking-react-native`)
 
 Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-ReactNative.md). React Native 0.75 or later on Android; 0.87 or later on iOS (Swift Package Manager, New Architecture).
 
@@ -7,7 +7,7 @@ Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetwo
 Install the package attached to the release (npm cannot install a subfolder of a git repository, and the package is not on the npm registry):
 
 ```bash
-npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.2.0/react-native-cyl-cronet-0.2.0.tgz
+npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-react-native-0.3.0.tgz
 ```
 
 `package.json` then records that URL, so upgrading means installing the newer release's URL. Metro reads `src/index.ts`; no build step is needed.
@@ -29,7 +29,7 @@ A new React Native 0.89 app already uses Swift Package Manager; run `npx react-n
 ## Use
 
 ```ts
-import CylCronet from 'react-native-cyl-cronet';
+import CylCronet from 'cyl-curl-networking-react-native';
 
 await CylCronet.start({ hostMappings: { 'api.example.com': '203.0.113.10' } });
 const r = await CylCronet.request('https://api.example.com/ping', { method: 'GET' });

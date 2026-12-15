@@ -205,3 +205,13 @@
   (iOS, Android), mini program from the release tarball. A fresh agent integrated the demo from the skill alone and
   built it; its gaps (project.pbxproj steps, 0.x version rule) are now in the skill. Missing: the released HarmonyOS
   `.har` was not consumed from an app; registries (npm, pub.dev, ohpm, Maven Central) are the owner's.
+
+## TODO (2026-12-15): delete the legacy layer and publish to the package registries
+
+- **Context:** release 0.2.0 exists; nothing is on a package registry; nothing builds the root `CYLCURLNetworking/`.
+- **Prompt (verbatim) / 原文:** "删除根目录的 CYLCURLNetworking/ 旧层吗？ 建议删：现在没有任何工程编译或使用它。删 2. 要发布到各包仓库吗？发"
+- **English:** Delete the legacy root folder: yes. Publish to the package registries: yes.
+- **Rubric:** 100 = the folder is gone and no document points at it; pub.dev, npm (both), ohpm and Maven Central serve
+  one version under the names the owner's naming rule gives; the skill installs from the registries. 60 = the folder
+  is gone and every registry this machine can publish to is published.
+- **Status / 状态:** 40. Folder deleted; packages renamed by the 2026-12-08 naming rule; 0.3.0 prepared and verified. Next: release, pub.dev; npm, ohpm and Maven Central need the owner's credentials.
