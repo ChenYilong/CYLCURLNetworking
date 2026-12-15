@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **[EN] BREAKING:** the React Native iOS module needs React Native 0.87+ with Swift Package Manager; no CocoaPods.
+  **[CN]** 破坏性变更：React Native iOS 模块需要 0.87+ 和 Swift Package Manager，不再支持 CocoaPods。
+- **[EN]** The demo is a Swift app on the Swift package; the 2017 demo project and its bundled libraries are removed.
+  **[CN]** Demo 改为使用 Swift 包的 Swift 应用；2017 年的 Demo 工程和自带的第三方库已删除。
+- **[EN]** Flutter plugin installs on stable Flutter and builds on AGP 9.1; React Native entry points use the sources.
+  **[CN]** Flutter 插件可在稳定版安装并用 AGP 9.1 构建；React Native 入口指向源码。
 - **[EN]** Usage guides per platform, API map, lifecycle notes and CI rules.
   **[CN]** 各平台用法、接口对照、生命周期说明与 CI 规则。
 - **[EN]** Project documentation and agent rules written for this repository.

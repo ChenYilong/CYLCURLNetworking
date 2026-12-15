@@ -2,7 +2,7 @@
   "name": "react-native-cyl-cronet",
   "version": "0.1.0",
   "description": "Cronet (Chromium's network stack) for React Native on Android and iOS, with IP direct connection.",
-  "main": "lib/index.js",
+  "main": "src/index.ts",
   "types": "src/index.ts",
   "react-native": "src/index.ts",
   "source": "src/index.ts",

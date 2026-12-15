@@ -162,7 +162,7 @@
   SwiftPM and the rule written; the legacy layer still waiting for the owner.
 - **Status / 状态:** 60. PR #7: React Native iOS builds with Swift Package Manager (red without the manifest layout or
   the registration file, green with them), iOS and Flutter checks pass, rule written. Left: the legacy libcurl layer
-  (`CYLCURLNetworking/`, about 12,700 lines with headers, and its demo), owner to choose between deleting it and
+  (root `CYLCURLNetworking/`; its demo copy is deleted), owner to choose between deleting it and
   porting it.
 
 ## TODO (2026-12-15): integration skills and a Swift demo on SwiftPM
@@ -178,10 +178,10 @@
 - **Rubric:** 100 = the demo is Swift, depends on the package by SwiftPM, builds and sends a request on a simulator;
   no copy of the old libraries in it; skills per platform whose install steps were each run; no CocoaPods.
   60 = the demo done.
-- **Status / 状态:** 100 after PR #7 merges; until then the skill on `master` still teaches CocoaPods for React Native.
-  Demo: Swift on the local package, `verify-ios` gets HTTP 200 through `resolve`. Skill: the one another session
-  added to `master` is merged here and corrected. Run as a third party would: iOS package from GitHub with the
-  skill's snippets (build), native Android with the published AAR (build), Flutter git dependency (iOS and Android
-  builds; `ref` was this branch), React Native Android in a new app (build, type check) and iOS (`verify-react-native`,
-  run). Not run: Flutter and React Native Android at run time, HarmonyOS, mini program in DevTools. Nothing is
-  published to npm, pub.dev, Maven Central or ohpm.
+- **Status / 状态:** 90. Demo done (`verify-ios` gets HTTP 200 through `resolve`). The skill another session added to
+  `master` is merged and corrected. Run as a third party would: iOS from GitHub with the skill's snippets (build);
+  Android with the published AAR (build); Flutter git dependency (iOS and Android builds, `ref` = this branch);
+  new React Native 0.89 app (Android and iOS builds, `spm add`, Jest); React Native iOS run by
+  `verify-react-native`; mini program (`file:` install, `require`, tests). Gaps: the HarmonyOS package builds as a
+  HAR but was not consumed from an app; the mini program was not built in DevTools; nothing is published to npm,
+  pub.dev, Maven Central or ohpm. The skill on `master` changes only when PR #7 merges.
