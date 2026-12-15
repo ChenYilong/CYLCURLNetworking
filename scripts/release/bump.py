@@ -16,23 +16,25 @@ RULES = [
     ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(cylCronetVersion = "){ANY}(")'),
     ("packages/react-native/package.json", rf'("version": "){ANY}(")'),
-    ("packages/react-native/android/build.gradle", rf'(com\.chenyilong:cylcronet:){ANY}(")'),
+    ("packages/react-native/android/build.gradle", rf'(io\.github\.chenyilong:cyl-curl-networking-cronet:){ANY}(")'),
     ("packages/miniprogram/package.json", rf'("version": "){ANY}(")'),
     ("packages/harmonyos/cyl_cronet/oh-package.json5", rf'("version": "){ANY}(")'),
-    ("packages/flutter/cyl_cronet/ios/cyl_cronet/Package.swift",
+    ("packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift",
      rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("packages/react-native/ios/Package.swift", rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj/project.pbxproj", rf"(minimumVersion = ){ANY}(;)"),
 ]
 # In the skill and the documents, every pinned form of the version.
 PINS = [
-    rf"(com\.chenyilong:cyl(?:cronet|localproxy):){ANY}()",
+    rf"(io\.github\.chenyilong:cyl-curl-networking-(?:cronet|local-proxy):){ANY}()",
     rf'(CYLCURLNetworking\.git", (?:\.upToNextMinor\()?from: "){ANY}(")',
     rf"(minimumVersion = ){ANY}(;)",
     rf"(\bref: ){ANY}()",
+    rf"(\bcyl_curl_networking: \^){ANY}()",
+    rf"(cyl-curl-networking-(?:react-native|miniprogram)@){ANY}()",
     rf"(--branch ){ANY}()",
     rf"(releases/download/){ANY}(/)",
-    rf"((?:react-native-cyl-cronet|miniprogram-cyl-cronet|cyl_cronet)-){ANY}(\.(?:tgz|har))",
+    rf"((?:cyl-curl-networking-react-native|cyl-curl-networking-miniprogram|cyl-curl-networking)-){ANY}(\.(?:tgz|har))",
     rf"(This skill describes version ){ANY}()",
 ]
 DOCUMENTS = [str(p.relative_to(ROOT)) for p in (ROOT / SKILL).rglob("*.md") if not p.name.startswith("._")]

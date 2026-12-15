@@ -10,23 +10,24 @@ version=${2:?version, for example 0.2.0}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version"; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-maven=Binaries/android/maven/com/chenyilong
+maven=Binaries/android/maven/io/github/chenyilong
 
 case $step in
 prepare)
   : "${JAVA_HOME:?}" "${ANDROID_HOME:?}" "${GRADLE:?}"
-  [ ! -e "$maven/cylcronet/$version" ] || { echo "$version is already published in Binaries/"; exit 1; }
+  [ ! -e "$maven/cyl-curl-networking-cronet/$version" ] || { echo "$version is already published in Binaries/"; exit 1; }
   python3 -I "$root/scripts/release/bump.py" "$version"
   # Gradle fails on the ._* files of an exFAT volume, so build from a copy and bring the artifacts back.
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
   rsync -a --exclude '._*' --exclude build --exclude .gradle android Binaries "$work/"
   (cd "$work/android" && "$GRADLE" --no-daemon -q \
     :cylcronet:publishReleasePublicationToRepoRepository :cyllocalproxy:publishReleasePublicationToRepoRepository)
+  mkdir -p "$maven"
   rsync -a "$work/$maven/" "$maven/"
-  for artifact in cylcronet cyllocalproxy; do
+  for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy; do
     grep -q "<release>$version</release>" "$maven/$artifact/maven-metadata.xml"
   done
-  manifest=$(unzip -p "$maven/cylcronet/$version/cylcronet-$version.aar" AndroidManifest.xml)
+  manifest=$(unzip -p "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" AndroidManifest.xml)
   for permission in INTERNET ACCESS_NETWORK_STATE; do
     grep -q "android.permission.$permission" <<< "$manifest" || { echo "the AAR lacks $permission"; exit 1; }
   done
@@ -40,7 +41,7 @@ publish)
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "master differs from origin"; exit 1; }
   [ -z "$(git tag -l "$version")" ] || { echo "tag $version exists; release a new version instead"; exit 1; }
   grep -q "\"version\": \"$version\"" packages/react-native/package.json
-  [ -e "$maven/cylcronet/$version/cylcronet-$version.aar" ]
+  [ -e "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" ]
   notes=$(mktemp /tmp/cylrelease-notes.XXXXXX)
   awk -v v="## $version" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$notes"
   [ -s "$notes" ] || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
@@ -51,8 +52,8 @@ publish)
   done
   "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1
   har=$(sed -n 's/^work folder: //p' "$work/harmony.log")
-  cp "$har/cyl_cronet/build/default/outputs/default/cyl_cronet.har" "$work/cyl_cronet-$version.har"
-  assets=("$work"/*.tgz "$work/cyl_cronet-$version.har")
+  cp "$har/cyl_cronet/build/default/outputs/default/cyl_cronet.har" "$work/cyl-curl-networking-$version.har"
+  assets=("$work"/*.tgz "$work/cyl-curl-networking-$version.har")
   printf 'release %s from %s\n' "$version" "$(git rev-parse --short HEAD)"
   printf 'asset %s\n' "${assets[@]##*/}"
   if [ "${3:-}" != --yes ]; then echo "dry run: add --yes to tag and publish"; exit 0; fi

@@ -1,7 +1,7 @@
 group = "com.chenyilong.cyl_cronet"
-version = "0.2.0"
+version = "0.3.0"
 
-// com.chenyilong:cylcronet and its Cronet dependencies live in a static Maven repository inside
+// io.github.chenyilong:cyl-curl-networking-cronet and its Cronet dependencies live in a static Maven repository inside
 // https://github.com/ChenYilong/CYLCURLNetworking (Binaries/android/maven). Use the checkout when this plugin is
 // inside it, otherwise the same files over raw.githubusercontent.com. Override with -PcylCronetMavenUrl=... .
 val cylCronetMavenUrl: Any =
@@ -58,6 +58,6 @@ kotlin {
 }
 
 dependencies {
-    val cylCronetVersion = "0.2.0"
-    implementation("com.chenyilong:cylcronet:$cylCronetVersion")
+    val cylCronetVersion = "0.3.0"
+    implementation("io.github.chenyilong:cyl-curl-networking-cronet:$cylCronetVersion")
 }

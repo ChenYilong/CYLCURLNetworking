@@ -1,4 +1,4 @@
-import 'package:cyl_cronet/cyl_cronet.dart';
+import 'package:cyl_curl_networking/cyl_cronet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 

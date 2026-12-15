@@ -13,11 +13,26 @@ scripts/release/run.sh publish X.Y.Z --yes  # 打 tag、建 GitHub Release / tag
 标签不能移动：出错就发下一个版本。npm、pub.dev、ohpm、Maven Central 尚未发布。
 A tag never moves; release a newer version instead. Nothing is on npm, pub.dev, ohpm or Maven Central.
 
-**旧 libcurl 层不可发布。 / The legacy libcurl layer is not releasable.**
+## 包名 / Package names
 
-旧层发布前 / Before releasing the legacy layer:
+按仓库所有者 2026-12-08 的统一命名规则：以仓库名的 kebab / snake 形式为基名；改回短名需所有者说明。
+The owner's naming rule of 2026-12-08: the base is the repository name in kebab or snake case.
 
-1. 编译和测试通过（[Test-Handoff.md](Test-Handoff.md)）。 / Build and tests pass.
-2. 添加 `LICENSE`，并确认第三方二进制可分发。 / Add a license; check the vendored binaries.
-3. 移除写死的账号 ID 和基地址（[Issues.md](Issues.md) D3、D6）。 / Remove hard-coded IDs and base URL.
-4. 更新 [CHANGELOG.md](../CHANGELOG.md)。 / Update the changelog.
+| Registry | Name |
+|:---|:---|
+| SwiftPM | product `CYLCURLNetworking`, `CYLCronet`, `CYLLocalProxy` |
+| pub.dev | `cyl_curl_networking` |
+| npm | `cyl-curl-networking-react-native`, `cyl-curl-networking-miniprogram` |
+| ohpm | `cyl-curl-networking` |
+| Maven | `io.github.chenyilong:cyl-curl-networking-cronet`, `…:cyl-curl-networking-local-proxy` |
+
+代码内的类名、Kotlin 包名、仓库目录不随包名改。 / Class names, Kotlin packages and folders keep their names.
+
+发布到仓库 / Publishing to registries, from the release tag:
+
+```sh
+(cd packages/flutter/cyl_cronet && flutter pub publish --dry-run && flutter pub publish)
+npm publish <release asset .tgz> --access public    # 先 npm login / after npm login
+ohpm publish cyl-curl-networking-X.Y.Z.har          # 需 ohpm publish_id 与密钥 / needs ohpm's publish_id and key
+scripts/release/central.sh X.Y.Z                    # 需 Central 令牌和 GPG 密码 / Central token and GPG passphrase
+```

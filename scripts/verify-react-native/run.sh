@@ -23,7 +23,7 @@ npx --yes --ignore-scripts @react-native-community/cli@latest init CylVerify --s
 (cd "$repo/packages/react-native" && npm pack --ignore-scripts --pack-destination "$work") > pack.log 2>&1
 cd CylVerify
 npm install --ignore-scripts > ../npm.log 2>&1
-npm install --ignore-scripts ../react-native-cyl-cronet-*.tgz >> ../npm.log 2>&1
+npm install --ignore-scripts ../cyl-curl-networking-react-native-*.tgz >> ../npm.log 2>&1
 cp "$here/App.tsx" App.tsx
 node_modules/.bin/react-native spm add --deintegrate --yes > ../spm.log 2>&1
 xcodebuild -project ios/CylVerify.xcodeproj -scheme CylVerify -configuration Release -destination "id=$udid" \

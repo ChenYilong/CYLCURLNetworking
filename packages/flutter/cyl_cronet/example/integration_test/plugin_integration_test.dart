@@ -1,5 +1,5 @@
 // Runs on a device: flutter test integration_test (needs network access).
-import 'package:cyl_cronet/cyl_cronet.dart';
+import 'package:cyl_curl_networking/cyl_cronet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

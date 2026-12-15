@@ -1,7 +1,7 @@
 # Agent rules for CYLCURLNetworking (any tool)
 
 CYLCURLNetworking is the networking library for CYLWeb on every platform, built on Cronet with IP direct connection
-(HTTPDNS). `README.md` has the platform table. The repository also keeps the 2017 Objective-C libcurl layer (legacy).
+(HTTPDNS). `README.md` has the platform table.
 
 ## Behavioral guidelines: read in full first (tag: `behavioral`)
 
@@ -12,7 +12,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 - `README.md` lists platforms and their state; `docs/README.md` is the document index.
 - Cronet (current): `Package.swift`, `ios/`, `android/`, `packages/`, prebuilt artifacts in `Binaries/`.
 - `CYLCURLNetworkingDemo/`: the iOS demo app, Swift, on the local Swift package.
-- libcurl (legacy): `CYLCURLNetworking/`. No project builds it (`docs/Issues.md`).
+- The 2017 libcurl layer was removed on 2026-12-15; it is readable at tag `0.2.0`.
 - When code and `docs/` disagree, code wins. Fix the document in the same change.
 
 ## Tasks (tag: `task-workflow`)

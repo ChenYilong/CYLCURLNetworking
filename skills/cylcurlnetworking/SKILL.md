@@ -1,12 +1,12 @@
 ---
 name: cylcurlnetworking
-description: Integrate CYLCURLNetworking (github.com/ChenYilong/CYLCURLNetworking) into an app. It provides Cronet (Chromium's network stack) with IP direct connection / HTTPDNS that keeps SNI and certificate checks on the host name, for iOS (SPM, including an Alamofire-style Swift API), Android (Gradle), Flutter, React Native, WeChat mini programs and HarmonyOS, plus CYLLocalProxy for WKWebView and Android WebView HTTPDNS. Use when the user asks to add CYLCURLNetworking, CYLCronet, cylcronet, cyl_cronet, CYLLocalProxy, Cronet, HTTPDNS, IP direct connection, SNI-correct connection to an IP, or a WebView proxy for HTTPDNS.
+description: Integrate CYLCURLNetworking (github.com/ChenYilong/CYLCURLNetworking) into an app. It provides Cronet (Chromium's network stack) with IP direct connection / HTTPDNS that keeps SNI and certificate checks on the host name, for iOS (SPM, including an Alamofire-style Swift API), Android (Gradle), Flutter, React Native, WeChat mini programs and HarmonyOS, plus CYLLocalProxy for WKWebView and Android WebView HTTPDNS. Use when the user asks to add CYLCURLNetworking, CYLCronet, cylcronet, cyl-curl-networking, cyl_curl_networking, CYLLocalProxy, Cronet, HTTPDNS, IP direct connection, SNI-correct connection to an IP, or a WebView proxy for HTTPDNS.
 ---
 
 # Integrating CYLCURLNetworking
 
 Repository: https://github.com/ChenYilong/CYLCURLNetworking. Prebuilt binaries are committed in `Binaries/`.
-This skill describes version 0.2.0. Integrate by version number, never by the `master` branch.
+This skill describes version 0.3.0. Integrate by version number, never by the `master` branch.
 
 ## 0. Find the newest version
 
@@ -14,11 +14,11 @@ The copy of this skill in an app can be old. Before writing a version into a pro
 
 - Releases page: https://github.com/ChenYilong/CYLCURLNetworking/releases/latest
 - Or `git ls-remote --tags https://github.com/ChenYilong/CYLCURLNetworking.git`
-- Android only: https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven/com/chenyilong/cylcronet/maven-metadata.xml (`<release>`)
+- Android only: https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven/io/github/chenyilong/cyl-curl-networking-cronet/maven-metadata.xml (`<release>`)
 
 Take the highest version number among the tags (ignore the `^{}` lines); if the Releases page differs, use the tag. If the newest version differs, read its release notes for changed steps. The Android Maven repository URL stays on `master`: it serves every released version.
 
-Ignore the repository's root folder `CYLCURLNetworking/`: a legacy Objective-C libcurl layer from 2017 that nothing builds. `CYLCURLNetworkingDemo/` is the iOS sample app for the library described here.
+`CYLCURLNetworkingDemo/` is the iOS sample app.
 
 ## 1. Find out what the app needs
 
@@ -45,8 +45,8 @@ Ask the user only what the project cannot tell you:
 | `CYLCURLNetworking` (SPM) | iOS 15+ | Swift API with Alamofire's names (`AF.request`, `responseDecodable`, `upload`, `download`) on Cronet, with per-request `resolve` / `connectTo` headers |
 | `CYLCronet` (SPM) | iOS 15+ | Small request API (`start`, `setHostMappings`, `request`) on Cronet 154 |
 | `Cronet` (SPM) | iOS 15+ | The raw Cronet C API (`Cronet_*`); only if the user needs it |
-| `com.chenyilong:cylcronet:0.2.0` (Gradle) | Android, minSdk 24 | Same small API on Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) |
-| `CYLLocalProxy` (SPM) / `com.chenyilong:cyllocalproxy:0.2.0` (Gradle) | iOS 17+ / Android WebView with proxy override | WebView traffic through a local CONNECT proxy; no Cronet |
+| `io.github.chenyilong:cyl-curl-networking-cronet:0.3.0` (Gradle) | Android, minSdk 24 | Same small API on Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) |
+| `CYLLocalProxy` (SPM) / `io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0` (Gradle) | iOS 17+ / Android WebView with proxy override | WebView traffic through a local CONNECT proxy; no Cronet |
 | `packages/flutter/cyl_cronet` | Flutter (Android, iOS) | Dart API over `cylcronet` and `CYLCronet` |
 | `packages/react-native` | React Native 0.75+; iOS 0.87+ on Swift Package Manager | JS API over `cylcronet` and `CYLCronet` |
 | `packages/miniprogram` | WeChat mini program | Same API over `wx.request`; no Cronet, no IP direct connection |

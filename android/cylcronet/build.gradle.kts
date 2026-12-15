@@ -4,8 +4,8 @@ plugins {
     id("maven-publish")
 }
 
-group = "com.chenyilong"
-version = "0.2.0"
+group = "io.github.chenyilong"
+version = "0.3.0"
 
 android {
     namespace = "com.chenyilong.cylcronet"
@@ -19,7 +19,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     publishing {
-        singleVariant("release") { withSourcesJar() }
+        singleVariant("release") { withSourcesJar(); withJavadocJar() }
     }
 }
 
@@ -37,7 +37,18 @@ dependencies {
 publishing {
     publications {
         register<MavenPublication>("release") {
-            artifactId = "cylcronet"
+            artifactId = "cyl-curl-networking-cronet"
+            pom {
+                name.set("cyl-curl-networking-cronet")
+                description.set("Cronet with IP direct connection (HTTPDNS) that keeps SNI and certificate checks on the host name.")
+                url.set("https://github.com/ChenYilong/CYLCURLNetworking")
+                licenses { license { name.set("MIT"); url.set("https://opensource.org/licenses/MIT") } }
+                developers { developer { id.set("ChenYilong"); name.set("ChenYilong") } }
+                scm {
+                    url.set("https://github.com/ChenYilong/CYLCURLNetworking")
+                    connection.set("scm:git:https://github.com/ChenYilong/CYLCURLNetworking.git")
+                }
+            }
             afterEvaluate { from(components["release"]) }
         }
     }

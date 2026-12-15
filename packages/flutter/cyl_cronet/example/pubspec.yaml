@@ -18,7 +18,7 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
 
-  cyl_cronet:
+  cyl_curl_networking:
     # When depending on this package from a real application you should use:
     #   cyl_cronet: ^x.y.z
     # See https://dart.dev/tools/pub/dependencies#version-constraints

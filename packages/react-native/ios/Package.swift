@@ -2,21 +2,21 @@
 import PackageDescription
 
 // Read by React Native's SwiftPM autolinking (react-native 0.87 and later), which resolves the two React Native
-// packages relative to build/generated/autolinking/libs/ReactNativeCylCronet in the app.
+// packages relative to build/generated/autolinking/libs/CylCurlNetworkingReactNative in the app.
 let package = Package(
-    name: "ReactNativeCylCronet",
+    name: "CylCurlNetworkingReactNative",
     platforms: [.iOS(.v15)],
     products: [
-        .library(name: "ReactNativeCylCronet", targets: ["ReactNativeCylCronet", "ReactNativeCylCronetRegistration"]),
+        .library(name: "CylCurlNetworkingReactNative", targets: ["CylCurlNetworkingReactNative", "CylCurlNetworkingReactNativeRegistration"]),
     ],
     dependencies: [
         .package(name: "ReactNative", path: "../../../../xcframeworks"),
         .package(name: "React-GeneratedCode", path: "../../../ios"),
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.2.0"),
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.3.0"),
     ],
     targets: [
         .target(
-            name: "ReactNativeCylCronet",
+            name: "CylCurlNetworkingReactNative",
             dependencies: [
                 .product(name: "ReactHeaders", package: "ReactNative"),
                 .product(name: "ReactNativeHeaders", package: "ReactNative"),
@@ -28,9 +28,9 @@ let package = Package(
         // The one Objective-C file: React Native registers a Swift module only through its macros, and SwiftPM does
         // not mix languages in one target. It depends on the Swift target for the class it extends, never back.
         .target(
-            name: "ReactNativeCylCronetRegistration",
+            name: "CylCurlNetworkingReactNativeRegistration",
             dependencies: [
-                "ReactNativeCylCronet",
+                "CylCurlNetworkingReactNative",
                 .product(name: "ReactHeaders", package: "ReactNative"),
                 .product(name: "ReactNativeHeaders", package: "ReactNative"),
                 .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),

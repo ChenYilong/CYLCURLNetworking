@@ -22,8 +22,8 @@ Groovy `settings.gradle`: `maven { url "https://raw.githubusercontent.com/ChenYi
 
 ```kotlin
 dependencies {
-    implementation("com.chenyilong:cylcronet:0.2.0")     // native requests; minSdk 24
-    implementation("com.chenyilong:cyllocalproxy:0.2.0") // WebView HTTPDNS, see webview-proxy.md; minSdk 21
+    implementation("io.github.chenyilong:cyl-curl-networking-cronet:0.3.0")     // native requests; minSdk 24
+    implementation("io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0") // WebView HTTPDNS, see webview-proxy.md; minSdk 21
 }
 ```
 

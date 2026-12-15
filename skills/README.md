@@ -28,8 +28,8 @@ Other agents: point them at `cylcurlnetworking/SKILL.md`. It links one reference
 | `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet` |
 | `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size |
 | `references/webview-proxy.md` | `CYLLocalProxy` for WKWebView (iOS 17+) and Android WebView |
-| `references/flutter.md` | `cyl_cronet` plugin |
-| `references/react-native.md` | `react-native-cyl-cronet` |
+| `references/flutter.md` | `cyl_curl_networking` plugin |
+| `references/react-native.md` | `cyl-curl-networking-react-native` |
 | `references/miniprogram.md` | WeChat mini program package (no IP direct connection) |
 | `references/harmonyos.md` | HarmonyOS NEXT package (RCP, compiles, never run) |
 | `references/troubleshooting.md` | Known build and runtime problems |

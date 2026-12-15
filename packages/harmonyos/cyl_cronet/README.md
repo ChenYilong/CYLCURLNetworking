@@ -1,4 +1,4 @@
-# @chenyilong/cyl_cronet (HarmonyOS NEXT)
+# cyl-curl-networking (HarmonyOS NEXT)
 
 [EN] The CYLCronet API (`start` / `setHostMappings` / `request`) on HarmonyOS NEXT, built on Remote Communication Kit (RCP), not Cronet. Cronet has no HarmonyOS build. IP direct connection uses RCP static DNS rules, which leave the URL's host name in place for SNI and certificate checks.
 

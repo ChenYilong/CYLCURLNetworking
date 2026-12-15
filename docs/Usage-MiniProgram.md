@@ -8,7 +8,7 @@ Installation: the "使用方式" section there. API map: [Cross-Platform-API.md]
 **没有 Cronet，也没有 IP 直连：请求走 `wx.request`。 / No Cronet and no IP direct connection.**
 
 ```js
-const cronet = require('miniprogram-cyl-cronet');
+const cronet = require('cyl-curl-networking-miniprogram');
 await cronet.start();
 const r = await cronet.request('https://api.example.com/ping'); // r.body: ArrayBuffer
 ```

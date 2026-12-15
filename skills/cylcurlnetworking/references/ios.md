@@ -8,7 +8,7 @@ Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLC
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", .upToNextMinor(from: "0.2.0")),
+    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", .upToNextMinor(from: "0.3.0")),
 ],
 targets: [
     .target(name: "App", dependencies: [
@@ -28,7 +28,7 @@ targets: [
 Edit `<App>.xcodeproj/project.pbxproj`. All five are needed; use new 24-digit hexadecimal ids:
 
 ```
-<REF> = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git"; requirement = { kind = upToNextMinorVersion; minimumVersion = 0.2.0; }; };
+<REF> = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git"; requirement = { kind = upToNextMinorVersion; minimumVersion = 0.3.0; }; };
 <PRODUCT> = {isa = XCSwiftPackageProductDependency; package = <REF>; productName = CYLCURLNetworking; };
 <FILE> = {isa = PBXBuildFile; productRef = <PRODUCT>; };
 ```

@@ -1,7 +1,7 @@
 // Run only through run.sh: the app reports its results to the local server as the path of its last request.
 import React, {useEffect, useState} from 'react';
 import {Text, View} from 'react-native';
-import CylCronet from 'react-native-cyl-cronet';
+import CylCronet from 'cyl-curl-networking-react-native';
 
 const base = 'https://api.cyl.test:18443';
 
