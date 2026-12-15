@@ -224,3 +224,17 @@
 - **Rubric:** 100 = the publishing secrets and the `release` environment are set here without any plaintext leaving
   GitHub, nothing temporary is left behind, and a workflow publishes npm and Maven Central with them. 60 = secrets set.
 - **Status / 状态:** 0.
+
+## TODO (2026-12-15): merge open PRs, track what is left on one branch, do it
+
+- **Context:** PRs #1–#11 were already merged and none was open; no review thread is unresolved.
+- **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. For each open PR you merge,
+  perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to
+  comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to
+  the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single
+  branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly
+  created PR and start working on the to-do items."
+- **中文:** CI 通过后合并所有打开的 PR；阅读描述和评论，找出遗漏，把待办移到唯一的新跟踪分支 PR 中，然后按描述开始做。
+- **Rubric:** 100 = every item in the tracking PR is done with evidence or waits on a named owner action. 60 = every item
+  that needs no owner action and no real device is done.
+- **Status / 状态:** 0.
