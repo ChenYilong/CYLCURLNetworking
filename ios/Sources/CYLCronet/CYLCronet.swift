@@ -1,4 +1,3 @@
-import Cronet
 import Foundation
 
 /// Engine options. The same fields exist on every platform wrapper (Android, Flutter, React Native, HarmonyOS).
@@ -29,57 +28,53 @@ public final class CYLCronetResponse: NSObject {
 }
 
 /// A small wrapper around Cronet (Chromium's network stack) with IP direct connection.
+///
+/// Cronet has no call to change the host mapping of a running engine. `setHostMappings` therefore builds a new engine
+/// with the new mapping, as the Android wrapper does: requests already running finish on the old engine, new ones use
+/// the new one, and the new engine starts without the old one's open connections.
 @objc(CYLCronet)
 public final class CYLCronet: NSObject {
     /// The domain of the errors this wrapper raises itself. Code 1: `start(options:)` has not been called.
     @objc public static let errorDomain = "CYLCronet"
+    /// The domain of Cronet's network errors. The code is Chromium's net error, for example -202 for a certificate
+    /// that does not match or is not trusted.
+    @objc public static let networkErrorDomain = "CYLCronetNetwork"
 
     private static let lock = NSLock()
-    private static var session: URLSession?
+    private static var options = CYLCronetOptions()
+    private static var engine: CYLEngine?
 
-    /// Starts Cronet. Call once, on the main thread, before any request. Later calls do nothing.
+    /// Starts Cronet. Call once, before any request. Later calls do nothing.
     @objc(startWithOptions:)
     public static func start(options: CYLCronetOptions) {
         lock.lock()
         defer { lock.unlock() }
-        guard session == nil else { return }
-        Cronet.setQuicEnabled(options.enableQuic)
-        Cronet.setHttp2Enabled(options.enableHttp2)
-        Cronet.setBrotliEnabled(options.enableBrotli)
-        if let userAgent = options.userAgent, !userAgent.isEmpty {
-            Cronet.setUserAgent(userAgent, partial: false)
-        }
-        Cronet.start()
-        // Set after the start: on iOS, Cronet 107 ignores the "HostResolverRules" experimental option.
-        if let rules = hostResolverRules(for: options.hostMappings), !rules.isEmpty {
-            Cronet.setHostResolverRulesForTesting(rules)
-        }
-        let configuration = URLSessionConfiguration.default
-        Cronet.install(into: configuration)
-        session = URLSession(configuration: configuration)
+        guard engine == nil else { return }
+        self.options = options
+        engine = CYLEngine(options: options, rules: hostResolverRules(for: options.hostMappings))
     }
 
-    /// Replaces the host-to-IP mapping of the running engine (for example when HTTPDNS answers). It applies to new
-    /// connections. Ignored before `start(options:)` and for an invalid mapping.
-    /// Uses Cronet's `+setHostResolverRulesForTesting:`, which exists in Cronet 107 and is not a stable API.
+    /// Replaces the host-to-IP mapping (for example when HTTPDNS answers). Ignored before `start(options:)` and for
+    /// an invalid mapping.
     @objc(setHostMappings:)
     public static func setHostMappings(_ hostMappings: [String: String]) {
         guard let rules = hostResolverRules(for: hostMappings) else { return }
         lock.lock()
         defer { lock.unlock() }
-        if session != nil {
-            Cronet.setHostResolverRulesForTesting(rules)
-        }
+        guard let old = engine, let new = CYLEngine(options: options, rules: rules) else { return }
+        engine = new
+        old.retire()
     }
 
-    /// Installs Cronet into a session configuration, for apps that use URLSession directly (for example
-    /// CYLWebViewController's `sessionConfigurationHandler`). Call after `start(options:)`.
-    @objc(installIntoSessionConfiguration:)
-    public static func install(into configuration: URLSessionConfiguration) {
-        Cronet.install(into: configuration)
+    /// The version of the running engine, or an empty string before `start(options:)`.
+    @objc public static var engineVersion: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return engine?.version ?? ""
     }
 
-    /// Sends one request through Cronet. Redirects are followed. `completion` runs on a background queue.
+    /// Sends one request through Cronet. Redirects are followed. `completion` runs on a background queue. A body
+    /// without a `Content-Type` header is sent as `application/octet-stream`. No cookies or cache are kept.
     /// Before `start(options:)` there is no task, and `completion` gets an error of `errorDomain`.
     @objc(requestWithURL:method:headers:body:completion:)
     @discardableResult
@@ -89,35 +84,20 @@ public final class CYLCronet: NSObject {
         headers: [String: String]?,
         body: Data?,
         completion: @escaping (CYLCronetResponse?, Error?) -> Void
-    ) -> URLSessionDataTask? {
+    ) -> CYLCronetTask? {
         lock.lock()
-        let session = self.session
+        let engine = self.engine
+        engine?.acquire()
         lock.unlock()
-        guard let session = session else {
-            fail(completion, errorDomain, 1, "CYLCronet.start(options:) has not been called")
+        guard let current = engine else {
+            let error = NSError(domain: errorDomain, code: 1,
+                                userInfo: [NSLocalizedDescriptionKey: "CYLCronet.start(options:) has not been called"])
+            DispatchQueue.global().async { completion(nil, error) }
             return nil
         }
-        guard let target = URL(string: url) else {
-            fail(completion, NSURLErrorDomain, NSURLErrorBadURL, "invalid URL")
-            return nil
-        }
-        var request = URLRequest(url: target)
-        request.httpMethod = method.isEmpty ? "GET" : method
-        headers?.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-        request.httpBody = body
-        let task = session.dataTask(with: request) { data, response, error in
-            if let error = error {
-                completion(nil, error)
-                return
-            }
-            let http = response as? HTTPURLResponse
-            var fields: [String: String] = [:]
-            http?.allHeaderFields.forEach { fields["\($0.key)"] = "\($0.value)" }
-            completion(CYLCronetResponse(url: response?.url?.absoluteString ?? url, status: http?.statusCode ?? 0,
-                                         headers: fields, body: data ?? Data()), nil)
-        }
-        task.resume()
-        return task
+        let exchange = CYLExchange(engine: current, url: url, completion: completion)
+        exchange.start(method: method.isEmpty ? "GET" : method, headers: headers ?? [:], body: body)
+        return CYLCronetTask(exchange)
     }
 
     /// `MAP host ip, MAP host ip` in Chromium's host mapping rule syntax, sorted by host. Nil for an invalid entry.
@@ -135,11 +115,5 @@ public final class CYLCronet: NSObject {
             rules.append("MAP \(host) \(target)")
         }
         return rules.joined(separator: ", ")
-    }
-
-    private static func fail(_ completion: @escaping (CYLCronetResponse?, Error?) -> Void,
-                             _ domain: String, _ code: Int, _ message: String) {
-        let error = NSError(domain: domain, code: code, userInfo: [NSLocalizedDescriptionKey: message])
-        DispatchQueue.global().async { completion(nil, error) }
     }
 }

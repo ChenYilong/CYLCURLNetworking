@@ -5,12 +5,12 @@ import WebKit
 import XCTest
 
 /// The test server's address for one of the certificate's (or a wrong) host names.
-private func serverURL(_ host: String, _ path: String) -> String {
+private func serverURL(_ host: String, _ page: String) -> String {
     var components = URLComponents()
     components.scheme = "https"
     components.host = host
     components.port = 18443
-    components.path = path
+    components.path = page.isEmpty ? "" : "/" + page
     return components.string ?? ""
 }
 
@@ -48,9 +48,11 @@ final class CYLCronetVerifyTests: XCTestCase {
         XCTAssertEqual(text("\(base)/close", method: "POST", body: Data("hi".utf8)), "A:2", "POST body")
         XCTAssertEqual(text("\(base)/redirect-close"), "A:0", "redirect")
         XCTAssertEqual(get("\(base)/redirect-close").0?.url, "\(base)/after-redirect-close", "final URL")
-        // Cronet reports a rejected certificate as -999 (cancelled); run.sh checks that the server was reached.
-        XCTAssertEqual(text(serverURL("wrong.cyl.test", "/close")), "error NSURLErrorDomain -999", "certificate name check")
-        XCTAssertTrue(text(serverURL("nomap.cyl.test", "/close")).hasPrefix("error"), "unmapped host")
+        // -200 is Chromium's ERR_CERT_COMMON_NAME_INVALID, -105 ERR_NAME_NOT_RESOLVED.
+        XCTAssertEqual(text(serverURL("wrong.cyl.test", "close")), "error CYLCronetNetwork -200", "certificate name check")
+        XCTAssertEqual(text(serverURL("nomap.cyl.test", "close")), "error CYLCronetNetwork -105", "unmapped host")
+        XCTAssertTrue(CYLCronet.engineVersion.hasPrefix("154."), "engine version \(CYLCronet.engineVersion)")
+        print("CYLVERIFY engine \(CYLCronet.engineVersion)")
 
         CYLCronet.setHostMappings(["api.cyl.test": "::1"])
         XCTAssertEqual(text("\(base)/keep"), "B:0", "runtime update, IPv6")
@@ -59,15 +61,29 @@ final class CYLCronetVerifyTests: XCTestCase {
         CYLCronet.setHostMappings(["api.cyl.test": "127.0.0.1"])
         print("CYLVERIFY after update with an open connection: \(text("\(base)/keep"))")
 
-        let configuration = URLSessionConfiguration.ephemeral
-        CYLCronet.install(into: configuration)
-        let done = expectation(description: "session")
-        URLSession(configuration: configuration).dataTask(with: URL(string: "\(base)/session-close")!) { data, _, error in
-            XCTAssertNil(error)
-            print("CYLVERIFY install(into:) answered: \(String(decoding: data ?? Data(), as: UTF8.self))")
-            done.fulfill()
-        }.resume()
-        wait(for: [done], timeout: 30)
+        // A canceled request ends once, with NSURLErrorCancelled, and the engine keeps working.
+        let canceled = expectation(description: "canceled")
+        let task = CYLCronet.request(url: "\(base)/close", method: "GET", headers: nil, body: nil) { response, error in
+            XCTAssertNil(response)
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
+            canceled.fulfill()
+        }
+        task?.cancel()
+        wait(for: [canceled], timeout: 30)
+
+        // A large body in both directions, and many requests while the mapping is replaced.
+        XCTAssertEqual(text("\(base)/close", method: "POST", body: Data(count: 1_000_000)), "A:1000000", "large body")
+        let many = expectation(description: "many")
+        many.expectedFulfillmentCount = 40
+        for index in 0..<40 {
+            CYLCronet.request(url: "\(base)/close", method: "GET", headers: nil, body: nil) { response, error in
+                XCTAssertNil(error)
+                XCTAssertNotNil(response)
+                many.fulfill()
+            }
+            if index % 8 == 0 { CYLCronet.setHostMappings(["api.cyl.test": "127.0.0.1"]) }
+        }
+        wait(for: [many], timeout: 60)
     }
 
     private func startProxy() -> UInt16 {
@@ -93,7 +109,7 @@ final class CYLCronetVerifyTests: XCTestCase {
             ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!))
         ]
         let done = expectation(description: "request")
-        URLSession(configuration: configuration).dataTask(with: URL(string: serverURL("proxy.cyl.test", "/close"))!) { data, _, error in
+        URLSession(configuration: configuration).dataTask(with: URL(string: serverURL("proxy.cyl.test", "close"))!) { data, _, error in
             XCTAssertNil(error)
             XCTAssertEqual(String(decoding: data ?? Data(), as: UTF8.self), "A:0")
             done.fulfill()
@@ -110,7 +126,7 @@ final class CYLCronetVerifyTests: XCTestCase {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         let delegate = Loaded(expectation(description: "page"))
         webView.navigationDelegate = delegate
-        webView.load(URLRequest(url: URL(string: serverURL("proxy.cyl.test", "/webview-close"))!))
+        webView.load(URLRequest(url: URL(string: serverURL("proxy.cyl.test", "webview-close"))!))
         wait(for: [delegate.done], timeout: 60)
         XCTAssertNil(delegate.error)
     }

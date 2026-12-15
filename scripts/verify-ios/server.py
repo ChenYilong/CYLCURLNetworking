@@ -20,7 +20,7 @@ def handler(name):
         def reply(self):
             length = int(self.headers.get("Content-Length") or 0)
             received = self.rfile.read(length)
-            log(f"{name} {self.command} {self.path} host={self.headers.get('Host')}")
+            log(f"{name} {self.command} {self.path} host={self.headers.get('Host')} ua={self.headers.get('User-Agent')}")
             if self.path.startswith("/redirect"):
                 self.send_response(302)
                 self.send_header("Location", "/after-redirect-close")
@@ -50,6 +50,7 @@ def serve(address, family, name):
 
     class Server(ThreadingHTTPServer):
         address_family = family
+        request_queue_size = 128  # the default of 5 resets connections when a test sends 40 requests at once
 
         def handle_error(self, request, client_address):
             log(f"{name} connection error: {sys.exc_info()[1]}")

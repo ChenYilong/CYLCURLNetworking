@@ -6,7 +6,7 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 
 | Platform | Package | Underlying stack | Status |
 | --- | --- | --- | --- |
-| iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 107.0.5304.114 (`Binaries/ios`) | IP direct connection verified on an iOS 27.2 simulator |
+| iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 154.0.8037.49 built from source (`Binaries/ios`), iOS 15+ | IP direct connection verified on an iOS 27.2 simulator |
 | Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the published 0.1.0 needs the app to declare `ACCESS_NETWORK_STATE` |
 | Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; iOS verified on a simulator; Android APK builds |
 | React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; iOS verified on a simulator (the app target must also depend on `Cronet`) |
@@ -39,4 +39,4 @@ Docs:
 - [docs/chromium-cronet-research.md](docs/chromium-cronet-research.md): research on building and distributing Chromium/Cronet
 - [docs/cronet-ios-cylwebviewcontroller-validation.md](docs/cronet-ios-cylwebviewcontroller-validation.md): Cronet in CYLWebViewController
 
-> iOS Cronet is frozen at 107 (Google dropped iOS Cronet in M108). Read the iOS risk notes before shipping it.
+> iOS Cronet is built here from the naiveproxy source (Google stopped at M108). Read [docs/cronet-ios.md](docs/cronet-ios.md) before shipping it.

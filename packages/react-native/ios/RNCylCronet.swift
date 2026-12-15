@@ -17,7 +17,6 @@ final class RNCylCronet: NSObject {
         parsed.enableBrotli = options["enableBrotli"] as? Bool ?? true
         parsed.userAgent = options["userAgent"] as? String
         parsed.hostMappings = options["hostMappings"] as? [String: String] ?? [:]
-        // Cronet must start on the main thread.
         DispatchQueue.main.async {
             CYLCronet.start(options: parsed)
             resolve(nil)

@@ -30,5 +30,6 @@ grep -E "CYLVERIFY|error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|F
 echo "--- server log"
 sort "$work/server.log" | uniq -c
 grep -q 'sni=wrong.cyl.test' "$work/server.log" || { echo "the certificate name check never reached the server"; status=1; }
+grep -q 'host=api.cyl.test:18443 ua=Cronet/154' "$work/server.log" || { echo "no default User-Agent was sent"; status=1; }
 echo "work folder: $work (xcodebuild exit $status)"
 exit $status

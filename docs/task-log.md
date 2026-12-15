@@ -83,3 +83,16 @@
   every script, and the rule followed once. 60 = the rule written.
 - **Status / 状态:** 100. Followed once: read `scripts.md` in full, ran `list_versions.py` (kept; it replaces the
   throwaway listing scripts and found a retry bug on its first run), removed the one-off helpers.
+
+## DONE (2026-12-15): adopt and compile the newest Cronet for iOS
+
+- **Context / 背景:** Google's last iOS builds are Chromium 107 (stable) and a 108 trunk snapshot. Newer iOS Cronet
+  exists only as `naiveproxy`-derived builds.
+- **Prompt (verbatim) / 原文:** "阅读该文档，根据它寻找最新版版本的方法，找到目前现实世界最新版本 继续采纳最新版编译"
+- **English:** Read the article; using its way of finding the newest version, find the newest version that exists in
+  the real world today, then adopt it and compile it.
+- **Rubric:** 100 = newest version identified with sources; iOS static library compiled here from source (device and
+  simulator); `CYLCronet` runs on it with the same Swift API; `verify-ios` passes; license and limits documented.
+- **Status / 状态:** 100. 154.0.8037.49 compiled here; `verify-ios` (request, mapping, certificate, cancel, 40 concurrent
+  requests), the device SDK build, `verify-flutter` and `verify-react-native` pass. The owner accepted iOS 15 and the
+  loss of `install(into:)` ("接受"). Limits are in [cronet-ios.md](cronet-ios.md).
