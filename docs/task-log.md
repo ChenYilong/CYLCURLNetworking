@@ -144,5 +144,8 @@
 - **Rubric:** 100 = the Swift-only rule is written down; no Objective-C except what a framework requires, each listed
   with its reason; no podspec or `pod install`; iOS, Flutter and React Native checks pass. 60 = React Native on
   SwiftPM and the rule written; the legacy layer still waiting for the owner.
-- **Status / 状态:** 0.
+- **Status / 状态:** 60. PR #7: React Native iOS builds with Swift Package Manager (red without the manifest layout or
+  the registration file, green with them), iOS and Flutter checks pass, rule written. Left: the legacy libcurl layer
+  (`CYLCURLNetworking/`, about 12,700 lines with headers, and its demo), owner to choose between deleting it and
+  porting it.
 
