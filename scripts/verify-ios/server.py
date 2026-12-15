@@ -32,56 +32,55 @@ def log(line):
         f.write(line + "\n")
 
 
-def handler(name):
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
+class Handler(BaseHTTPRequestHandler):
+    name = ""  # "A" or "B", set for each server
 
-        def reply(self):
-            length = int(self.headers.get("Content-Length") or 0)
-            received = self.rfile.read(length)
-            log(f"{name} {self.command} {self.path} host={self.headers.get('Host')} ua={self.headers.get('User-Agent')}")
-            if "resolve" in self.headers or "connectTo" in self.headers:
-                log(f"{name} LEAK {self.path}")
-            status, headers, body = self.answer(received)
-            self.send_response(status)
-            for header, value in headers:
-                self.send_header(header, value)
-            if "close" in self.path:
-                self.send_header("Connection", "close")
-                self.close_connection = True
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+    protocol_version = "HTTP/1.1"
 
-        def answer(self, received):
-            """Status, headers and body for this request. The request body is never sent back."""
-            default = f"{name}:{len(received)}".encode()
-            for prefix, (status, headers, body) in FIXED.items():
-                if self.path.startswith(prefix):
-                    return status, headers, default if body is None else body
-            if self.path.startswith("/slow"):
-                time.sleep(5)
-            return 200, [], self.page(received) or default
+    def reply(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        received = self.rfile.read(length)
+        log(f"{self.name} {self.command} {self.path} host={self.headers.get('Host')} ua={self.headers.get('User-Agent')}")
+        if "resolve" in self.headers or "connectTo" in self.headers:
+            log(f"{self.name} LEAK {self.path}")
+        status, headers, body = self.answer(received)
+        self.send_response(status)
+        for header, value in headers:
+            self.send_header(header, value)
+        if "close" in self.path:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-        def page(self, received):
-            """Bodies that depend on the request; None for every other path."""
-            if self.path.startswith("/json"):
-                return f'{{"server":"{name}","length":{len(received)}}}'.encode()
-            if self.path.startswith("/digest"):
-                return hashlib.sha256(received).hexdigest().encode()
-            if self.path.startswith("/multipart"):
-                found = b'name="field"' in received and b"value" in received
-                return b"field found" if found else b"no field"
-            if self.path.startswith(COOKIE_PAGE):
-                return (self.headers.get("Cookie") or "none").encode()
-            return None
+    def answer(self, received):
+        """Status, headers and body for this request. The request body is never sent back."""
+        default = f"{self.name}:{len(received)}".encode()
+        for prefix, (status, headers, body) in FIXED.items():
+            if self.path.startswith(prefix):
+                return status, headers, default if body is None else body
+        if self.path.startswith("/slow"):
+            time.sleep(5)
+        return 200, [], self.page(received) or default
 
-        do_GET = do_POST = reply
+    def page(self, received):
+        """Bodies that depend on the request; None for every other path."""
+        if self.path.startswith("/json"):
+            return f'{{"server":"{self.name}","length":{len(received)}}}'.encode()
+        if self.path.startswith("/digest"):
+            return hashlib.sha256(received).hexdigest().encode()
+        if self.path.startswith("/multipart"):
+            found = b'name="field"' in received and b"value" in received
+            return b"field found" if found else b"no field"
+        if self.path.startswith(COOKIE_PAGE):
+            return (self.headers.get("Cookie") or "none").encode()
+        return None
 
-        def log_message(self, *args):
-            """Silences the default access log on stderr; `log` records the requests."""
+    do_GET = do_POST = reply
 
-    return Handler
+    def log_message(self, *args):
+        """Silences the default access log on stderr; `log` records the requests."""
 
 
 def serve(address, family, name):
@@ -96,7 +95,7 @@ def serve(address, family, name):
         def handle_error(self, request, client_address):
             log(f"{name} connection error: {sys.exc_info()[1]}")
 
-    server = Server((address, PORT), handler(name))
+    server = Server((address, PORT), type("Handler" + name, (Handler,), {"name": name}))
     server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
