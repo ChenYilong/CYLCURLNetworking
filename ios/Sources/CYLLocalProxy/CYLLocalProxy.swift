@@ -235,20 +235,24 @@ import UIKit
             }
             var first: [UInt8] = request.isConnect ? [] : request.originFormHead(from: head)
             first.append(contentsOf: extra)
-            let startRelay = {
-                if !first.isEmpty {
-                    upstream.send(content: Data(first), completion: .contentProcessed { _ in })
-                }
-                self.relay(client, upstream)
-            }
             if request.isConnect {
                 client.send(content: Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8), completion: .contentProcessed { error in
-                    if error != nil { client.cancel(); upstream.cancel() } else { startRelay() }
+                    if error != nil { client.cancel(); upstream.cancel() } else { self.startRelay(client, upstream, sending: first) }
                 })
             } else {
-                startRelay()
+                self.startRelay(client, upstream, sending: first)
             }
         }
+    }
+
+    /// Sends what is already buffered for the server, then pipes both directions.
+    private func startRelay(_ client: NWConnection, _ upstream: NWConnection, sending first: [UInt8]) {
+        if !first.isEmpty {
+            upstream.send(content: Data(first), completion: .contentProcessed { _ in
+                // A failed send also fails the upstream connection, which `relay` handles.
+            })
+        }
+        relay(client, upstream)
     }
 
     /// Tries the endpoints in order; calls `done` with the first connection that becomes ready, or nil.

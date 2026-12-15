@@ -15,7 +15,7 @@ let warned = false;
 
 function api() {
   if (typeof wx === 'undefined' || typeof wx.request !== 'function') {
-    throw new Error('miniprogram-cyl-cronet: wx.request is not available');
+    throw new TypeError('miniprogram-cyl-cronet: wx.request is not available');
   }
   return wx;
 }
@@ -26,8 +26,7 @@ function start(startOptions) {
     enableQuic: o.enableQuic !== false,
     enableHttp2: o.enableHttp2 !== false,
   };
-  if (o.hostMappings && Object.keys(o.hostMappings).length > 0) setHostMappings(o.hostMappings);
-  return Promise.resolve();
+  return setHostMappings(o.hostMappings);
 }
 
 function setHostMappings(hostMappings) {
@@ -73,7 +72,7 @@ function request(url, init) {
         resolve({ url, status: res.statusCode, headers: flattenHeaders(res.header), body: res.data });
       },
       fail(err) {
-        const e = new Error((err && err.errMsg) || 'request failed');
+        const e = new Error(err?.errMsg || 'request failed');
         e.code = 'network';
         reject(e);
       },

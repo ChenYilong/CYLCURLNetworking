@@ -16,6 +16,8 @@ standard library is needed.
 
 Usage:
   scripts/cronet-ios/package_prebuilt.py [--version 107.0.5304.114] [--out out] [--with-dsym]
+
+--out must resolve to a directory under the current directory.
 """
 
 import argparse
@@ -34,6 +36,16 @@ BUCKET = "chromium-cronet"
 API = f"https://storage.googleapis.com/storage/v1/b/{BUCKET}/o"
 DL = f"https://storage.googleapis.com/{BUCKET}/"
 VARIANTS = ["Release-iphoneos", "Release-iphonesimulator", "Release-m1simulator"]
+FRAMEWORK = "Cronet.framework"
+
+
+def inside(root, *parts):
+    """`root/parts...` with symlinks and `..` resolved; exits if the result is not under `root`."""
+    root = os.path.realpath(root)
+    path = os.path.realpath(os.path.join(root, *parts))
+    if not path.startswith(root + os.sep):
+        sys.exit(f"error: {path} is outside {root}")
+    return path
 
 
 def list_objects(prefix):
@@ -59,7 +71,7 @@ def download(version, dest, with_dsym):
             name = it["name"]
             if "dSYM" in name and not with_dsym:
                 continue
-            path = os.path.join(dest, name[len(f"ios/{version}/"):])
+            path = inside(dest, name[len(f"ios/{version}/"):])
             if os.path.exists(path) and os.path.getsize(path) == int(it["size"]):
                 continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -105,20 +117,20 @@ def copy_framework(src, dst, dynamic_src):
 
 
 def build_xcframework(dl, out_dir, kind):
-    sub = "Static/Cronet.framework" if kind == "static" else "Cronet.framework"
+    sub = f"Static/{FRAMEWORK}" if kind == "static" else FRAMEWORK
     name = "Cronet-Static.xcframework" if kind == "static" else "Cronet.xcframework"
     xcf = os.path.join(out_dir, name)
     shutil.rmtree(xcf, ignore_errors=True)
 
     fw = lambda variant: os.path.join(dl, variant, "cronet", sub)
-    dyn = lambda variant: os.path.join(dl, variant, "cronet", "Cronet.framework")
+    dyn = lambda variant: os.path.join(dl, variant, "cronet", FRAMEWORK)
 
     # Device slice: copied as-is.
-    device = os.path.join(xcf, "ios-arm64", "Cronet.framework")
+    device = os.path.join(xcf, "ios-arm64", FRAMEWORK)
     copy_framework(fw("Release-iphoneos"), device, dyn("Release-iphoneos"))
 
     # Simulator slice: x86_64 (Release-iphonesimulator) + arm64 (Release-m1simulator).
-    sim = os.path.join(xcf, "ios-arm64_x86_64-simulator", "Cronet.framework")
+    sim = os.path.join(xcf, "ios-arm64_x86_64-simulator", FRAMEWORK)
     copy_framework(fw("Release-iphonesimulator"), sim, dyn("Release-iphonesimulator"))
     lipo_create(
         [os.path.join(fw("Release-iphonesimulator"), "Cronet"),
@@ -131,13 +143,13 @@ def build_xcframework(dl, out_dir, kind):
     libraries = [
         {
             "LibraryIdentifier": "ios-arm64",
-            "LibraryPath": "Cronet.framework",
+            "LibraryPath": FRAMEWORK,
             "SupportedArchitectures": ["arm64"],
             "SupportedPlatform": "ios",
         },
         {
             "LibraryIdentifier": "ios-arm64_x86_64-simulator",
-            "LibraryPath": "Cronet.framework",
+            "LibraryPath": FRAMEWORK,
             "SupportedArchitectures": ["arm64", "x86_64"],
             "SupportedPlatform": "ios",
             "SupportedPlatformVariant": "simulator",
@@ -191,7 +203,8 @@ def main():
     ap.add_argument("--with-dsym", action="store_true", help="also download dSYM archives (~36 MB each)")
     args = ap.parse_args()
 
-    out_dir = os.path.abspath(os.path.join(args.out, args.version))
+    # Both options come from the command line: everything written stays under the current directory.
+    out_dir = inside(os.getcwd(), args.out, args.version)
     dl = os.path.join(out_dir, "download")
     print(f"Downloading Cronet iOS {args.version} ...")
     download(args.version, dl, args.with_dsym)

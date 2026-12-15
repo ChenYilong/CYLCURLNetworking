@@ -57,7 +57,7 @@ class CYLLocalProxyParseTest {
 
     @Test
     fun ipLiterals() {
-        assertEquals("1.2.3.4", CYLLocalProxy.parseIpLiteral("1.2.3.4")!!.hostAddress)
+        assertEquals("192.0.2.4", CYLLocalProxy.parseIpLiteral("192.0.2.4")!!.hostAddress)
         assertTrue(CYLLocalProxy.parseIpLiteral("[::1]")!!.isLoopbackAddress)
         assertNull(CYLLocalProxy.parseIpLiteral("256.1.1.1"))
         assertNull(CYLLocalProxy.parseIpLiteral("example.com"))
@@ -70,7 +70,7 @@ class CYLLocalProxyParseTest {
         proxy.setHostMappings(mapOf("API.example.test" to "127.0.0.9"))
         proxy.fallbackToSystemDns = false
         assertEquals(listOf("127.0.0.9"), proxy.candidates("api.EXAMPLE.test").map { it.hostAddress }.toList())
-        proxy.resolver = { host -> if (host == "other.test") listOf("10.0.0.1", "not-an-ip") else null }
-        assertEquals(listOf("10.0.0.1"), proxy.candidates("other.test").map { it.hostAddress }.toList())
+        proxy.resolver = { host -> if (host == "other.test") listOf("192.0.2.1", "not-an-ip") else null }
+        assertEquals(listOf("192.0.2.1"), proxy.candidates("other.test").map { it.hostAddress }.toList())
     }
 }

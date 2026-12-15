@@ -64,5 +64,6 @@ kotlin {
 }
 
 dependencies {
-    implementation("com.chenyilong:cylcronet:0.1.0")
+    val cylCronetVersion = "0.1.0"
+    implementation("com.chenyilong:cylcronet:$cylCronetVersion")
 }

@@ -173,7 +173,7 @@ class CYLLocalProxy {
                 to.write(buffer, 0, n)
                 to.flush()
             }
-            try { toSocket.shutdownOutput() } catch (_: IOException) {}
+            try { toSocket.shutdownOutput() } catch (_: IOException) { /* the peer already closed */ }
             if (done.incrementAndGet() == 2) {
                 toSocket.closeQuietly()
                 fromSocket.closeQuietly()
@@ -228,6 +228,7 @@ class CYLLocalProxy {
             )
             client.getOutputStream().flush()
         } catch (_: IOException) {
+            // The client went away before the error response was written.
         } finally {
             client.closeQuietly()
         }
@@ -350,5 +351,5 @@ class CYLLocalProxy {
 }
 
 private fun Socket.closeQuietly() {
-    try { close() } catch (_: IOException) {}
+    try { close() } catch (_: IOException) { /* nothing to do when closing fails */ }
 }
