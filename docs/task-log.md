@@ -127,10 +127,22 @@
 - **Rubric:** 100 = no `NSURLSession` / `URLSession` type in the code; cookies are kept, also across a redirect; `request` returns a cancellable `CYLCronetTask`; errors
   are `NSURLErrorDomain`; iOS, Flutter and React Native checks pass.
 
-## TODO (2026-12-15): merge PRs #3 to #6 into master
+## DONE (2026-12-15): merge PRs #3 to #6 into master
 
 - **Context:** four stacked pull requests; #5 must not land without #6.
 - **Prompt (verbatim) / 原文:** "do 下一步：按 #3 → #4 → #5 → #6 的顺序合并，#5 和 #6 要一起合（#5 单独合会丢 Cookie、改错误域）。"
 - **English:** Merge in the order #3, #4, #5, #6; #5 and #6 go together.
 - **Rubric:** 100 = #3 to #6 show as merged, `master` has the same tree as the tested branch head, no force push.
+- **Status / 状态:** 100. #3 to #6 show as merged, `master` at `f61b90c`, no force push.
+
+## TODO (2026-12-15): Swift only, SwiftPM instead of CocoaPods
+
+- **Context:** the repository still has the 2017 Objective-C libcurl layer and one podspec (React Native).
+- **Prompt (verbatim) / 原文:** "修改项目中的语言的选型，参考CYLTabBar，比如你需要将Objc全部改为Swift。移除cocoapods ，改为spm"
+- **English:** Change the project's language choice, following CYLTabBarController: for example, convert all
+  Objective-C to Swift. Remove CocoaPods and use Swift Package Manager.
+- **Rubric:** 100 = the Swift-only rule is written down; no Objective-C except what a framework requires, each listed
+  with its reason; no podspec or `pod install`; iOS, Flutter and React Native checks pass. 60 = React Native on
+  SwiftPM and the rule written; the legacy layer still waiting for the owner.
 - **Status / 状态:** 0.
+
