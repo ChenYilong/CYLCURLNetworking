@@ -24,7 +24,7 @@ Chromium 网络栈（Cronet）的 iOS 二进制，以 XCFramework 形式通过 S
 | --- | --- | --- |
 | **107.0.5304.114**（本仓库使用） | 2022-11-11 | M107 稳定分支，**最新的稳定版构建** |
 | 108.0.5325.0（版本号最大） | 2022-09-27 | M108 主干快照（补丁号 0）；iOS 从未进入 M108 稳定分支（Android 的 M108 稳定版从 5359 起） |
-| 114.0.5735.140、116.0.5820.0（文章提到） | — | 桶里已不存在（HTTP 404） |
+| 114.0.5735.140、116.0.5820.0（文章提到） | — | 版本号**高于**本仓库使用的 107，但桶里已不存在（HTTP 404），见 [chromium-cronet-research.md](chromium-cronet-research.md) 附录 |
 
 `experimental/ios/` 只有 77.x 等旧版本。如需改用 108.0.5325.0：`scripts/cronet-ios/package_prebuilt.py --version 108.0.5325.0`（二进制进 git，仓库会再增大约 30–40 MB）。本仓库**不从源码编译** Cronet，只重新打包官方预编译产物。
 
@@ -41,13 +41,13 @@ dependencies: [
 targets: [
     .target(name: "YourTarget", dependencies: [
         .product(name: "Cronet", package: "CYLCURLNetworking"),
-        // 或者用封装层（Objective-C，带 IP 直连映射）：
+        // 或者用封装层（Swift，带 IP 直连映射）：
         // .product(name: "CYLCronet", package: "CYLCURLNetworking"),
     ]),
 ]
 ```
 
-`CYLCronet`（`ios/Sources/CYLCronet`）是 Flutter / React Native 插件在 iOS 上调用的同一层：`startWithOptions:`、`setHostMappings:`、`installIntoSessionConfiguration:`、`requestWithURL:method:headers:body:completion:`。已用 Xcode 27.2 编译，并在 iOS 27.2 模拟器上验证（见 [cross-platform-feasibility.md](cross-platform-feasibility.md)）。
+`CYLCronet`（`ios/Sources/CYLCronet`）是用 Swift 写的封装层，Flutter / React Native 插件在 iOS 上调用的就是它。Swift 名称：`start(options:)`、`setHostMappings(_:)`、`install(into:)`、`request(url:method:headers:body:completion:)`、`hostResolverRules(for:)`。Objective-C 用 `@import CYLCronet;`，selector 与原来一致：`startWithOptions:`、`setHostMappings:`、`installIntoSessionConfiguration:`、`requestWithURL:method:headers:body:completion:`。`start` 之前调用 `request`：返回 nil，回调得到域为 `CYLCronet`、code 1 的错误。已用 Xcode 27.2 编译，并在 iOS 27.2 模拟器上验证（见 [cross-platform-feasibility.md](cross-platform-feasibility.md)）。
 
 Xcode 中：File → Add Package Dependencies… → 填写本仓库地址并选择上面的分支。
 

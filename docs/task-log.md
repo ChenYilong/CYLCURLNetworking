@@ -40,7 +40,7 @@
 - **Status / 状态:** 100. Merged locally as `4dc32a7` and `4868189` (a hook blocks server-side merges) and pushed to
   `master`; GitHub shows both pull requests merged.
 
-## TODO (2026-12-15): verify feasibility on this Mac and update the research documents
+## DONE (2026-12-15): verify feasibility on this Mac and update the research documents
 
 - **Context / 背景:** the Cronet research was written on Linux; iOS was never compiled or run, and no platform was run on
   a simulator or emulator.
@@ -50,6 +50,36 @@
 - **Rubric:** 100 = every unverified row that this Mac can test is verified, with command, tool versions and commit, or
   recorded as failed with its cause; what remains is listed with what it needs. 60 = `CYLCronet` and `CYLLocalProxy`
   compile for iOS and the documents are updated.
-- **Status / 状态:** 90. Verified on this Mac: iOS build and simulator runtime, Android unit and emulator tests,
-  Flutter iOS plugin, HarmonyOS compile (scripts `scripts/verify-*`, results in `cross-platform-feasibility.md`).
-  `TODO` (10): React Native iOS not built (taken up by the Swift wrapper task).
+- **Status / 状态:** 100. Verified on this Mac: iOS build and simulator runtime, Android unit and emulator tests,
+  Flutter and React Native iOS, HarmonyOS compile (scripts `scripts/verify-*`, results in
+  `cross-platform-feasibility.md`, which also lists what needs a real device).
+
+## DONE (2026-12-15): confirm the newest Cronet iOS build and write the iOS wrapper layer in Swift
+
+- **Context / 背景:** the owner attached the article "iOS 集成 Cronet 方法和测试过程" and asked to confirm the version.
+- **Prompt (verbatim):** cronet iOS你编译的版本是最新的吗？ 请按照附件的方法再次确认你编译的是最新版本的，而且本项目iOS相关的代码请wapper层用swift 。
+- **Prompt (English):** Is the Cronet iOS version you built the newest? Confirm again, the way the attachment does, that
+  you built the newest version, and write the wrapper layer of this project's iOS code in Swift.
+- **Requirements:** check Google's bucket; rewrite `CYLCronet` (and the React Native iOS module) in Swift with the same
+  Swift and Objective-C names; keep the start-time mapping fix. The legacy libcurl layer is not a wrapper and stays.
+- **Rubric:** 100 = version check recorded; wrappers in Swift; `verify-ios`, the device build, `verify-flutter` and a
+  React Native iOS build pass; documents updated. 60 = `CYLCronet` in Swift and `verify-ios` passes.
+- **Status / 状态:** 100. 107.0.5304.114 is the newest stable build (108.0.5325.0 is an older trunk snapshot,
+  [cronet-ios.md](cronet-ios.md)). `CYLCronet` and the React Native iOS module are Swift; `verify-ios`, the device
+  build, `verify-flutter` and `verify-react-native` pass.
+
+## DONE (2026-12-15): a `scripts` rule, and apply it
+
+- **Context / 背景:** verification scripts and one-off helpers were written without a written rule about them.
+- **Prompt (verbatim):** 找到本项目instructions 相关文件（可能包含根目录的agent Claude文件instructions 文件， 首先确认下面内容的归类。如果agent Claude文件文件超出每个文件200行限制，则优先放入docs 里的instructions文件夹合适文件，）以及skills相关文件，如果没有就新增文件保证写入成功，全英文写入，并且在本次任务中就执行一次下面的指令：执行脚本 操作前，必须全文阅读脚本 对应的tag文件。再进行脚本操作。 请在根目录创建脚本文件夹，并在脚本tag中记录脚本作用，你在本项目中使用的脚本文件，应总是保存在该文件夹内，创建脚本文件时应总是先查脚本tag，找有没有已经建好的脚本文件。执行完脚本任务后，需要评估是否有必要删除脚本，如果该脚本有保存起来供以后的任务 比如ci 或者测试使用的场景，保留脚本前一并在文档中标注以后什么场景下如何使用该脚本，如何修改 如何传参数以完成以后的任务。
+- **Prompt (English):** Find this project's instruction files and decide where the content below belongs; if a file would pass
+  200 lines, put it in a suitable file under `docs/instructions/`. Also the skill files; create what is missing, write
+  in English, and follow the instruction once in this task: before any script operation, read the script tag file in
+  full. Keep a script folder at the repository root, record each script's purpose under the script tag, keep every
+  script used for this project there, and look in the tag before creating one. After a script task, decide whether to
+  delete the script; if it stays for CI or testing, first document when and how to use it, change it and pass
+  parameters.
+- **Rubric:** 100 = rule in `AGENTS.md` (tag `scripts`) and `docs/instructions/scripts.md`, a skill, a catalog row for
+  every script, and the rule followed once. 60 = the rule written.
+- **Status / 状态:** 100. Followed once: read `scripts.md` in full, ran `list_versions.py` (kept; it replaces the
+  throwaway listing scripts and found a retry bug on its first run), removed the one-off helpers.

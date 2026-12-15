@@ -9,11 +9,11 @@
 | Android | Cronet **155.0.8059.16**（Google Maven `cronet-embedded:500.1.0`，持续更新） | ✅ HostResolverRules；运行时更新需重建引擎 | `Binaries/android/maven`（Maven 镜像）+ `android/cylcronet`（Kotlin 封装 `com.chenyilong:cylcronet:0.1.0`） | ✅ 单元测试 + Android 15 模拟器实测 IP 直连（源码构建；已发布的 0.1.0 AAR 缺权限声明） | **可行，推荐** |
 | iOS | Cronet **107.0.5304.114**（官方最后一版 iOS 预编译包，2022-11） | ✅ `setHostResolverRulesForTesting:`（启动时和运行时）；`HostResolverRules` 实验参数无效 | `Binaries/ios`（XCFramework）+ `Package.swift`（产品 `Cronet`、`CYLCronet`） | ✅ 模拟器、真机 SDK 编译通过；iOS 27.2 模拟器实测 IP 直连。真机未测 | **技术上可行，但版本冻结在 107**，不建议上线 |
 | Flutter | 调用上面两者 | 同 Android / iOS | `packages/flutter/cyl_cronet`（MethodChannel） | ✅ `flutter analyze`、Dart 单元测试、示例 App 测试、Android APK 构建 | **可行** |
-| React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS） | ✅ TypeScript 编译 + 3 个 JS 测试 + Android 模块编译；iOS 未验证 | **可行** |
+| React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS；iOS 为 Swift） | ✅ TypeScript 编译 + 3 个 JS 测试 + Android 模块编译；iOS 27.2 模拟器实测（App target 需直接依赖 `Cronet`） | **可行** |
 | 微信小程序 | `wx.request`（微信客户端网络栈） | ❌ 不可能：不能加载原生代码，域名需在白名单，IP 请求过不了 TLS 校验 | `packages/miniprogram`（同名 API，`setHostMappings` 只告警） | ✅ 4 个 node 测试（模拟 `wx`） | **只能做 API 对齐，没有 Cronet 能力** |
 | 鸿蒙 NEXT | 系统 RCP（Remote Communication Kit），不是 Cronet | ✅（按文档）RCP 静态 DNS 规则，端口固定 443 | `packages/harmonyos/cyl_cronet`（ArkTS HAR） | ⚠️ DevEco 6.0.1 编译通过，未运行 | **接口可编译，行为待设备验证** |
 
-一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过；Flutter / RN 作为包装层可行（Flutter iOS 已实测，RN iOS 尚未构建）；iOS 受限于 Cronet 107 无法升级；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
+一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过，Flutter / RN 的 iOS 端也已实测；iOS 受限于 Cronet 107 无法升级；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
 
 ## 统一 API
 
@@ -35,7 +35,7 @@ Binaries/
   ios/Cronet-Static.xcframework.zip 静态库（22.4 MB），手动集成用
   android/maven/                    静态 Maven 仓库：org.chromium.net:* 500.1.0 镜像 + com.chenyilong:cylcronet:0.1.0
 Package.swift                       SPM：Cronet、CYLCronet
-ios/Sources/CYLCronet/              iOS Objective-C 封装
+ios/Sources/CYLCronet/              iOS 封装（Swift，Objective-C 可调用）
 android/                            Gradle 工程，产出 com.chenyilong:cylcronet 并发布到 Binaries/android/maven
 packages/flutter/cyl_cronet/        Flutter 插件
 packages/react-native/              React Native 模块
@@ -92,6 +92,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 | `swift test` | macOS | ❌ 无法运行：`Package.swift` 声明了 macOS，但 Cronet 没有 macOS 切片。测试请在模拟器上跑 |
 | Android 单元测试 16 个 | JDK 17.0.21，Gradle 8.14.3 | ✅ |
 | Android `cylcronet` IP 直连；`cyllocalproxy` + WebView | Android 15 arm64 模拟器，WebView 124 | ✅（源码构建，不是已发布的 AAR） |
+| React Native 模块 iOS：启动前错误码、POST、运行时改映射（`scripts/verify-react-native/run.sh`） | React Native 0.89.0，iOS 27.2 模拟器 | ✅。发现：只按 `spm_dependency` 安装的 App 启动即崩溃（`Cronet.framework` 没有嵌入），需把 `Cronet` 产品加到 App target |
 | 鸿蒙 HAR | DevEco Studio 6.0.1 | ✅ 编译通过（只有 syscap 提示类警告） |
 | Flutter 插件 iOS：启动映射、POST、运行时改映射（`scripts/verify-flutter/run.sh`） | Flutter 3.47.9 / Dart 3.13.7，iOS 27.2 模拟器 | ✅（脚本副本里把插件的 `sdk: ^3.14.3` 放宽为 `^3.13.0`；原约束会挡住当前稳定版 Flutter） |
 
@@ -110,7 +111,6 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 | iOS / Android / 鸿蒙真机运行；前后台切换；WebSocket、Cookie | 真机与签名 |
 | QUIC / HTTP3 | 支持 QUIC 的测试服务器 |
 | 宿主 App 内的 ATS 行为；iOS 17 / 18 | 示例 App 和对应模拟器 |
-| React Native iOS / 完整 RN App | 一个 RN 示例工程 |
 | 鸿蒙 RCP 运行时行为 | 模拟器 + 宿主应用 |
 
 以下各小节是最初（Linux 环境）的记录。
@@ -165,7 +165,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 1. **iOS 版本冻结**（最大风险）：Cronet 107 之后没有官方 iOS 构建。上线前要么接受 2022 年的网络栈和 BoringSSL，要么投入自维护 iOS 封装层。CYLWebViewController 自己的建议（iOS 17+ 用 `proxyConfigurations` + 本地代理）不依赖 Cronet，可以作为 iOS 主方案，Cronet 作为可选插件。
 2. iOS 和 Android 的 Cronet 版本相差 48 个大版本，QUIC 版本、行为差异需要在两端分别测试。
 3. 包体积：Android 每个 ABI 增加约 3–4 MB（`cronet-bundled` AAR 共 14 MB，四个 ABI），建议 App 用 ABI 拆分；iOS 约 5.8 MB。
-4. 有 Mac 仍需补齐：RN iOS（pod install 与构建）。
+4. React Native 的 iOS 安装还需要手动把 `Cronet` 产品加到 App target；要做到自动嵌入，需把 Cronet 作为 CocoaPods 的 vendored framework 分发（未做）。
 5. 需要有设备的环境补齐：真机请求、HTTPDNS 切换、前后台、QUIC。
 6. 打 tag 后，把文档和配置里的 `master` 换成版本号。修复权限后的 `cylcronet` 需要以新版本号发布（由仓库所有者决定）。
 

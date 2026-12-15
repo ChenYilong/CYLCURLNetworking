@@ -345,3 +345,20 @@ let package = Package(
 - zhtut/SSURLSession、zhtut/CFURLSessionInterface、zhtut/curl（GitHub）
 - swiftlang/swift-corelibs-foundation：`Docs/Status.md`（FoundationNetworking 实现状态）
 - Apple：iOS 17 Release Notes（ATS 默认禁止连接 IP 地址）、`NSAllowsLocalNetworking` / `NSExceptionDomains` 文档
+
+## 附：社区文章里的版本与本仓库版本对比（2026-12-15 核对）
+
+文章《iOS 集成 Cronet 方法和测试过程》（AndyLi，2023-09-01，<https://juejin.cn/post/7273690775178493952>）写道：浏览版本记录，最新的版本是 2023.6.8 编译的 **116.0.5820.0**；实际下载使用的是 2023.6.16 编译的 114.0.5735.140。
+
+**结论：本仓库正在使用的 107.0.5304.114 比 116.0.5820.0 低（主版本差 9），不是更高。**
+
+| 版本 | 与本仓库版本相比 | 2026-12-15 在公开桶 `gs://chromium-cronet/ios/` 中 |
+| --- | --- | --- |
+| 116.0.5820.0（文章称最新） | 高 | 不存在（HTTP 404） |
+| 114.0.5735.140（文章实际使用） | 高 | 不存在（HTTP 404） |
+| 108.0.5325.0 | 高（版本号最大，但为 2022-09 的主干快照） | 有二进制 |
+| **107.0.5304.114（本仓库）** | — | 有二进制，2022-11-11 生成，最新的稳定版构建 |
+
+因此“本仓库用的是最新版本”只在**今天还能从该桶下载到的稳定版**范围内成立。当时 116 目录里是否有可用的二进制无法核实：文章评论区有读者说 116 的链接进去是空文件夹，能看到的最新版本是 108.x。如果手头有 114 或 116 的 `Release-iphoneos`、`Release-iphonesimulator`、`Release-m1simulator` 产物，可以放到同样的目录结构里，用 `scripts/cronet-ios/package_prebuilt.py` 的打包步骤替换（脚本目前从公开桶下载，需要先改下载来源）。
+
+复查命令：`scripts/cronet-ios/list_versions.py --last 15`。

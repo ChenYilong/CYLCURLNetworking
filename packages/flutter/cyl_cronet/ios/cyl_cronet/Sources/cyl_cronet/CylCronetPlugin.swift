@@ -45,8 +45,10 @@ public class CylCronetPlugin: NSObject, FlutterPlugin {
               "body": FlutterStandardTypedData(bytes: response.body),
             ])
           } else {
+            let notStarted = (error as NSError?)?.domain == CYLCronet.errorDomain
             result(FlutterError(
-              code: "network", message: error?.localizedDescription ?? "request failed", details: nil))
+              code: notStarted ? "not_started" : "network",
+              message: error?.localizedDescription ?? "request failed", details: nil))
           }
         }
       }

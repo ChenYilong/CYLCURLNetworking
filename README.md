@@ -8,8 +8,8 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | --- | --- | --- | --- |
 | iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 107.0.5304.114 (`Binaries/ios`) | IP direct connection verified on an iOS 27.2 simulator |
 | Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the published 0.1.0 needs the app to declare `ACCESS_NETWORK_STATE` |
-| Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; Android APK builds |
-| React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; Android module compiles |
+| Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; iOS verified on a simulator; Android APK builds |
+| React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; iOS verified on a simulator (the app target must also depend on `Cronet`) |
 | WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `com.chenyilong:cyllocalproxy:0.1.0` | local CONNECT proxy, no Cronet | verified with WebView on iOS 27.2 and Android 15 simulators |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
 | HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | compiles; not run |
