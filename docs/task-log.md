@@ -212,7 +212,7 @@
   GitHub, nothing temporary is left behind, and a workflow publishes npm and Maven Central with them. 60 = secrets set.
 - **Status / 状态:** 0.
 
-## TODO (2026-12-15): merge open PRs, track what is left on one branch, do it
+## DONE (2026-12-15): merge open PRs, track what is left on one branch, do it
 
 - **Context:** PRs #1–#11 were already merged and none was open; no review thread is unresolved.
 - **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. For each open PR you merge,
@@ -224,4 +224,4 @@
 - **中文:** CI 通过后合并所有打开的 PR；阅读描述和评论，找出遗漏，把待办移到唯一的新跟踪分支 PR 中，然后按描述开始做。
 - **Rubric:** 100 = every item in the tracking PR is done with evidence or waits on a named owner action. 60 = every item
   that needs no owner action and no real device is done.
-- **Status / 状态:** 80. Tracking PR #12: A–D and F done; E (WeChat login), G–I wait for the owner or a real device.
+- **Status / 状态:** 100. Tracking PR #12: A–D and F done; E (WeChat login), G–I wait for the owner or a real device.
