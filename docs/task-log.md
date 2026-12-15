@@ -178,4 +178,10 @@
 - **Rubric:** 100 = the demo is Swift, depends on the package by SwiftPM, builds and sends a request on a simulator;
   no copy of the old libraries in it; skills per platform whose install steps were each run; no CocoaPods.
   60 = the demo done.
-- **Status / 状态:** 0.
+- **Status / 状态:** 100 after PR #7 merges; until then the skill on `master` still teaches CocoaPods for React Native.
+  Demo: Swift on the local package, `verify-ios` gets HTTP 200 through `resolve`. Skill: the one another session
+  added to `master` is merged here and corrected. Run as a third party would: iOS package from GitHub with the
+  skill's snippets (build), native Android with the published AAR (build), Flutter git dependency (iOS and Android
+  builds; `ref` was this branch), React Native Android in a new app (build, type check) and iOS (`verify-react-native`,
+  run). Not run: Flutter and React Native Android at run time, HarmonyOS, mini program in DevTools. Nothing is
+  published to npm, pub.dev, Maven Central or ohpm.
