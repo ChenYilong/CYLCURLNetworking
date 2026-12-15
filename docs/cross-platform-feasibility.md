@@ -68,7 +68,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 
 **Flutter**：`cyl_cronet: { git: { url: https://github.com/ChenYilong/CYLCURLNetworking.git, path: packages/flutter/cyl_cronet, ref: master } }`。插件的 Android 构建会自动把上面的 Maven 地址加进 App 的仓库列表（仓库内用相对路径，`-PcylCronetMavenUrl=` 可覆盖）。iOS 侧通过 Flutter 的 SPM 集成依赖本仓库的 `CYLCronet`，需要 `flutter config --enable-swift-package-manager`。
 
-**React Native**：`npm install github:ChenYilong/CYLCURLNetworking#master`（子目录安装需要打包发布，或用 `file:` 指向 checkout 下的 `packages/react-native`）。Android 自动链接；iOS 用 podspec 里的 `spm_dependency`（RN ≥ 0.75）拉本仓库的 `CYLCronet`。
+**React Native**：`npm install github:ChenYilong/CYLCURLNetworking#master`（子目录安装需要打包发布，或用 `file:` 指向 checkout 下的 `packages/react-native`）。Android 和 iOS 都自动链接；iOS 走 Swift Package Manager（[Usage-ReactNative.md](Usage-ReactNative.md)）。
 
 **小程序**：把 `packages/miniprogram` 作为 npm 包，在开发者工具里"构建 npm"。
 
@@ -144,9 +144,9 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 
 - JS/TS：`NativeModules.CylCronet`，`normalizeOptions` 补全默认值，保证两端收到同样的字段。旧架构 bridge 模块，在新架构下通过 interop 层运行（RN 0.74+ 默认开启）；以后可以改成 TurboModule。
 - Android：`CylCronetModule.kt` + `CylCronetPackage.kt`，依赖 `com.chenyilong:cylcronet:0.1.0`；`react-android` 版本由 App 的 RN Gradle 插件提供。
-- iOS：`ios/RNCylCronet.m` + podspec 的 `spm_dependency`。
+- iOS：`ios/Package.swift`（`Swift/` 模块本体，`ObjC/` 注册宏）。
 - 通过：`tsc` 编译、3 个 node 测试（模拟 `react-native`）。Android 模块单独编译通过（见"构建结果"）。
-- 没验证：iOS（没有 Xcode / CocoaPods），完整 RN App。
+- 当时没验证 iOS 和完整 RN App；2026-12-15 起经 SwiftPM 在模拟器上用完整 App 验证（`scripts/verify-react-native`）。
 
 ### 微信小程序（`packages/miniprogram`）
 
@@ -167,7 +167,7 @@ dependencies { implementation("com.chenyilong:cylcronet:0.1.0") }
 1. **iOS 版本冻结**（最大风险）：Cronet 107 之后没有官方 iOS 构建。上线前要么接受 2022 年的网络栈和 BoringSSL，要么投入自维护 iOS 封装层。CYLWebViewController 自己的建议（iOS 17+ 用 `proxyConfigurations` + 本地代理）不依赖 Cronet，可以作为 iOS 主方案，Cronet 作为可选插件。
 2. iOS 和 Android 的 Cronet 版本相差 48 个大版本，QUIC 版本、行为差异需要在两端分别测试。
 3. 包体积：Android 每个 ABI 增加约 3–4 MB（`cronet-bundled` AAR 共 14 MB，四个 ABI），建议 App 用 ABI 拆分；iOS 约 5.8 MB。
-4. React Native 的 iOS 安装还需要手动把 `Cronet` 产品加到 App target；要做到自动嵌入，需把 Cronet 作为 CocoaPods 的 vendored framework 分发（未做）。
+4. 已解决：改走 SwiftPM 后 `Cronet` 自动嵌入，不用手动加到 App target。
 5. 需要有设备的环境补齐：真机请求、HTTPDNS 切换、前后台、QUIC。
 6. 打 tag 后，把文档和配置里的 `master` 换成版本号。修复权限后的 `cylcronet` 需要以新版本号发布（由仓库所有者决定）。
 

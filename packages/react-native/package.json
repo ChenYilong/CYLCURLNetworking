@@ -15,7 +15,7 @@
   "repository": "https://github.com/ChenYilong/CYLCURLNetworking",
   "license": "MIT",
   "peerDependencies": {
-    "react-native": ">=0.75"
+    "react-native": ">=0.87"
   },
   "devDependencies": {
     "react-native": "0.79.2",

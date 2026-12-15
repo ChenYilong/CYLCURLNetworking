@@ -3,9 +3,9 @@ import Foundation
 import React
 
 /// Forwards NativeModules.CylCronet to CYLCronet (the CYLCURLNetworking Swift package).
-/// RNCylCronet.m registers these methods with React Native.
+/// ObjC/RNCylCronet.m registers these methods with React Native.
 @objc(RNCylCronet)
-final class RNCylCronet: NSObject {
+public final class RNCylCronet: NSObject {
     @objc static func requiresMainQueueSetup() -> Bool { false }
 
     @objc(start:resolve:reject:)

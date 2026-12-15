@@ -25,6 +25,8 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 ## Code (tag: `code`)
 
+- iOS is Swift and Swift Package Manager only; Objective-C only where Swift cannot, with the reason
+  ([code.md](docs/instructions/code.md)). No CocoaPods.
 - Fix bugs in the library, never only in the demo. Do not add secrets or account IDs.
 
 ## macOS builds (tag: `macos`)
