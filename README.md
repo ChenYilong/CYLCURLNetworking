@@ -43,3 +43,5 @@ Docs:
 - [docs/cronet-ios-cylwebviewcontroller-validation.md](docs/cronet-ios-cylwebviewcontroller-validation.md): Cronet in CYLWebViewController
 
 > iOS Cronet is built here from the naiveproxy source (Google stopped at M108). Read [docs/cronet-ios.md](docs/cronet-ios.md) before shipping it.
+
+![iOS demo, iOS 27.2 iPhone 17 Pro simulator, Xcode 27.2, commit 5b048ed, 2026-12-15 13:47](docs/assets/ios-27.2-iphone17pro-sim-demo-resolve-5b048ed-20261215.png)
