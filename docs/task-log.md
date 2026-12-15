@@ -1,5 +1,20 @@
 # Task log
 
+## DONE (2026-12-15): add an agent skill for third-party integration
+
+- **Context:** integrators should be able to add the library by giving their coding agent a skill file.
+- **Prompt (verbatim):** 添加skills文件供第三方集成，让集成方通过skills文件集成。 写完给我https链接 / 纯英文skills
+  写完直接提交到master不需要pr，这个是文档不需要经过ci与静态分析直接master 分支提交push
+- **Prompt (English):** Add skill files for third-party integration so integrators integrate through them, and give me
+  the https link. English-only skills. Commit straight to master without a pull request: it is documentation and needs
+  no CI or static analysis.
+- **Requirements:** English only; follows `master`; facts match `docs/` and the code; one reference file per platform.
+- **Rubric:** 100 = `skills/cylcurlnetworking/SKILL.md` and its references are English only, every API name and
+  behaviour checked against the code and the usage documents on `master`, indexed in `README.md` and `docs/README.md`,
+  pushed to `master`, links answer 200. 60 = the skill exists with correct install steps.
+- **Status:** 100. API names checked against `ios/Sources`, `android/` and `packages/` on `master`; non-ASCII check
+  finds only arrows and dashes. Documentation only: nothing was built.
+
 ## DONE (2026-12-14): Fix the SonarCloud findings of PR #1
 
 - **Context:** the quality gate of PR #1 fails on `f930966`: reliability C, security D, 51.9 % duplicated new lines, 48 open issues.
