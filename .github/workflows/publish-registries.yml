@@ -1,0 +1,61 @@
+# Publishes a released tag to npm and Maven Central; run by hand. pub.dev and ohpm are published by hand
+# (docs/Release.md). A registry version can never be replaced, so each job runs in the `release` environment
+# (required reviewer) and skips what its registry already has.
+name: Publish registries
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Publish the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.tgz'
+          for file in ./*.tgz; do
+            name=$(tar -xOzf "$file" package/package.json | jq -r .name)
+            if npm view "$name@$TAG" version >/dev/null 2>&1; then
+              echo "$name@$TAG is already on npm"
+            else
+              npm publish "$file" --access public --ignore-scripts
+            fi
+          done
+
+  maven-central:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Sign and upload
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          pom="https://repo1.maven.org/maven2/io/github/chenyilong/cyl-curl-networking-cronet/$TAG/"
+          if curl -sfo /dev/null "$pom"; then echo "$TAG is already on Maven Central"; exit 0; fi
+          printf '%s' "$SIGNING_KEY" | gpg --batch --import
+          scripts/release/central.sh "$TAG"

@@ -2,7 +2,7 @@
 # Signs the released Maven artifacts and uploads them to Maven Central as one deployment, to be published by hand on
 # central.sonatype.com. Usage: scripts/release/central.sh <version> [--bundle-only]
 # Needs a GPG secret key (gpg asks for its passphrase) and, to upload, MAVEN_CENTRAL_USERNAME and
-# MAVEN_CENTRAL_PASSWORD: a Central Portal user token.
+# MAVEN_CENTRAL_PASSWORD: a Central Portal user token. SIGNING_PASSWORD, if set, is the key's passphrase (CI).
 set -euo pipefail
 version=${1:?version}
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -15,7 +15,12 @@ for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy; do
     cp "$file" "$work/bundle/$path/"
     cp "$file.md5" "$file.sha1" "$work/bundle/$path/"
     if [ "${2:-}" != --bundle-only ]; then
-      gpg --armor --detach-sign --output "$work/bundle/$path/$name.asc" "$work/bundle/$path/$name"
+      if [[ -n "${SIGNING_PASSWORD:-}" ]]; then
+        printf '%s' "$SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
+          --armor --detach-sign --output "$work/bundle/$path/$name.asc" "$work/bundle/$path/$name"
+      else
+        gpg --armor --detach-sign --output "$work/bundle/$path/$name.asc" "$work/bundle/$path/$name"
+      fi
     fi
   done
 done

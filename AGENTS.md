@@ -39,7 +39,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 ## CI and CD (tag: `ci-cd`)
 
-- No CI workflow yet. Verify on this machine first, then ask a related session, wait for remote results last.
+- The only workflow publishes a release (`publish-registries.yml`); no build or test CI. Verify on this machine first, then ask a related session, wait for remote results last.
 
 ## Memory (tag: `memory`)
 
