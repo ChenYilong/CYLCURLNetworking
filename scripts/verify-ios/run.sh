@@ -27,7 +27,17 @@ cd repo
 status=0
 xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -derivedDataPath "$work/dd" > "$work/test.log" 2>&1 || status=$?
 grep -E "CYLVERIFY|error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
-# The demo app, built against this copy of the package, sends one request with a resolve header.
+# The demo app, pointed at this copy of the package instead of the released one, sends one request with a resolve header.
+python3 -I - CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj <<'PY'
+import pathlib, re, shutil, sys
+project = pathlib.Path(sys.argv[1])
+text, count = re.subn(r"isa = XCRemoteSwiftPackageReference;.*?\};\s*\};",
+                      "isa = XCLocalSwiftPackageReference; relativePath = ..; };",
+                      (project / "project.pbxproj").read_text(), flags=re.S)
+assert count == 1, "the demo's remote package reference was not found"
+(project / "project.pbxproj").write_text(text)
+shutil.rmtree(project / "project.xcworkspace/xcshareddata/swiftpm", ignore_errors=True)
+PY
 demo=com.chenyilong.CYLCURLNetworkingDemo
 xcodebuild -project CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj -scheme CYLCURLNetworkingDemo \
   -destination "id=$udid" -derivedDataPath "$work/demo-dd" build > "$work/demo-build.log" 2>&1 \

@@ -22,11 +22,13 @@ RULES = [
     ("packages/flutter/cyl_cronet/ios/cyl_cronet/Package.swift",
      rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("packages/react-native/ios/Package.swift", rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
+    ("CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj/project.pbxproj", rf"(minimumVersion = ){ANY}(;)"),
 ]
 # In the skill and the documents, every pinned form of the version.
 PINS = [
     rf"(com\.chenyilong:cyl(?:cronet|localproxy):){ANY}()",
-    rf'(CYLCURLNetworking\.git", from: "){ANY}(")',
+    rf'(CYLCURLNetworking\.git", (?:\.upToNextMinor\()?from: "){ANY}(")',
+    rf"(minimumVersion = ){ANY}(;)",
     rf"(\bref: ){ANY}()",
     rf"(--branch ){ANY}()",
     rf"(releases/download/){ANY}(/)",

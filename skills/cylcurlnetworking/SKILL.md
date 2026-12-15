@@ -16,7 +16,7 @@ The copy of this skill in an app can be old. Before writing a version into a pro
 - Or `git ls-remote --tags https://github.com/ChenYilong/CYLCURLNetworking.git`
 - Android only: https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven/com/chenyilong/cylcronet/maven-metadata.xml (`<release>`)
 
-If the newest version differs, read its release notes for changed steps. The Android Maven repository URL stays on `master`: it serves every released version.
+Take the highest version number among the tags (ignore the `^{}` lines); if the Releases page differs, use the tag. If the newest version differs, read its release notes for changed steps. The Android Maven repository URL stays on `master`: it serves every released version.
 
 Ignore the repository's root folder `CYLCURLNetworking/`: a legacy Objective-C libcurl layer from 2017 that nothing builds. `CYLCURLNetworkingDemo/` is the iOS sample app for the library described here.
 

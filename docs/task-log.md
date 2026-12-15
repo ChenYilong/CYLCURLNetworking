@@ -200,4 +200,8 @@
 - **Rubric:** 100 = release tag and GitHub release exist; a fresh consumer resolves that version on iOS, Android,
   Flutter, React Native and the mini program; the demo is integrated by following the skill, at that version; the
   skill says where the newest version is. 60 = release published and the skill pins it.
-- **Status / 状态:** 0.
+- **Status / 状态:** 95. Released 0.2.0 (tag on `6b32a70`, GitHub release with three packages; PR #7 merged for it).
+  Fresh installs of 0.2.0: iOS SwiftPM, Flutter `ref: 0.2.0` (iOS, Android), React Native from the release tarball
+  (iOS, Android), mini program from the release tarball. A fresh agent integrated the demo from the skill alone and
+  built it; its gaps (project.pbxproj steps, 0.x version rule) are now in the skill. Missing: the released HarmonyOS
+  `.har` was not consumed from an app; registries (npm, pub.dev, ohpm, Maven Central) are the owner's.
