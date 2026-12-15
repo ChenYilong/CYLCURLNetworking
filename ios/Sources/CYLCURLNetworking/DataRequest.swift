@@ -1,7 +1,7 @@
 import Foundation
 
 /// A request whose response body is kept in memory.
-public class DataRequest: Request {
+public final class DataRequest: Request {
     private var received = Data()
 
     public var data: Data? { received }
@@ -84,4 +84,4 @@ public class DataRequest: Request {
 }
 
 /// A request that sends a body; its response is read like any `DataRequest`.
-public final class UploadRequest: DataRequest {}
+public typealias UploadRequest = DataRequest

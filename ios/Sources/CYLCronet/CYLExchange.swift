@@ -27,7 +27,9 @@ public final class CYLCronetTask: NSObject {
     public var finish: (Error?) -> Void
 
     public init(redirect: @escaping (CYLHead, String) -> Bool, response: @escaping (CYLHead) -> Void,
-                data: @escaping (Data) -> Void, sent: @escaping (Int64, Int64) -> Void = { _, _ in },
+                data: @escaping (Data) -> Void, sent: @escaping (Int64, Int64) -> Void = { _, _ in
+                    // Only a caller that shows upload progress needs this.
+                },
                 finish: @escaping (Error?) -> Void) {
         self.redirect = redirect
         self.response = response

@@ -107,9 +107,17 @@ public class Request {
 
     // MARK: Hooks for subclasses, on `queue`
 
-    func resetBody() {}
-    func receive(_: Data) throws {}
-    func finalize() {}
+    func resetBody() {
+        // Nothing to discard: only subclasses keep a body.
+    }
+
+    func receive(_: Data) throws {
+        // Overridden by every request type that is created.
+    }
+
+    func finalize() {
+        // Only a download has something left to do.
+    }
 
     // MARK: Sending
 
@@ -174,14 +182,17 @@ public class Request {
             },
             response: { head in onQueue { self.accept(head) } },
             data: { data in onQueue { self.collect(data) } },
-            sent: { done, total in
-                onQueue { self.report(self.uploadProgress, done, total, to: self.locked { self.uploadProgressHandler }) }
-            },
-            finish: { error in
-                onQueue {
-                    self.complete(error.map { .sessionTaskFailed(error: CYLErrors.urlError($0, url: url)) })
-                }
-            })
+            sent: { done, total in onQueue { self.reportSent(done, total) } },
+            finish: { error in onQueue { self.finish(error, url: url) } })
+    }
+
+    private func reportSent(_ done: Int64, _ total: Int64) {
+        report(uploadProgress, done, total, to: locked { uploadProgressHandler })
+    }
+
+    private func finish(_ error: Error?, url: URL) {
+        guard let error = error else { return complete(nil) }
+        complete(.sessionTaskFailed(error: CYLErrors.urlError(error, url: url)))
     }
 
     private func accept(_ head: CYLHead) {

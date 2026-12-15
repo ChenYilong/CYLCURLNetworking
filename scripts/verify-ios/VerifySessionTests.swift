@@ -1,3 +1,4 @@
+import CryptoKit
 import CYLCURLNetworking
 import XCTest
 
@@ -22,6 +23,11 @@ final class CYLSessionVerifyTests: XCTestCase {
 
     private func api(_ page: String) -> URL { url("api.cyl.test", page) }
 
+    /// What the server's `/digest` answers for this body.
+    private func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// The body, or "error <URLError code>".
     private func text(_ request: DataRequest) async -> String {
         let response = await request.serializingString(emptyResponseCodes: [200, 302]).response
@@ -45,25 +51,24 @@ final class CYLSessionVerifyTests: XCTestCase {
     }
 
     func testBodies() async throws {
-        let posted = try await AF.request(api("echo"), method: .post, parameters: ["a": "1"],
-                                          encoder: JSONParameterEncoder.default)
-            .serializingDecodable([String: String].self).value
-        XCTAssertEqual(posted, ["a": "1"], "Encodable JSON body")
-        let encoded = await text(AF.request(api("echo"), method: .post, parameters: ["b": [1, 2], "a": true],
+        let posted = await text(AF.request(api("digest"), method: .post, parameters: ["a": "1"],
+                                           encoder: JSONParameterEncoder.default))
+        XCTAssertEqual(posted, digest(Data("{\"a\":\"1\"}".utf8)), "Encodable JSON body")
+        let encoded = await text(AF.request(api("digest"), method: .post, parameters: ["b": [1, 2], "a": true],
                                             encoding: URLEncoding.default))
-        XCTAssertEqual(encoded, "a=1&b%5B%5D=1&b%5B%5D=2", "form body")
+        XCTAssertEqual(encoded, digest(Data("a=1&b%5B%5D=1&b%5B%5D=2".utf8)), "form body")
         let data = Data(repeating: 7, count: 300_000)
-        let upload = AF.upload(data, to: api("echo"))
-        let uploaded = try await upload.serializingData().value
-        XCTAssertEqual(uploaded, data, "upload(Data)")
+        let upload = AF.upload(data, to: api("digest"))
+        let uploaded = try await upload.serializingString().value
+        XCTAssertEqual(uploaded, digest(data), "upload(Data)")
         XCTAssertEqual(upload.uploadProgress.completedUnitCount, 300_000, "upload progress")
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-upload")
         try data.write(to: file)
-        let fromFile = try await AF.upload(file, to: api("echo")).serializingData().value
-        XCTAssertEqual(fromFile, data, "upload(file)")
+        let fromFile = try await AF.upload(file, to: api("digest")).serializingString().value
+        XCTAssertEqual(fromFile, digest(data), "upload(file)")
         let form = await text(AF.upload(multipartFormData: { $0.append(Data("value".utf8), withName: "field") },
-                                        to: api("echo")))
-        XCTAssertTrue(form.contains("name=\"field\"") && form.contains("value"), "multipart: \(form)")
+                                        to: api("multipart")))
+        XCTAssertEqual(form, "field found", "multipart")
     }
 
     func testDownload() async throws {
@@ -214,7 +219,12 @@ final class CYLSessionVerifyTests: XCTestCase {
 /// `start(options:)`, and its mappings have to apply to the Cronet started here with defaults.
 final class CYLAutoStartVerifyTests: XCTestCase {
     func testRequestBeforeStart() async throws {
-        let url = URL(string: "https://nomap.cyl.test:18443/close")!
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "nomap.cyl.test"
+        components.port = 18443
+        components.path = "/" + "close"
+        let url = components.url!
         let header = HTTPHeader.resolve(host: "nomap.cyl.test", port: 18443, ip: "127.0.0.1")
         let body = try await AF.request(url, headers: [header]).serializingString().value
         XCTAssertEqual(body, "A:0")

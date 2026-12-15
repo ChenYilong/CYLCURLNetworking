@@ -1,5 +1,6 @@
 """Local TLS server for run.sh: answers `A:<request body length>` on 127.0.0.1, `B:...` on ::1, and logs SNIs."""
 import gzip
+import hashlib
 import socket
 import ssl
 import sys
@@ -8,6 +9,22 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, CERT, KEY, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+
+
+COOKIE_PAGE = "/get-cookie"
+# Path prefix: status, headers and body of the answers that do not depend on the request.
+FIXED = {
+    "/redirect": (302, [("Location", "/after-redirect-close")], b""),
+    "/h2login": (302, [("set-cookie", "lower=1; Path=/"), ("location", COOKIE_PAGE)], b""),
+    "/login": (302, [("Set-Cookie", "first=1; Expires=Wed, 09 Jun 2100 10:18:14 GMT; Path=/"),
+                     ("Set-Cookie", "second=2; Path=/"), ("Location", COOKIE_PAGE)], b""),
+    "/status503": (503, [], b"busy"),
+    "/status404": (404, [], b"missing"),
+    "/big": (200, [], b"x" * 1_000_000),
+    "/gzip": (200, [("Content-Encoding", "gzip")], gzip.compress(b"hello gzip")),
+    "/set-cookie": (200, [("Set-Cookie", "session=cyl; Path=/; Secure")], None),
+    "/lower": (200, [("x-lower-case", "yes")], None),
+}
 
 
 def log(line):
@@ -25,32 +42,10 @@ def handler(name):
             log(f"{name} {self.command} {self.path} host={self.headers.get('Host')} ua={self.headers.get('User-Agent')}")
             if "resolve" in self.headers or "connectTo" in self.headers:
                 log(f"{name} LEAK {self.path}")
-            if self.path.startswith("/redirect"):
-                self.send_response(302)
-                self.send_header("Location", "/after-redirect-close")
-                body = b""
-            elif self.path.startswith("/h2login"):
-                self.send_response(302)
-                self.send_header("set-cookie", "lower=1; Path=/")
-                self.send_header("location", "/get-cookie")
-                body = b""
-            elif self.path.startswith("/login"):
-                self.send_response(302)
-                self.send_header("Set-Cookie", "first=1; Expires=Wed, 09 Jun 2100 10:18:14 GMT; Path=/")
-                self.send_header("Set-Cookie", "second=2; Path=/")
-                self.send_header("Location", "/get-cookie")
-                body = b""
-            elif self.path.startswith("/status503"):
-                self.send_response(503)
-                body = b"busy"
-            elif self.path.startswith("/status404"):
-                self.send_response(404)
-                body = b"missing"
-            else:
-                if self.path.startswith("/slow"):
-                    time.sleep(5)
-                self.send_response(200)
-                body = self.route(received) or f"{name}:{len(received)}".encode()
+            status, headers, body = self.answer(received)
+            self.send_response(status)
+            for header, value in headers:
+                self.send_header(header, value)
             if "close" in self.path:
                 self.send_header("Connection", "close")
                 self.close_connection = True
@@ -58,23 +53,27 @@ def handler(name):
             self.end_headers()
             self.wfile.write(body)
 
-        def route(self, received):
-            """Bodies for the Alamofire checks; None for every other path."""
+        def answer(self, received):
+            """Status, headers and body for this request. The request body is never sent back."""
+            default = f"{name}:{len(received)}".encode()
+            for prefix, (status, headers, body) in FIXED.items():
+                if self.path.startswith(prefix):
+                    return status, headers, default if body is None else body
+            if self.path.startswith("/slow"):
+                time.sleep(5)
+            return 200, [], self.page(received) or default
+
+        def page(self, received):
+            """Bodies that depend on the request; None for every other path."""
             if self.path.startswith("/json"):
                 return f'{{"server":"{name}","length":{len(received)}}}'.encode()
-            if self.path.startswith("/echo"):
-                return received
-            if self.path.startswith("/big"):
-                return b"x" * 1_000_000
-            if self.path.startswith("/lower"):
-                self.send_header("x-lower-case", "yes")
-            if self.path.startswith("/set-cookie"):
-                self.send_header("Set-Cookie", "session=cyl; Path=/; Secure")
-            if self.path.startswith("/get-cookie"):
+            if self.path.startswith("/digest"):
+                return hashlib.sha256(received).hexdigest().encode()
+            if self.path.startswith("/multipart"):
+                found = b'name="field"' in received and b"value" in received
+                return b"field found" if found else b"no field"
+            if self.path.startswith(COOKIE_PAGE):
                 return (self.headers.get("Cookie") or "none").encode()
-            if self.path.startswith("/gzip"):
-                self.send_header("Content-Encoding", "gzip")
-                return gzip.compress(b"hello gzip")
             return None
 
         do_GET = do_POST = reply
