@@ -30,6 +30,10 @@ iOS (SPM):
 // .product(name: "CYLCronet", package: "CYLCURLNetworking")
 ```
 
+Integrating with a coding agent: copy [`skills/cylcurlnetworking`](skills/cylcurlnetworking/SKILL.md) into your app's `.claude/skills/` (see [skills/README.md](skills/README.md)), then ask the agent to integrate CYLCURLNetworking.
+
+用编码 Agent 集成：把 `skills/cylcurlnetworking` 复制到 App 的 `.claude/skills/`，然后让 Agent 集成 CYLCURLNetworking。
+
 Docs:
 
 - [docs/cross-platform-feasibility.md](docs/cross-platform-feasibility.md): feasibility on every platform, what was verified, risks
