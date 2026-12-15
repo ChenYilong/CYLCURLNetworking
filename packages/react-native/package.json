@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Cronet (Chromium's network stack) for React Native on Android and iOS, with IP direct connection.",
   "main": "lib/index.js",
-  "types": "lib/index.d.ts",
+  "types": "src/index.ts",
   "react-native": "src/index.ts",
   "source": "src/index.ts",
   "files": ["src", "lib", "android/build.gradle", "android/src", "ios", "react-native-cyl-cronet.podspec"],
