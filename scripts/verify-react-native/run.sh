@@ -23,7 +23,7 @@ cd CylVerify
 npm install --ignore-scripts > ../npm.log 2>&1
 npm install --ignore-scripts ../react-native-cyl-cronet-*.tgz >> ../npm.log 2>&1
 cp "$here/App.tsx" App.tsx
-npx react-native spm add --deintegrate --yes > ../spm.log 2>&1
+node_modules/.bin/react-native spm add --deintegrate --yes > ../spm.log 2>&1
 xcodebuild -project ios/CylVerify.xcodeproj -scheme CylVerify -configuration Release -destination "id=$udid" \
   -derivedDataPath "$work/dd" build > ../build.log 2>&1
 
