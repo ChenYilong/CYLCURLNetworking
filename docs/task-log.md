@@ -142,10 +142,62 @@
 - **Rubric:** 100 = no `NSURLSession` / `URLSession` type in the code; cookies are kept, also across a redirect; `request` returns a cancellable `CYLCronetTask`; errors
   are `NSURLErrorDomain`; iOS, Flutter and React Native checks pass.
 
-## TODO (2026-12-15): merge PRs #3 to #6 into master
+## DONE (2026-12-15): merge PRs #3 to #6 into master
 
 - **Context:** four stacked pull requests; #5 must not land without #6.
 - **Prompt (verbatim) / 原文:** "do 下一步：按 #3 → #4 → #5 → #6 的顺序合并，#5 和 #6 要一起合（#5 单独合会丢 Cookie、改错误域）。"
 - **English:** Merge in the order #3, #4, #5, #6; #5 and #6 go together.
 - **Rubric:** 100 = #3 to #6 show as merged, `master` has the same tree as the tested branch head, no force push.
+- **Status / 状态:** 100. #3 to #6 show as merged, `master` at `f61b90c`, no force push.
+
+## TODO (2026-12-15): Swift only, SwiftPM instead of CocoaPods
+
+- **Context:** the repository still has the 2017 Objective-C libcurl layer and one podspec (React Native).
+- **Prompt (verbatim) / 原文:** "修改项目中的语言的选型，参考CYLTabBar，比如你需要将Objc全部改为Swift。移除cocoapods ，改为spm"
+- **English:** Change the project's language choice, following CYLTabBarController: for example, convert all
+  Objective-C to Swift. Remove CocoaPods and use Swift Package Manager.
+- **Rubric:** 100 = the Swift-only rule is written down; no Objective-C except what a framework requires, each listed
+  with its reason; no CocoaPods support (one marker `.podspec` that raises, because React
+  Native's CLI reports `"ios": null` without it and the app then has no module); iOS, Flutter and React Native checks pass. 60 = React Native on
+  SwiftPM and the rule written; the legacy layer still waiting for the owner.
+- **Status / 状态:** 60. PR #7: React Native iOS builds with Swift Package Manager (red without the manifest layout or
+  the registration file, green with them), iOS and Flutter checks pass, rule written. Left: the legacy libcurl layer
+  (root `CYLCURLNetworking/`; its demo copy is deleted), owner to choose between deleting it and
+  porting it.
+
+## TODO (2026-12-15): integration skills and a Swift demo on SwiftPM
+
+- **Context:** third parties should integrate from skill files; the iOS demo still carries the 2017 layer.
+- **Prompt (verbatim) / 原文:** "添加skills文件供第三方集成，让集成方通过skills文件集成。 改造这个demo
+  https://github.com/ChenYilong/CYLCURLNetworking/tree/master/CYLCURLNetworkingDemo 移除里面无关的，CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty
+  网络库，比如CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty/libcurl 以及CYLCURLNetworkingDemo/CYLCURLNetworking/ThirdParty/AFNetworking
+  改用我们自己的新的支持spm方式集成。其他demo需要的也用spm集成。其他平台使用其他平台的库版本管理，比如graddle maven npm等等 迁移deno"
+- **English:** Add skill files that third parties integrate from. Rework the iOS demo: remove what is unrelated,
+  including its copies of libcurl and AFNetworking, and use our library through SwiftPM; other demos that need it too.
+  Other platforms use their own package managers (Gradle, Maven, npm, ...). Migrate the demos.
+- **Rubric:** 100 = the demo is Swift, depends on the package by SwiftPM, builds and sends a request on a simulator;
+  no copy of the old libraries in it; skills per platform whose install steps were each run; no CocoaPods.
+  60 = the demo done.
+- **Status / 状态:** 90. Demo done (`verify-ios` gets HTTP 200 through `resolve`). The skill another session added to
+  `master` is merged and corrected. Run as a third party would: iOS from GitHub with the skill's snippets (build);
+  Android with the published AAR (build); Flutter git dependency (iOS and Android builds, `ref` = this branch);
+  new React Native 0.89 app (Android and iOS builds, `spm add`, Jest); React Native iOS run by
+  `verify-react-native`; mini program (`file:` install, `require`, tests). Gaps: the HarmonyOS package builds as a
+  HAR but was not consumed from an app; the mini program was not built in DevTools; nothing is published to npm,
+  pub.dev, Maven Central or ohpm. The skill on `master` changes only when PR #7 merges.
+
+## TODO (2026-12-15): integrate the demo through the skill, release a version, pin versions in the skill
+
+- **Context:** the skill pins the `master` branch and the repository has no tag.
+- **Prompt (verbatim) / 原文:** "通过skill文件集成修改demo 如果skills文件无法满足修改demo需求改skills文件" …
+  "如有必要修改skills文件，以完成集成，该集成skills文件仅仅为草稿 可以随意修改，比如按照以下问题修改skills
+  目前它有两处会让集成方失败：React Native iOS 部分仍在教 CocoaPods，Flutter 插件要求 Dart ^3.14.3，而当前稳定版装不上
+  创建发布脚本，发布版本，更新skills文件让集成方用版本号集成，并告知哪里找最新版本号"
+- **English:** Change the demo by integrating through the skill; where the skill cannot do it, change the skill (a
+  draft, free to change). Fix the two things that make integrators fail (React Native iOS still teaches CocoaPods;
+  the Flutter plugin asks for a Dart that stable Flutter does not have). Write a release script, release a version,
+  make the skill integrate by version number and say where to find the newest one.
+- **Rubric:** 100 = release tag and GitHub release exist; a fresh consumer resolves that version on iOS, Android,
+  Flutter, React Native and the mini program; the demo is integrated by following the skill, at that version; the
+  skill says where the newest version is. 60 = release published and the skill pins it.
 - **Status / 状态:** 0.

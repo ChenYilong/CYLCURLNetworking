@@ -29,7 +29,7 @@ The iOS build of Cronet, distributed as an XCFramework through SPM.
 .product(name: "CYLCronet", package: "CYLCURLNetworking")
 ```
 
-动态 framework，SPM 会自动嵌入。React Native 还要把 `Cronet` 产品加到 App target（[Usage-ReactNative.md](Usage-ReactNative.md)）。
+动态 framework，SPM 会自动嵌入，React Native（SwiftPM）也一样（[Usage-ReactNative.md](Usage-ReactNative.md)）。
 
 ## 用法（`CYLCronet`，Swift）
 

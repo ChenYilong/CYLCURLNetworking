@@ -10,10 +10,10 @@ dependencies:
     git:
       url: https://github.com/ChenYilong/CYLCURLNetworking.git
       path: packages/flutter/cyl_cronet
-      ref: master
+      ref: 0.2.0
 ```
 
-- Android: `minSdk` 24. The plugin adds the CYLCURLNetworking Maven repository to every Gradle project itself (override with `-PcylCronetMavenUrl=...`). If the app's `settings.gradle(.kts)` uses `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, add the repository from [android.md](android.md) to the app's settings and, with the user's agreement, switch to `PREFER_SETTINGS`. Declare the two permissions listed in android.md.
+- Android: `minSdk` 24. The plugin adds the CYLCURLNetworking Maven repository to every Gradle project itself (override with `-PcylCronetMavenUrl=...`). If the app's `settings.gradle(.kts)` uses `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, add the repository from [android.md](android.md) to the app's settings and, with the user's agreement, switch to `PREFER_SETTINGS`. No permissions to add.
 - iOS: 15 or later, through Flutter's Swift Package Manager support. Run `flutter config --enable-swift-package-manager` once.
 
 ## Use

@@ -6,7 +6,7 @@ Tell the user first: a mini program cannot load native code, so there is **no Cr
 
 The package gives the same API so shared code runs:
 
-1. Copy `packages/miniprogram` into the mini program, or add it as a local `file:` npm dependency, then use Tools → Build npm in WeChat DevTools.
+1. `npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.2.0/miniprogram-cyl-cronet-0.2.0.tgz`, then use Tools → Build npm in WeChat DevTools.
 2. Use it:
 
 ```js

@@ -5,13 +5,8 @@ Installation: the "使用方式" section there. API map: [Cross-Platform-API.md]
 
 包 / package: `com.chenyilong:cylcronet`
 
-已发布的 0.1.0 AAR 没有声明权限，App 需要自己声明（源码构建不需要）。 / The published 0.1.0 AAR declares no
-permissions; declare them in the app (a source build does not need this):
-
-```xml
-<uses-permission android:name="android.permission.INTERNET" />
-<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-```
+0.2.0 起 AAR 自带 `INTERNET` 和 `ACCESS_NETWORK_STATE` 权限声明（0.1.0 没有）。 / Since 0.2.0 the AAR declares both
+permissions; 0.1.0 declares none.
 
 ```kotlin
 // Application.onCreate

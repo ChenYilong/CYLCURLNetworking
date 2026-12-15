@@ -8,6 +8,10 @@ code. 状态 / status: `TODO` 全部未修复 / none fixed.
 
 ## 编译阻塞 / Build blockers
 
+2026-12-15 起 Demo 改为使用 Swift 包的 Swift 应用，旧 Demo 工程和它那份源码已删除（git 历史里有）。下面三项是旧工程的记录；
+现在没有任何工程编译旧层。 / Since 2026-12-15 the demo is a Swift app on the package; the old project and its copy of the
+sources are gone (git history has them). B1–B3 describe that project; nothing builds the legacy layer now.
+
 按出现顺序；修掉一个才看得到下一个。 / In order of appearance; each hides the next.
 
 | # | 中文 | English |
@@ -34,5 +38,5 @@ Also, `libcurl.a` lists no arm64 simulator slice (judged from `lipo`, linking no
 | D6 | HTTPDNS 账号 ID 写在源码和测试中 | HTTPDNS account IDs are in the sources and tests |
 | D7 | `clearCacheMoreThanDays:` 总是返回 `NO` | Always returns `NO` |
 | D8 | Last-Modified 记录未持久化 | Last-Modified record is not persisted |
-| D9 | 源码有两份，容易改错 | Sources are duplicated |
+| D9 | ~~源码有两份~~ 2026-12-15 删除 Demo 副本 | ~~Sources are duplicated~~ Demo copy removed |
 | D10 | 仓库没有 `LICENSE` | No `LICENSE` file |

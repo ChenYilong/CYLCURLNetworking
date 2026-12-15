@@ -22,17 +22,12 @@ Groovy `settings.gradle`: `maven { url "https://raw.githubusercontent.com/ChenYi
 
 ```kotlin
 dependencies {
-    implementation("com.chenyilong:cylcronet:0.1.0")     // native requests; minSdk 24
-    implementation("com.chenyilong:cyllocalproxy:0.1.0") // WebView HTTPDNS, see webview-proxy.md; minSdk 21
+    implementation("com.chenyilong:cylcronet:0.2.0")     // native requests; minSdk 24
+    implementation("com.chenyilong:cyllocalproxy:0.2.0") // WebView HTTPDNS, see webview-proxy.md; minSdk 21
 }
 ```
 
-The published 0.1.0 AAR declares no permissions. Add both to the app's `AndroidManifest.xml`:
-
-```xml
-<uses-permission android:name="android.permission.INTERNET" />
-<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-```
+Since 0.2.0 the AAR declares `INTERNET` and `ACCESS_NETWORK_STATE`; the app adds nothing. (0.1.0 declares none: upgrade.)
 
 `cylcronet` brings `org.chromium.net:cronet-embedded:500.1.0` (Chromium 155.0.8059.16, native code for armeabi-v7a, arm64-v8a, x86 and x86_64). Apart from the mirror it only needs `androidx.annotation` from Google Maven.
 

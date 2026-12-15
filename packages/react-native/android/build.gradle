@@ -51,5 +51,5 @@ android {
 
 dependencies {
     implementation "com.facebook.react:react-android" + (project.hasProperty("reactAndroidVersion") ? ":${project.property("reactAndroidVersion")}" : "")
-    implementation "com.chenyilong:cylcronet:0.1.0"
+    implementation "com.chenyilong:cylcronet:0.2.0"
 }

@@ -42,11 +42,11 @@ proxy.portDidChange = { _ in                               // 后台被回收后
 - App 进后台被挂起后监听可能失效：回到前台时自动重建，优先同一端口；端口变了会回调 `portDidChange`。
 - `connectionLogger` 可以记录每个连接用的 IP 或失败原因。
 
-## Android（`com.chenyilong:cyllocalproxy:0.1.0`）
+## Android（`com.chenyilong:cyllocalproxy:0.2.0`）
 
 ```kotlin
 // settings.gradle.kts：maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
-implementation("com.chenyilong:cyllocalproxy:0.1.0")   // 依赖 androidx.webkit（Google Maven）
+implementation("com.chenyilong:cyllocalproxy:0.2.0")   // 依赖 androidx.webkit（Google Maven）
 ```
 
 ```kotlin

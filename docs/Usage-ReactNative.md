@@ -17,9 +17,11 @@ console.log(r.status, r.bodyBase64);
 - 重复响应头用 `, ` 合并。 / Repeated headers are joined.
 - 错误码 `network`、`not_started`（两端）；Android 另有 `invalid_argument`。 / Both report `network` and
   `not_started`; `invalid_argument` is Android only.
-- **iOS 必须多做一步**：在 Xcode 里用 File → Add Package Dependencies 添加本仓库，并把 `Cronet` 产品加到 App target。否则 App 启动即崩溃（`Library not loaded: @rpath/Cronet.framework`），因为 `spm_dependency` 只链接不嵌入。 / iOS
-  also needs the `Cronet` product on the app target, or the app stops at launch: `spm_dependency` links it into the
-  pod only and does not embed it. `scripts/verify-react-native/add_cronet_to_app.rb` does the same from the command
-  line.
-- 需要 `USE_FRAMEWORKS=dynamic`（`spm_dependency` 的要求）。 / Install pods with `USE_FRAMEWORKS=dynamic`.
+- **iOS 只支持 Swift Package Manager**（React Native 0.87+，只支持新架构）。仍用 CocoaPods 的应用先执行
+  `npx react-native spm add --deintegrate`；`pod install` 会报错并给出这条命令。0.89 起新项目默认就是 SwiftPM。
+  `Cronet.framework` 自动嵌入，不用改 App target。 / iOS is Swift Package Manager only (React Native 0.87 or later,
+  New Architecture). A CocoaPods app runs `npx react-native spm add --deintegrate` first. `Cronet.framework` is
+  embedded without extra steps.
+- 包里的 `react-native-cyl-cronet.podspec` 只是占位：React Native CLI 找到它才认为这个包有 iOS 代码。 / The `.podspec`
+  is only a marker: React Native's CLI needs the file to find the iOS code.
 - 原生模块未链接时抛错，重新构建 App。 / An unlinked module throws; rebuild the app.
