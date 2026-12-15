@@ -104,7 +104,7 @@ didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSe
 // CYLJSBridgeConfig.ajaxDelegateManager = [CYLCronetAjaxDelegateManager new];
 ```
 
-HTTPDNS 结果变化时调用 `[Cronet setHostResolverRulesForTesting:@"MAP host ip, ..."]`（见 [cronet-ios.md](cronet-ios.md)）。
+HTTPDNS 结果变化时调用 `[Cronet setHostResolverRulesForTesting:@"MAP host ip, ..."]`（见 [cronet-ios.md](cronet-ios.md)）。启动时的映射也用这个接口（`start` 之后）：`HostResolverRules` 实验参数在 iOS 上实测无效。
 
 ## 需要真机验证的风险
 

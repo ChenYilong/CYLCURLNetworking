@@ -146,6 +146,7 @@ ninja -C out/Release cronet_package                       # Android: cronet_pack
 
 **需重点验证的风险**：
 - 证书锁定：Android Cronet 提供 `addPublicKeyPins`；iOS Cronet 提供 `+addPublicKeyPinsForHost:pinHashes:includeSubdomains:expirationDate:error:`（已在 107 头文件中确认），两端都无需补丁。
+- **iOS 实测（2026-12-15）**：Cronet 107 上方式 A 的实验参数不生效，只有 `setHostResolverRulesForTesting:` 有效（[cronet-ios.md](cronet-ios.md)）。Android 上方式 A 有效。
 - **iOS 已有运行时映射接口**：iOS Cronet 头文件中有 `+[Cronet setHostResolverRulesForTesting:]`，注释写明在 `start` 之后调用，可以在运行时替换映射规则，相当于不打补丁就实现了方式 B。但它带 `ForTesting` 后缀，不属于稳定 API，升级 Chromium 时要确认还在；Android / C 接口上没有对应接口，仍需补丁。用法见 [cronet-ios.md](cronet-ios.md)。
 - 附件评论提到"Chromium iOS 不再维护、注入 URLSession 后部分 delegate（如下载进度）不回调"：这是 **`+[Cronet installIntoSessionConfiguration:]` 走 NSURLProtocol 桥接**的已知局限。建议 iOS 侧**直接调用 Cronet 的 ObjC/C API**（`bidirectional_stream` 或 C API 的 `Cronet_UrlRequest`），由本仓库的封装层自行实现进度回调，不依赖 NSURLSession 桥接【待实测】。
 - HTTPDNS SDK 本身（阿里云/腾讯）是各自平台的原生 SDK，补丁只负责"接收 IP"，不内置 HTTPDNS 服务；IP 获取失败时回退 Chromium 自身 DNS。

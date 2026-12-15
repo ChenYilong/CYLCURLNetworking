@@ -14,7 +14,7 @@ let package = Package(
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         // CYLCronet (an Objective-C wrapper) and Cronet.xcframework (Cronet iOS 107.0.5304.114).
         // Flutter links plugins into the app through symlinks, so a relative path to this repository is not used.
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "claude/focused-hypatia-nx219r"),
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master"),
     ],
     targets: [
         .target(

@@ -5,8 +5,8 @@
  * Remote Communication Kit (RCP) instead. IP direct connection uses RCP's static DNS rules: the connection goes to the
  * mapped IP while TLS still checks the certificate against the host name in the URL.
  *
- * NOT COMPILED OR RUN: written without DevEco Studio or a HarmonyOS SDK. Check the RCP names below against the SDK
- * before use (rcp.createSession, requestConfiguration.dns.dnsRules, rcp.Request, Response.effectiveUrl).
+ * Compiles as a HAR (scripts/verify-harmonyos/run.sh). NOT RUN on a device or emulator: the RCP behaviour, including
+ * the DNS rules, is unverified.
  */
 import { rcp } from '@kit.RemoteCommunicationKit';
 

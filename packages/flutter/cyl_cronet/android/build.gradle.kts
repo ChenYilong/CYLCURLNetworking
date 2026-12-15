@@ -7,7 +7,7 @@ version = "0.1.0"
 val cylCronetMavenUrl: Any =
     (findProperty("cylCronetMavenUrl") as String?)
         ?: file("../../../../Binaries/android/maven").takeIf { it.isDirectory }
-        ?: "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/claude/focused-hypatia-nx219r/Binaries/android/maven"
+        ?: "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven"
 
 buildscript {
     val kotlinVersion = "2.4.20"

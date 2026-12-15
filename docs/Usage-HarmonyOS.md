@@ -5,7 +5,7 @@ Installation: the "使用方式" section there. API map: [Cross-Platform-API.md]
 
 包 / package: `packages/harmonyos/cyl_cronet`
 
-**未编译、未运行。底层是系统 RCP，不是 Cronet。 / Never compiled or run; built on RCP, not Cronet.**
+**编译通过，未运行。底层是系统 RCP，不是 Cronet。 / Compiles (DevEco 6.0.1), never run; built on RCP, not Cronet.**
 
 ```ts
 import { CylCronet } from '@chenyilong/cyl_cronet';

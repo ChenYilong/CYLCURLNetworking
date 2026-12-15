@@ -1,3 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
   package="com.chenyilong.cyl_cronet">
+    <!-- The published cylcronet 0.1.0 AAR declares none; Cronet reads the network state when it builds the engine. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 </manifest>

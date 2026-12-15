@@ -8,6 +8,7 @@
   Android builds a new engine; the old one is shut down, or left to finish its running requests.
 - iOS 的 `setHostMappings` 用 `setHostResolverRulesForTesting:`（非稳定接口），`start` 之前调用无效。
   iOS uses that unstable Cronet call; before `start` it does nothing.
+- iOS 改映射只影响新连接。 / On iOS a new mapping applies to new connections only.
 
 ## 回调线程 / Callback threads
 

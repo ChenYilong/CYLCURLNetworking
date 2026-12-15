@@ -5,6 +5,14 @@ Installation: the "使用方式" section there. API map: [Cross-Platform-API.md]
 
 包 / package: `com.chenyilong:cylcronet`
 
+已发布的 0.1.0 AAR 没有声明权限，App 需要自己声明（源码构建不需要）。 / The published 0.1.0 AAR declares no
+permissions; declare them in the app (a source build does not need this):
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+```
+
 ```kotlin
 // Application.onCreate
 CYLCronet.start(this, CYLCronetOptions(hostMappings = mapOf("api.example.com" to "203.0.113.10")))

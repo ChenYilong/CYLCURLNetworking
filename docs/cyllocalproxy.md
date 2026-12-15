@@ -45,7 +45,7 @@ proxy.portDidChange = { _ in                               // 后台被回收后
 ## Android（`com.chenyilong:cyllocalproxy:0.1.0`）
 
 ```kotlin
-// settings.gradle.kts：maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/claude/focused-hypatia-nx219r/Binaries/android/maven")
+// settings.gradle.kts：maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
 implementation("com.chenyilong:cyllocalproxy:0.1.0")   // 依赖 androidx.webkit（Google Maven）
 ```
 
@@ -68,8 +68,8 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 | --- | --- |
 | Android：7 个解析测试 + 5 个端到端测试（`gradle :cyllocalproxy:testDebugUnitTest`，JVM） | ✅ 全部通过。端到端测试在 127.0.0.1 上起真实服务，用只有代理映射才能解析的域名（`*.cyl.invalid` / `api.cyl.test`）：CONNECT 隧道、明文 HTTP 改写、未知域名返回 502、重启复用端口，以及 **HTTPS：TLS 服务端收到的 SNI 是 `api.cyl.test`，客户端开启主机名校验后握手成功** |
 | Android：AAR 构建并发布到 `Binaries/android/maven` | ✅ |
-| Android：真机 WebView + `ProxyController` | ❌ 未验证（没有设备 / 模拟器） |
+| Android：WebView + `ProxyController` | ✅ Android 15 模拟器（WebView 124），2026-12-15；真机未验证 |
 | iOS：请求解析与映射表（`CYLProxyRequestHead`、`CYLProxyHostTable`），8 个 XCTest | ✅ 在 Linux 的 Swift 6.1.2 上通过 |
-| iOS：Network.framework 部分（`NWListener` / `NWConnection` 转发、前后台重建、`proxyConfigurations`） | ⚠️ 只做了语法检查（`swiftc -parse`），**未类型检查、未编译、未运行**：Linux 没有 Network.framework，本环境没有 Xcode |
+| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `URLSession` 和 `WKWebView` 请求通过。前后台重建、真机未验证 |
 
-在 Mac 上补验证：`swift build --target CYLLocalProxy`（或 Xcode 打开本包），然后真机：iOS 17+ 上 HTTPS 页面、WebSocket、带 body 的 POST、Cookie、前后台切换、HTTPDNS 映射更新。
+复现：`scripts/verify-ios/run.sh <模拟器 UDID>`、`scripts/verify-android/run.sh <emulator serial>`。仍需真机：WebSocket、带 body 的 POST、Cookie、前后台切换、HTTPDNS 映射更新。

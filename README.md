@@ -6,19 +6,19 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 
 | Platform | Package | Underlying stack | Status |
 | --- | --- | --- | --- |
-| iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 107.0.5304.114 (`Binaries/ios`) | packaged; wrapper not yet compiled on Xcode |
-| Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | built and unit-tested |
+| iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 107.0.5304.114 (`Binaries/ios`) | IP direct connection verified on an iOS 27.2 simulator |
+| Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the published 0.1.0 needs the app to declare `ACCESS_NETWORK_STATE` |
 | Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; Android APK builds |
 | React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; Android module compiles |
-| WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `com.chenyilong:cyllocalproxy:0.1.0` | local CONNECT proxy, no Cronet | Android tested end to end incl. TLS SNI; iOS parser tested, Network code not compiled |
+| WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `com.chenyilong:cyllocalproxy:0.1.0` | local CONNECT proxy, no Cronet | verified with WebView on iOS 27.2 and Android 15 simulators |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
-| HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | not compiled |
+| HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | compiles; not run |
 
 Android (Gradle):
 
 ```kotlin
 // settings.gradle.kts → dependencyResolutionManagement.repositories
-maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/claude/focused-hypatia-nx219r/Binaries/android/maven")
+maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
 // app/build.gradle.kts
 implementation("com.chenyilong:cylcronet:0.1.0")
 ```
@@ -26,7 +26,7 @@ implementation("com.chenyilong:cylcronet:0.1.0")
 iOS (SPM):
 
 ```swift
-.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "claude/focused-hypatia-nx219r")
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")
 // .product(name: "CYLCronet", package: "CYLCURLNetworking")
 ```
 

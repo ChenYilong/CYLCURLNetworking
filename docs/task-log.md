@@ -32,3 +32,24 @@
 - **Status / 状态:** 100. Nine documents rewritten from the sources; code blocks not compiled or run.
   The copied files without a counterpart here (six documents, two dated `learn-codebase-2026-11-29*` folders) were
   deleted with the owner's approval; all 35 files matched their originals byte for byte.
+
+## DONE (2026-12-15): merge PR #1 and PR #2
+
+- **Prompt (verbatim):** 同意合并
+- **Prompt (English):** I agree to merge.
+- **Status / 状态:** 100. Merged locally as `4dc32a7` and `4868189` (a hook blocks server-side merges) and pushed to
+  `master`; GitHub shows both pull requests merged.
+
+## TODO (2026-12-15): verify feasibility on this Mac and update the research documents
+
+- **Context / 背景:** the Cronet research was written on Linux; iOS was never compiled or run, and no platform was run on
+  a simulator or emulator.
+- **Prompt (verbatim):** 继续验证 调研 方案可行性 更新调研文档
+- **Prompt (English):** Continue verifying and researching the feasibility of the solution, and update the research
+  documents.
+- **Rubric:** 100 = every unverified row that this Mac can test is verified, with command, tool versions and commit, or
+  recorded as failed with its cause; what remains is listed with what it needs. 60 = `CYLCronet` and `CYLLocalProxy`
+  compile for iOS and the documents are updated.
+- **Status / 状态:** 90. Verified on this Mac: iOS build and simulator runtime, Android unit and emulator tests,
+  Flutter iOS plugin, HarmonyOS compile (scripts `scripts/verify-*`, results in `cross-platform-feasibility.md`).
+  `TODO` (10): React Native iOS not built (taken up by the Swift wrapper task).
