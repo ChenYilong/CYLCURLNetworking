@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verifies CYLCronet and CYLLocalProxy on an iOS simulator against a local TLS server.
+# Verifies CYLCronet, CYLLocalProxy and the demo app on an iOS simulator against a local TLS server.
 # Usage: scripts/verify-ios/run.sh <booted simulator UDID>. Use your own simulator: it gets a test root certificate.
 set -euo pipefail
 udid=${1:?simulator UDID}
@@ -27,6 +27,21 @@ cd repo
 status=0
 xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -derivedDataPath "$work/dd" > "$work/test.log" 2>&1 || status=$?
 grep -E "CYLVERIFY|error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
+# The demo app, built against this copy of the package, sends one request with a resolve header.
+demo=com.chenyilong.CYLCURLNetworkingDemo
+xcodebuild -project CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj -scheme CYLCURLNetworkingDemo \
+  -destination "id=$udid" -derivedDataPath "$work/demo-dd" build > "$work/demo-build.log" 2>&1 \
+  || { grep -E "error:|BUILD FAILED" "$work/demo-build.log"; exit 1; }
+xcrun simctl install "$udid" "$work/demo-dd/Build/Products/Debug-iphonesimulator/CYLCURLNetworkingDemo.app"
+xcrun simctl launch --console-pty "$udid" "$demo" -url https://nomap.cyl.test:18443/demo \
+  -resolve nomap.cyl.test:18443:127.0.0.1 > "$work/demo.out" 2>&1 &
+for _ in $(seq 1 30); do grep -q CYLDEMO "$work/demo.out" && break; sleep 1; done
+grep CYLDEMO "$work/demo.out" || true
+xcrun simctl io "$udid" screenshot "$work/demo.png" > /dev/null 2>&1
+xcrun simctl terminate "$udid" "$demo"
+grep -q 'CYLDEMO HTTP 200' "$work/demo.out" || { echo "the demo app got no 200"; status=1; }
+grep -q 'GET /demo host=nomap.cyl.test:18443' "$work/server.log" || { echo "the demo request never arrived"; status=1; }
+
 echo "--- server log"
 sort "$work/server.log" | uniq -c
 grep -q 'sni=wrong.cyl.test' "$work/server.log" || { echo "the certificate name check never reached the server"; status=1; }

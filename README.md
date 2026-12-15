@@ -15,6 +15,8 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
 | HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | compiles; not run |
 
+iOS 示例 / iOS demo: open `CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` (Swift, Swift Package Manager).
+
 Android (Gradle):
 
 ```kotlin

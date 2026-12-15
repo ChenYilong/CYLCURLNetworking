@@ -14,17 +14,11 @@ scripts/verify-react-native/run.sh <your booted simulator UDID>
 scripts/verify-harmonyos/run.sh                          # DevEco Studio
 ```
 
-## 旧 libcurl 层步骤 / Legacy libcurl steps
+## Demo
 
-```sh
-rsync -a --exclude '._*' --exclude .git ./ /tmp/xpr/cylcurl/
-cd /tmp/xpr/cylcurl/CYLCURLNetworkingDemo
-xcodebuild -project CYLCURLNetworkingDemo.xcodeproj -target CYLCURLNetworkingDemo \
-  -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/../build" build
-```
-
-单元测试目标 `CYLCURLNetworkingDemoTests` 访问在线站点 `dou.bz` 并固定等待。
-The unit test target calls the live host `dou.bz` and sleeps.
+`CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` 通过本地 SPM 引用仓库根目录，直接在 Xcode 里运行。`verify-ios` 会构建它并
+发一个带 `resolve` 头的请求。旧 libcurl 层没有工程可编译。 / The demo references the repository root as a local package;
+`verify-ios` builds it and sends one request with a `resolve` header. No project builds the legacy layer.
 
 ## 记录 / Record
 
@@ -36,3 +30,4 @@ The unit test target calls the live host `dou.bz` and sleeps.
 | 2026-12-15 | React Native 0.89.0, iOS 27.2 simulator | 模块通过 / module passes (Swift) |
 | 2026-12-15 | DevEco Studio 6.0.1 | HAR 编译通过 / compiles; not run |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |
+| 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |

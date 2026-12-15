@@ -11,8 +11,8 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 - `README.md` lists platforms and their state; `docs/README.md` is the document index.
 - Cronet (current): `Package.swift`, `ios/`, `android/`, `packages/`, prebuilt artifacts in `Binaries/`.
-- libcurl (legacy): `CYLCURLNetworking/` and `CYLCURLNetworkingDemo/`; `docs/Issues.md` lists why the demo does not
-  build. Xcode compiles the root `CYLCURLNetworking/` and links the binaries under the demo's copy.
+- `CYLCURLNetworkingDemo/`: the iOS demo app, Swift, on the local Swift package.
+- libcurl (legacy): `CYLCURLNetworking/`. No project builds it (`docs/Issues.md`).
 - When code and `docs/` disagree, code wins. Fix the document in the same change.
 
 ## Tasks (tag: `task-workflow`)

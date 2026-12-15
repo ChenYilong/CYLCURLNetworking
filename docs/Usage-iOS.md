@@ -2,6 +2,9 @@
 
 Cronet 用法见 [cronet-ios.md](cronet-ios.md)。 / For Cronet see that page.
 
+旧层目前没有工程可编译；新代码请用 [CYLCURLNetworking.md](CYLCURLNetworking.md)，示例见 `CYLCURLNetworkingDemo/`。
+No project builds the legacy layer; new code uses the Swift module, see the demo.
+
 中英文对照：每段先中文，后英文。 / Chinese first, English second.
 
 接口以 `CYLCURLNetworking/CYLCURLNetworking.h` 为准。以下内容来自阅读代码，尚未在设备上验证（见 [Issues.md](Issues.md)）。

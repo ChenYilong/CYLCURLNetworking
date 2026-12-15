@@ -6,7 +6,7 @@
     macros (without it the module is missing at run time).
   - `scripts/verify-ios/VerifyObjCTests.m`: only Objective-C can test that Objective-C callers can use the API.
   - `packages/flutter/cyl_cronet/example/ios/Runner/Runner-Bridging-Header.h`: written by Flutter's app template.
-  - The legacy libcurl layer (`CYLCURLNetworking/`, its demo): not yet converted, waiting for the owner's decision.
+  - The legacy libcurl layer (`CYLCURLNetworking/`): not yet converted, waiting for the owner's decision.
 - **Swift Package Manager only; no CocoaPods.** The one `.podspec` is a marker that React Native's CLI needs to find
   the iOS code; it raises an error under `pod install`.
 - Where each code base lives: [`AGENTS.md`](../../AGENTS.md), "Before touching code". New work goes into Cronet.
