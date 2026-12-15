@@ -21,7 +21,7 @@ dependencies:
 ```dart
 import 'dart:convert';
 
-import 'package:cyl_curl_networking/cyl_cronet.dart';
+import 'package:cyl_curl_networking/cyl_curl_networking.dart';
 
 await CylCronet.start(const CylCronetOptions(hostMappings: {'api.example.com': '203.0.113.10'}));
 final r = await CylCronet.request('https://api.example.com/ping',

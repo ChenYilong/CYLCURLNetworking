@@ -1,4 +1,4 @@
-import 'package:cyl_curl_networking/cyl_cronet.dart';
+import 'package:cyl_curl_networking/cyl_curl_networking.dart';
 import 'package:cyl_cronet_example/main.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
