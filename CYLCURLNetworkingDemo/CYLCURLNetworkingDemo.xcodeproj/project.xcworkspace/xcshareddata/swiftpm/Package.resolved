@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ChenYilong/CYLCURLNetworking.git",
       "state" : {
-        "revision" : "6b32a70b4cfeafe56e840505bcf04f3682ffc6bb",
-        "version" : "0.2.0"
+        "revision" : "ff18b88481a8261b1ced2452c7a038cd4da7c4e9",
+        "version" : "0.3.0"
       }
     }
   ],
