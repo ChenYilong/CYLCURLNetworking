@@ -4,11 +4,17 @@ Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetwo
 
 ## Add
 
-The package is in the subfolder `packages/react-native`, which npm cannot install from a git URL directly. Vendor it: copy `packages/react-native` from a clone into the app (for example `vendor/react-native-cyl-cronet`) and depend on `"react-native-cyl-cronet": "file:./vendor/react-native-cyl-cronet"`. Metro reads `src/index.ts`, so no build step is needed for the app.
+Install the package attached to the release (npm cannot install a subfolder of a git repository, and the package is not on the npm registry):
+
+```bash
+npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.2.0/react-native-cyl-cronet-0.2.0.tgz
+```
+
+`package.json` then records that URL, so upgrading means installing the newer release's URL. Metro reads `src/index.ts`; no build step is needed.
 
 ### Android
 
-Autolinking finds the module. `minSdk` 24; declare the two permissions in [android.md](android.md). The module's Gradle file adds the CYLCURLNetworking Maven repository; with `FAIL_ON_PROJECT_REPOS`, add it to the app's settings instead. Gradle downloads `react-android` from `repo.reactnative.dev` (Maven Central redirects there).
+Autolinking finds the module. `minSdk` 24; no permissions to add. The module's Gradle file adds the CYLCURLNetworking Maven repository; with `FAIL_ON_PROJECT_REPOS`, add it to the app's settings instead. Gradle downloads `react-android` from `repo.reactnative.dev` (Maven Central redirects there).
 
 ### iOS (Swift Package Manager only)
 

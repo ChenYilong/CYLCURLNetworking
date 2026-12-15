@@ -185,3 +185,19 @@
   `verify-react-native`; mini program (`file:` install, `require`, tests). Gaps: the HarmonyOS package builds as a
   HAR but was not consumed from an app; the mini program was not built in DevTools; nothing is published to npm,
   pub.dev, Maven Central or ohpm. The skill on `master` changes only when PR #7 merges.
+
+## TODO (2026-12-15): integrate the demo through the skill, release a version, pin versions in the skill
+
+- **Context:** the skill pins the `master` branch and the repository has no tag.
+- **Prompt (verbatim) / 原文:** "通过skill文件集成修改demo 如果skills文件无法满足修改demo需求改skills文件" …
+  "如有必要修改skills文件，以完成集成，该集成skills文件仅仅为草稿 可以随意修改，比如按照以下问题修改skills
+  目前它有两处会让集成方失败：React Native iOS 部分仍在教 CocoaPods，Flutter 插件要求 Dart ^3.14.3，而当前稳定版装不上
+  创建发布脚本，发布版本，更新skills文件让集成方用版本号集成，并告知哪里找最新版本号"
+- **English:** Change the demo by integrating through the skill; where the skill cannot do it, change the skill (a
+  draft, free to change). Fix the two things that make integrators fail (React Native iOS still teaches CocoaPods;
+  the Flutter plugin asks for a Dart that stable Flutter does not have). Write a release script, release a version,
+  make the skill integrate by version number and say where to find the newest one.
+- **Rubric:** 100 = release tag and GitHub release exist; a fresh consumer resolves that version on iOS, Android,
+  Flutter, React Native and the mini program; the demo is integrated by following the skill, at that version; the
+  skill says where the newest version is. 60 = release published and the skill pins it.
+- **Status / 状态:** 0.

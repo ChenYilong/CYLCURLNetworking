@@ -8,14 +8,16 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | --- | --- | --- | --- |
 | iOS (SPM), Alamofire-style Swift API | product `CYLCURLNetworking` ([docs](docs/CYLCURLNetworking.md)); not the legacy Objective-C folder of that name | calls Cronet directly; `resolve` / `connectTo` SNI headers; iOS 15+ | verified on an iOS 27.2 simulator |
 | iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 154.0.8037.49 built from source (`Binaries/ios`), iOS 15+ | IP direct connection verified on an iOS 27.2 simulator |
-| Android (Gradle) | `com.chenyilong:cylcronet:0.1.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the published 0.1.0 needs the app to declare `ACCESS_NETWORK_STATE` |
+| Android (Gradle) | `com.chenyilong:cylcronet:0.2.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the AAR declares its permissions since 0.2.0 |
 | Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; iOS verified on a simulator; Android APK builds |
 | React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; iOS verified on a simulator through Swift Package Manager (React Native 0.87+; no CocoaPods) |
-| WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `com.chenyilong:cyllocalproxy:0.1.0` | local CONNECT proxy, no Cronet | verified with WebView on iOS 27.2 and Android 15 simulators |
+| WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `com.chenyilong:cyllocalproxy:0.2.0` | local CONNECT proxy, no Cronet | verified with WebView on iOS 27.2 and Android 15 simulators |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
 | HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | compiles; not run |
 
 iOS 示例 / iOS demo: open `CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` (Swift, Swift Package Manager).
+
+Versions / 版本：newest at [Releases](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest)；最新版本号见该页。
 
 Android (Gradle):
 
@@ -23,13 +25,13 @@ Android (Gradle):
 // settings.gradle.kts → dependencyResolutionManagement.repositories
 maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
 // app/build.gradle.kts
-implementation("com.chenyilong:cylcronet:0.1.0")
+implementation("com.chenyilong:cylcronet:0.2.0")
 ```
 
 iOS (SPM):
 
 ```swift
-.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "0.2.0")
 // .product(name: "CYLCronet", package: "CYLCURLNetworking")
 ```
 

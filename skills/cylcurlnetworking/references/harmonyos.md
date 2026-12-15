@@ -6,7 +6,7 @@ Cronet has no HarmonyOS build. This package gives the same API over the system R
 
 **Status: compiles (DevEco 6.0.1) but has never been run.** Tell the user, and test it on a device before relying on it.
 
-1. Copy `packages/harmonyos/cyl_cronet` into the project as a module and reference it from the entry module's `oh-package.json5`: `"@chenyilong/cyl_cronet": "file:../cyl_cronet"`. The module declares `ohos.permission.INTERNET`.
+1. Download https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.2.0/cyl_cronet-0.2.0.har into the project (for example `libs/`) and add `"@chenyilong/cyl_cronet": "file:../libs/cyl_cronet-0.2.0.har"` to the entry module's `oh-package.json5`, then `ohpm install`. The package declares `ohos.permission.INTERNET`.
 2. Use it:
 
 ```ts

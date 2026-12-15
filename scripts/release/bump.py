@@ -1,0 +1,55 @@
+"""Writes one version into every manifest, iOS pin and skill file. Usage: python3 -I bump.py <version>."""
+import pathlib
+import re
+import sys
+
+VERSION = sys.argv[1]
+ANY = r"\d+\.\d+\.\d+"
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SKILL = "skills/cylcurlnetworking/"
+
+# (file, pattern whose group 1 is kept in front of the version and group 2 after it)
+RULES = [
+    ("android/cylcronet/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
+    ("android/cyllocalproxy/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
+    ("packages/flutter/cyl_cronet/pubspec.yaml", rf"(?m)^(version: ){ANY}()$"),
+    ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
+    ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(cylCronetVersion = "){ANY}(")'),
+    ("packages/react-native/package.json", rf'("version": "){ANY}(")'),
+    ("packages/react-native/android/build.gradle", rf'(com\.chenyilong:cylcronet:){ANY}(")'),
+    ("packages/miniprogram/package.json", rf'("version": "){ANY}(")'),
+    ("packages/harmonyos/cyl_cronet/oh-package.json5", rf'("version": "){ANY}(")'),
+    ("packages/flutter/cyl_cronet/ios/cyl_cronet/Package.swift",
+     rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
+    ("packages/react-native/ios/Package.swift", rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
+]
+# In the skill and the documents, every pinned form of the version.
+PINS = [
+    rf"(com\.chenyilong:cyl(?:cronet|localproxy):){ANY}()",
+    rf'(CYLCURLNetworking\.git", from: "){ANY}(")',
+    rf"(\bref: ){ANY}()",
+    rf"(--branch ){ANY}()",
+    rf"(releases/download/){ANY}(/)",
+    rf"((?:react-native-cyl-cronet|miniprogram-cyl-cronet|cyl_cronet)-){ANY}(\.(?:tgz|har))",
+    rf"(This skill describes version ){ANY}()",
+]
+DOCUMENTS = [str(p.relative_to(ROOT)) for p in (ROOT / SKILL).rglob("*.md") if not p.name.startswith("._")]
+DOCUMENTS += ["skills/README.md", "README.md", "docs/Usage-Android.md", "docs/cyllocalproxy.md",
+              "docs/cross-platform-feasibility.md", "docs/CYLCURLNetworking.md", "docs/cronet-ios.md"]
+
+
+def replace(name, pattern, required):
+    path = ROOT / name
+    text = path.read_text(encoding="utf-8")
+    new, count = re.subn(pattern, lambda m: m.group(1) + VERSION + m.group(2), text)
+    if required and not count:
+        sys.exit(f"{name}: nothing matches {pattern}")
+    if new != text:
+        path.write_text(new, encoding="utf-8")
+
+
+for name, pattern in RULES:
+    replace(name, pattern, required=True)
+for name in DOCUMENTS:
+    for pattern in PINS:
+        replace(name, pattern, required=False)

@@ -4,11 +4,11 @@ Full documents: [CYLCURLNetworking.md](https://github.com/ChenYilong/CYLCURLNetw
 
 ## Add the package
 
-Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Branch" `master` (or the project's tag). In a `Package.swift`:
+Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Major Version" from 0.2.0 (see SKILL.md for the newest). In a `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master"),
+    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "0.2.0"),
 ],
 targets: [
     .target(name: "App", dependencies: [

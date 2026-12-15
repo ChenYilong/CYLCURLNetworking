@@ -10,7 +10,8 @@ repo="$work/CYLCURLNetworking"
 rsync -a --exclude '._*' --exclude .git --exclude .build --exclude .dart_tool --exclude build "$here/../../" "$repo/"
 plugin="$repo/packages/flutter/cyl_cronet"
 # The working copy instead of the Git branch.
-sed -i '' "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", branch: \"[^\"]*\")|.package(name: \"CYLCURLNetworking\", path: \"$repo\")|" "$plugin/ios/cyl_cronet/Package.swift"
+sed -i '' "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", [^)]*)|.package(name: \"CYLCURLNetworking\", path: \"$repo\")|" "$plugin/ios/cyl_cronet/Package.swift"
+grep -q "path: \"$repo\"" "$plugin/ios/cyl_cronet/Package.swift" || { echo "the package URL was not replaced"; exit 1; }
 
 cd "$work"
 "$flutter" create --platforms ios --org com.chenyilong --project-name cylverify app > create.log

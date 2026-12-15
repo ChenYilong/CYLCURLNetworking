@@ -1,0 +1,65 @@
+#!/bin/bash
+# Releases one version of every package.
+# Usage: scripts/release/run.sh prepare <version>   bump every manifest and publish the Android AARs into Binaries/
+#        scripts/release/run.sh publish <version>   tag master and create the GitHub release (--yes to really do it)
+# prepare needs JAVA_HOME (17), ANDROID_HOME and GRADLE (8.14). publish needs gh, Node and DevEco Studio.
+# Package registries (npm, pub.dev, ohpm, Maven Central) are not touched.
+set -euo pipefail
+step=${1:?prepare or publish}
+version=${2:?version, for example 0.2.0}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version"; exit 1; }
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+maven=Binaries/android/maven/com/chenyilong
+
+case $step in
+prepare)
+  : "${JAVA_HOME:?}" "${ANDROID_HOME:?}" "${GRADLE:?}"
+  [ ! -e "$maven/cylcronet/$version" ] || { echo "$version is already published in Binaries/"; exit 1; }
+  python3 -I "$root/scripts/release/bump.py" "$version"
+  # Gradle fails on the ._* files of an exFAT volume, so build from a copy and bring the artifacts back.
+  work=$(mktemp -d /tmp/cylrelease.XXXXXX)
+  rsync -a --exclude '._*' --exclude build --exclude .gradle android Binaries "$work/"
+  (cd "$work/android" && "$GRADLE" --no-daemon -q \
+    :cylcronet:publishReleasePublicationToRepoRepository :cyllocalproxy:publishReleasePublicationToRepoRepository)
+  rsync -a "$work/$maven/" "$maven/"
+  for artifact in cylcronet cyllocalproxy; do
+    grep -q "<release>$version</release>" "$maven/$artifact/maven-metadata.xml"
+  done
+  manifest=$(unzip -p "$maven/cylcronet/$version/cylcronet-$version.aar" AndroidManifest.xml)
+  for permission in INTERNET ACCESS_NETWORK_STATE; do
+    grep -q "android.permission.$permission" <<< "$manifest" || { echo "the AAR lacks $permission"; exit 1; }
+  done
+  rm -rf "$work"
+  echo "prepared $version: review, update CHANGELOG.md, run the verify scripts, merge to master"
+  ;;
+publish)
+  [ "$(git branch --show-current)" = master ] || { echo "publish from master"; exit 1; }
+  [ -z "$(git status --porcelain)" ] || { echo "the tree is not clean"; exit 1; }
+  git fetch -q origin
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "master differs from origin"; exit 1; }
+  [ -z "$(git tag -l "$version")" ] || { echo "tag $version exists; release a new version instead"; exit 1; }
+  grep -q "\"version\": \"$version\"" packages/react-native/package.json
+  [ -e "$maven/cylcronet/$version/cylcronet-$version.aar" ]
+  notes=$(mktemp /tmp/cylrelease-notes.XXXXXX)
+  awk -v v="## $version" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$notes"
+  [ -s "$notes" ] || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
+  work=$(mktemp -d /tmp/cylrelease.XXXXXX)
+  for package in react-native miniprogram; do
+    rsync -a --exclude '._*' --exclude node_modules "packages/$package/" "$work/$package/"
+    (cd "$work/$package" && npm pack --ignore-scripts --pack-destination "$work" > /dev/null)
+  done
+  "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1
+  har=$(sed -n 's/^work folder: //p' "$work/harmony.log")
+  cp "$har/cyl_cronet/build/default/outputs/default/cyl_cronet.har" "$work/cyl_cronet-$version.har"
+  assets=("$work"/*.tgz "$work/cyl_cronet-$version.har")
+  printf 'release %s from %s\n' "$version" "$(git rev-parse --short HEAD)"
+  printf 'asset %s\n' "${assets[@]##*/}"
+  if [ "${3:-}" != --yes ]; then echo "dry run: add --yes to tag and publish"; exit 0; fi
+  git tag -a "$version" -m "$version"
+  git push -q https://github.com/ChenYilong/CYLCURLNetworking.git "refs/tags/$version"
+  gh release create "$version" "${assets[@]}" --repo ChenYilong/CYLCURLNetworking --title "$version" \
+    --notes-file "$notes" --verify-tag
+  ;;
+*) echo "prepare or publish"; exit 1 ;;
+esac

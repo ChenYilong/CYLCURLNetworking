@@ -27,7 +27,7 @@ proxy.portDidChange = { _ in
 - iOS may tear the listener down in the background. The proxy rebuilds it when the app returns to the foreground, on the same port when possible, and calls `portDidChange` when the port changed.
 - `connectionLogger` reports the address used, or the error, for each connection.
 
-## Android (`com.chenyilong:cyllocalproxy:0.1.0`)
+## Android (`com.chenyilong:cyllocalproxy:0.2.0`)
 
 ```kotlin
 val proxy = CYLLocalProxy()            // one instance for the process, for example in Application

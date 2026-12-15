@@ -1,10 +1,17 @@
 # Release / 发布
 
-合并、打标签、发布由仓库所有者决定。 / Merging, tagging and publishing are
-the owner's decisions.
+合并、打标签、发布由仓库所有者决定。 / Merging, tagging and publishing are the owner's decisions.
 
-Cronet 层：Android 的 `cylcronet`、`cyllocalproxy` 0.1.0 在 `Binaries/android/maven`；iOS 通过 SPM 按分支引用；没有 git tag。
-Cronet: Android 0.1.0 artifacts are in `Binaries/android/maven`; iOS is taken by branch through SPM; there is no git tag.
+最新版本 / Newest version: https://github.com/ChenYilong/CYLCURLNetworking/releases/latest
+
+```sh
+scripts/release/run.sh prepare X.Y.Z        # 写版本号、生成 Android AAR / bump manifests, build the AARs
+# 写 CHANGELOG 的 "## X.Y.Z"，跑 verify 脚本，合并到 master / changelog, verify, merge
+scripts/release/run.sh publish X.Y.Z --yes  # 打 tag、建 GitHub Release / tag and release
+```
+
+标签不能移动：出错就发下一个版本。npm、pub.dev、ohpm、Maven Central 尚未发布。
+A tag never moves; release a newer version instead. Nothing is on npm, pub.dev, ohpm or Maven Central.
 
 **旧 libcurl 层不可发布。 / The legacy libcurl layer is not releasable.**
 

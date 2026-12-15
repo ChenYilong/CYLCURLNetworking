@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-15)
+
+First tagged release / 第一个打标签的版本。
+
+- **[EN]** Versioned installs: SwiftPM `from: "0.2.0"`, Gradle `0.2.0`, Flutter `ref: 0.2.0`, React Native, mini
+  program and HarmonyOS packages attached to the release. The Android AAR declares its permissions.
+  **[CN]** 按版本号接入；Android AAR 自带权限声明；React Native、小程序、鸿蒙的包随 Release 提供。
+
 - **[EN] BREAKING:** the React Native iOS module needs React Native 0.87+ with Swift Package Manager; no CocoaPods.
   **[CN]** 破坏性变更：React Native iOS 模块需要 0.87+ 和 Swift Package Manager，不再支持 CocoaPods。
 - **[EN]** The demo is a Swift app on the Swift package; the 2017 demo project and its bundled libraries are removed.

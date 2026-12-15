@@ -12,8 +12,10 @@ rsync -a --exclude '._*' --exclude .git --exclude .build --exclude node_modules 
 git -C "$repo" init -q -b master
 git -C "$repo" add -A
 git -C "$repo" -c user.name=verify -c user.email=verify@localhost commit -q -m verify
-sed -i '' "s|https://github.com/ChenYilong/CYLCURLNetworking.git|file://$repo|" \
-  "$repo/packages/react-native/ios/Package.swift"
+manifest="$repo/packages/react-native/ios/Package.swift"
+sed -i '' "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", [^)]*)|.package(url: \"file://$repo\", branch: \"master\")|" \
+  "$manifest"
+grep -q "file://$repo" "$manifest" || { echo "the package URL was not replaced"; exit 1; }
 
 cd "$work"
 # No package lifecycle scripts run: nothing here needs them.

@@ -12,7 +12,7 @@ let package = Package(
     dependencies: [
         .package(name: "ReactNative", path: "../../../../xcframeworks"),
         .package(name: "React-GeneratedCode", path: "../../../ios"),
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master"),
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.2.0"),
     ],
     targets: [
         .target(

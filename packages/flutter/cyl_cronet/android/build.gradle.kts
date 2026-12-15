@@ -1,5 +1,5 @@
 group = "com.chenyilong.cyl_cronet"
-version = "0.1.0"
+version = "0.2.0"
 
 // com.chenyilong:cylcronet and its Cronet dependencies live in a static Maven repository inside
 // https://github.com/ChenYilong/CYLCURLNetworking (Binaries/android/maven). Use the checkout when this plugin is
@@ -58,6 +58,6 @@ kotlin {
 }
 
 dependencies {
-    val cylCronetVersion = "0.1.0"
+    val cylCronetVersion = "0.2.0"
     implementation("com.chenyilong:cylcronet:$cylCronetVersion")
 }

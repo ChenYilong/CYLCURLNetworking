@@ -9,7 +9,7 @@ Known library issues: [Issues.md](https://github.com/ChenYilong/CYLCURLNetworkin
 | Gradle `429 Too Many Requests` from Maven Central | Rate limit on the build machine | Retry, use `--max-workers=1`, or a Maven cache |
 | Gradle cannot download the `react-android` AAR | Maven Central redirects it to `repo.reactnative.dev`, which the network blocks | Allow `repo.reactnative.dev` |
 | `minSdkVersion 21 cannot be smaller than version 24` | `cylcronet` and Cronet 500.x need minSdk 24 | Raise the app's minSdk (ask the user), or use only `cyllocalproxy` |
-| Android requests fail with a permission error | The published 0.1.0 AAR declares no permissions | Declare `INTERNET` and `ACCESS_NETWORK_STATE` in the app |
+| Android requests fail with a permission error | Version 0.1.0 declares no permissions | Upgrade to 0.2.0 or newer |
 | React Native `pod install` fails: `react-native-cyl-cronet supports Swift Package Manager only` | The library has no CocoaPods support | Migrate with `npx react-native spm add --deintegrate` (see react-native.md) |
 | iOS requests ignore the mapping | `setHostMappings` was called before `start` | Pass the first answers in `options.hostMappings` |
 | iOS `CYLCronet.request` returns nil | Called before `start` | Call `start` early |
