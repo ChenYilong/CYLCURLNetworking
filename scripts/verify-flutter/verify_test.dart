@@ -1,5 +1,5 @@
 // Run only through run.sh: the host runs the server on port 18443.
-import 'package:cyl_curl_networking/cyl_cronet.dart';
+import 'package:cyl_curl_networking/cyl_curl_networking.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

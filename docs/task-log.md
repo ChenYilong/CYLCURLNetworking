@@ -214,4 +214,4 @@
 - **Rubric:** 100 = the folder is gone and no document points at it; pub.dev, npm (both), ohpm and Maven Central serve
   one version under the names the owner's naming rule gives; the skill installs from the registries. 60 = the folder
   is gone and every registry this machine can publish to is published.
-- **Status / 状态:** 0.
+- **Status / 状态:** 40. Folder deleted; packages renamed by the 2026-12-08 naming rule; 0.3.0 prepared and verified. Next: release, pub.dev; npm, ohpm and Maven Central need the owner's credentials.
