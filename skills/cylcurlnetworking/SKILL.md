@@ -50,7 +50,7 @@ Ask the user only what the project cannot tell you:
 | `packages/flutter/cyl_cronet` | Flutter (Android, iOS) | Dart API over `cylcronet` and `CYLCronet` |
 | `packages/react-native` | React Native 0.75+; iOS 0.87+ on Swift Package Manager | JS API over `cylcronet` and `CYLCronet` |
 | `packages/miniprogram` | WeChat mini program | Same API over `wx.request`; no Cronet, no IP direct connection |
-| `packages/harmonyos/cyl_cronet` | HarmonyOS NEXT | Same API over system RCP DNS rules; compiles, never run |
+| `packages/harmonyos/cyl_cronet` | HarmonyOS NEXT | Same API over system RCP DNS rules; ran on an emulator, no real device |
 
 The small API is the same everywhere: `start(options)`, `setHostMappings({host: ip})`, `request(url, {method, headers, body})` returning `{url, status, headers, body}`. Options: `enableQuic`, `enableHttp2`, `enableBrotli` (default true), `userAgent`, `hostMappings`.
 

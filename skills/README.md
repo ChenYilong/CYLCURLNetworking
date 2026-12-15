@@ -31,7 +31,7 @@ Other agents: point them at `cylcurlnetworking/SKILL.md`. It links one reference
 | `references/flutter.md` | `cyl_curl_networking` plugin |
 | `references/react-native.md` | `cyl-curl-networking-react-native` |
 | `references/miniprogram.md` | WeChat mini program package (no IP direct connection) |
-| `references/harmonyos.md` | HarmonyOS NEXT package (RCP, compiles, never run) |
+| `references/harmonyos.md` | HarmonyOS NEXT package (RCP, ran on an emulator) |
 | `references/troubleshooting.md` | Known build and runtime problems |
 
 The skill follows the `master` branch. Its facts come from the documents in [`docs/`](../docs/README.md); when they disagree, the documents and the code win.

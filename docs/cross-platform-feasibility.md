@@ -11,7 +11,7 @@
 | Flutter | 调用上面两者 | 同 Android / iOS | `packages/flutter/cyl_cronet`（MethodChannel） | ✅ `flutter analyze`、Dart 单元测试、示例 App 测试、Android APK 构建 | **可行** |
 | React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS；iOS 为 Swift） | ✅ TypeScript 编译 + 3 个 JS 测试 + Android 模块编译；iOS 27.2 模拟器实测（App target 需直接依赖 `Cronet`） | **可行** |
 | 微信小程序 | `wx.request`（微信客户端网络栈） | ❌ 不可能：不能加载原生代码，域名需在白名单，IP 请求过不了 TLS 校验 | `packages/miniprogram`（同名 API，`setHostMappings` 只告警） | ✅ 4 个 node 测试（模拟 `wx`） | **只能做 API 对齐，没有 Cronet 能力** |
-| 鸿蒙 NEXT | 系统 RCP（Remote Communication Kit），不是 Cronet | ✅（按文档）RCP 静态 DNS 规则，端口固定 443 | `packages/harmonyos/cyl_cronet`（ArkTS HAR） | ⚠️ DevEco 6.0.1 编译通过，未运行 | **接口可编译，行为待设备验证** |
+| 鸿蒙 NEXT | 系统 RCP（Remote Communication Kit），不是 Cronet | ✅（按文档）RCP 静态 DNS 规则，端口固定 443 | `packages/harmonyos/cyl_cronet`（ArkTS HAR） | 模拟器上请求和域名映射通过（2026-12-15） | **模拟器验证通过，真机未验证** |
 
 一句话：**Android 和 iOS 的 IP 直连都已在模拟器上实测通过，Flutter / RN 的 iOS 端也已实测；小程序做不到 IP 直连；鸿蒙不用 Cronet，改用系统 RCP，只验证到编译。**
 
@@ -113,7 +113,7 @@ dependencies { implementation("io.github.chenyilong:cyl-curl-networking-cronet:0
 | iOS / Android / 鸿蒙真机运行；前后台切换；WebSocket、Cookie | 真机与签名 |
 | QUIC / HTTP3 | 支持 QUIC 的测试服务器 |
 | 宿主 App 内的 ATS 行为；iOS 17 / 18 | 示例 App 和对应模拟器 |
-| 鸿蒙 RCP 运行时行为 | 模拟器 + 宿主应用 |
+| 鸿蒙真机上的 RCP 行为（模拟器已于 2026-12-15 验证） | 真机与签名 |
 
 以下各小节是最初（Linux 环境）的记录。
 

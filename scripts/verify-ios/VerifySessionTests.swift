@@ -50,6 +50,26 @@ final class CYLSessionVerifyTests: XCTestCase {
         await fulfillment(of: [done], timeout: 20)
     }
 
+    /// `request` given a ready `URLRequest` or another `URLRequestConvertible`: method, headers and body are kept.
+    func testURLRequestConvertible() async throws {
+        struct Post: URLRequestConvertible {
+            let url: URL
+            func asURLRequest() throws -> URLRequest {
+                var request = URLRequest(url: url)
+                request.httpMethod = "POST"
+                request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+                request.httpBody = Data("a=1".utf8)
+                return request
+            }
+        }
+        let url = api("digest")
+        let viaConvertible = await text(AF.request(Post(url: url)))
+        let viaParameters = await text(AF.request(api("digest"), method: .post, parameters: ["a": "1"]))
+        XCTAssertEqual(viaConvertible, viaParameters)
+        let viaRequest = await text(AF.request(try Post(url: url).asURLRequest()))
+        XCTAssertEqual(viaRequest, viaParameters)
+    }
+
     func testBodies() async throws {
         let posted = await text(AF.request(api("digest"), method: .post, parameters: ["a": "1"],
                                            encoder: JSONParameterEncoder.default))

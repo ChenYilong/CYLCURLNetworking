@@ -4,7 +4,7 @@ Full document: [Usage-HarmonyOS.md](https://github.com/ChenYilong/CYLCURLNetwork
 
 Cronet has no HarmonyOS build. This package gives the same API over the system Remote Communication Kit (RCP); IP direct connection uses RCP static DNS rules, which keep the URL's host name for SNI and the certificate check.
 
-**Status: compiles (DevEco 6.0.1) but has never been run.** Tell the user, and test it on a device before relying on it.
+**Status: ran on a HarmonyOS emulator, never on a real device.** Tell the user, and test on a device before relying on it.
 
 1. Download https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-0.3.0.har into the project (for example `libs/`) and add `"cyl-curl-networking": "file:../libs/cyl-curl-networking-0.3.0.har"` to the entry module's `oh-package.json5`, then `ohpm install`. The package declares `ohos.permission.INTERNET`.
 2. Use it:
