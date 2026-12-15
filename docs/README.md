@@ -16,6 +16,7 @@
 | [Usage-ReactNative.md](Usage-ReactNative.md) | React Native 用法 | React Native usage |
 | [Usage-HarmonyOS.md](Usage-HarmonyOS.md) | 鸿蒙用法 | HarmonyOS usage |
 | [Usage-MiniProgram.md](Usage-MiniProgram.md) | 小程序用法 | Mini program usage |
+| [../skills/](../skills/README.md) | 第三方集成用的 Agent Skill（英文） | Agent skill for third-party integration (English only) |
 | [learn-codebase/](learn-codebase/README.md) | 代码学习笔记流程 | learn-codebase procedure |
 | [Usage-iOS.md](Usage-iOS.md) | 旧 libcurl 层用法与缓存策略 | Legacy libcurl usage and cache policies |
 | [Observing-and-Debugging.md](Observing-and-Debugging.md) | 日志与调试 | Logging and debugging |

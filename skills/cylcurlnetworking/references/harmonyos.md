@@ -1,0 +1,24 @@
+# HarmonyOS NEXT (`@chenyilong/cyl_cronet`)
+
+Full document: [Usage-HarmonyOS.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-HarmonyOS.md).
+
+Cronet has no HarmonyOS build. This package gives the same API over the system Remote Communication Kit (RCP); IP direct connection uses RCP static DNS rules, which keep the URL's host name for SNI and the certificate check.
+
+**Status: compiles (DevEco 6.0.1) but has never been run.** Tell the user, and test it on a device before relying on it.
+
+1. Copy `packages/harmonyos/cyl_cronet` into the project as a module and reference it from the entry module's `oh-package.json5`: `"@chenyilong/cyl_cronet": "file:../cyl_cronet"`. The module declares `ohos.permission.INTERNET`.
+2. Use it:
+
+```ts
+import { CylCronet } from '@chenyilong/cyl_cronet';
+
+CylCronet.start({ hostMappings: { 'api.example.com': '203.0.113.10' } });
+const r = await CylCronet.request('https://api.example.com/ping');
+CylCronet.setHostMappings({ 'api.example.com': '203.0.113.11' });
+```
+
+- `start` and `setHostMappings` are synchronous.
+- Mapping rules are fixed to port 443.
+- `setHostMappings` closes the old session at once, which may cancel requests in flight.
+- `enableQuic`, `enableHttp2` and `enableBrotli` have no effect.
+- Errors are plain `Error` objects without a code.
