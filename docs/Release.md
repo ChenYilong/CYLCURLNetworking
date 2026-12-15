@@ -10,8 +10,8 @@ scripts/release/run.sh prepare X.Y.Z        # 写版本号、生成 Android AAR 
 scripts/release/run.sh publish X.Y.Z --yes  # 打 tag、建 GitHub Release / tag and release
 ```
 
-标签不能移动：出错就发下一个版本。npm、pub.dev、ohpm、Maven Central 尚未发布。
-A tag never moves; release a newer version instead. Nothing is on npm, pub.dev, ohpm or Maven Central.
+标签不能移动：出错就发下一个版本。pub.dev 已发布 0.3.0；npm、ohpm、Maven Central 尚未发布。
+A tag never moves; release a newer version instead. pub.dev has 0.3.0; nothing is on npm, ohpm or Maven Central yet.
 
 ## 包名 / Package names
 
