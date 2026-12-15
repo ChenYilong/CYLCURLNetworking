@@ -142,7 +142,8 @@
 - **English:** Change the project's language choice, following CYLTabBarController: for example, convert all
   Objective-C to Swift. Remove CocoaPods and use Swift Package Manager.
 - **Rubric:** 100 = the Swift-only rule is written down; no Objective-C except what a framework requires, each listed
-  with its reason; no podspec or `pod install`; iOS, Flutter and React Native checks pass. 60 = React Native on
+  with its reason; no CocoaPods support (one marker `.podspec` that raises, because React
+  Native's CLI reports `"ios": null` without it and the app then has no module); iOS, Flutter and React Native checks pass. 60 = React Native on
   SwiftPM and the rule written; the legacy layer still waiting for the owner.
 - **Status / 状态:** 60. PR #7: React Native iOS builds with Swift Package Manager (red without the manifest layout or
   the registration file, green with them), iOS and Flutter checks pass, rule written. Left: the legacy libcurl layer
