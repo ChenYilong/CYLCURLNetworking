@@ -335,22 +335,25 @@ There is one skill, `cylcurlnetworking`, with one reference file per platform.
 
 A skill states the version it was last checked against. Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
 
-## 9. Mirror repository (not used yet)
+## 9. Sync to the mirror repository
 
-The sibling project publishes its skills through a Swift mirror repository, synced by a script that **replaces everything** in the mirror except `.git`. **This project has no mirror and no sync script**: `Package.swift` is at the repository root, so Swift Package Manager and the plugin (section 10) read this repository directly, and `gh repo view` finds no `CYLCURLNetworking-Swift`. Nothing here is synced. Creating a mirror is an owner decision (2026-12-16).
+The mirror is **`ChenYilong/CYLCURLNetworking-Swift`** (created 2026-12-16, same pattern as the sibling projects' `<project>-Swift` mirrors: public, MIT, default branch `master`, topics `mirrored-repository` and `spm`). It holds the Swift package files so an app that adds the package clones about 60 MB instead of the whole repository, plus the skill and plugin manifests.
 
-If the owner creates one, build the smallest sync script with these rules, put it in `scripts/` with its catalog row, and extend this section:
-
-- Never force-push; sync only a branch that is already pushed to `origin`; record the source commit in the mirror commit message.
-- It replaces the mirror's content, so include every path the mirror needs (`Package.swift`, `ios/`, `Binaries/`, `skills/`, `.claude-plugin/`), each only when the commit has it (`git cat-file -e "$SHA:<path>"`).
-- The mirror's `README.md` is generated from a template in this repository with an "Integrate with the agent skills" section (install commands pinned to a tag, minimum versions read from the manifests, the skill table equal to `plugin.json`). Never edit the mirror by hand.
-- Order after a run: merge the skill pull request, then run the script with the mirror token (never printed), verify with `gh api repos/<owner>/<mirror>/contents/skills`, record the mirror commit in `CHANGES.md`.
-
-Until then, the "Integrate with the agent skills" content lives in [`skills/README.md`](../../skills/README.md). In every run, refresh it from the verified skills with these rules: the table equals `plugin.json` `skills`; versions (iOS 15, Swift tools 5.6, Android `minSdk` 24, read from `Package.swift` and `android/*/build.gradle.kts` in this run) match the manifests; no unverified leads; same pull request as the skill edits; open the page after merging and check it.
+- **Rule:** skills are edited in this repository (`SKILLS_DIR`, `skills/`) and published from the mirror. Every integrator-facing link points at the mirror. Never edit the mirror by hand: the script **replaces everything except `.git`**, so a hand-made file is deleted by the next sync.
+- **Script:** `scripts/sync-spm-mirror.sh [<branch>]` (catalog: [scripts.md](../instructions/scripts.md)). It copies `Package.swift`, `LICENSE`, `ios/Sources`, `ios/Tests`, `Binaries/ios`, and `skills/` and `.claude-plugin/` when the commit has them, writes the mirror's `README.md` from `scripts/spm-mirror-README.md`, never force-pushes, syncs only a branch already pushed to `origin`, and records the source commit in the mirror commit message (`Sync from ChenYilong/CYLCURLNetworking@<sha> (<branch>)`). `CYL_MIRROR_TAG=<x.y.z>` also tags the mirror commit and refuses an existing tag.
+- **After a run:**
+  1. Merge the skill pull request into `master`.
+  2. Run the script from the repository root with the token in the environment: `CYL_MIRROR_TOKEN="$(…)" scripts/sync-spm-mirror.sh master`. The token is the repository secret `SWIFT_MIRROR_TOKEN` (never printed); a local run needs the owner's token.
+  3. Verify: `gh api repos/ChenYilong/CYLCURLNetworking-Swift/contents/skills --jq '.[].name'` lists `cylcurlnetworking`, and the latest mirror commit names the source commit.
+  4. Record the mirror commit in `CHANGES.md`.
+- **Dry run before changing the script:** `git init --bare <tmp>/mirror.git`, push the branch to `origin`, run `CYL_MIRROR_URL=<tmp>/mirror.git scripts/sync-spm-mirror.sh <branch>` (set inline, so it can never fall back to the real mirror), clone the result, check that `skills/` and `.claude-plugin/` sit next to `Package.swift`, and run `claude plugin validate .` in the clone.
+- **The mirror's README** is generated at each sync from `scripts/spm-mirror-README.md`; never edit it in the mirror. Its "Integrate with the agent skills" section is refreshed in every run from the verified skills, with four rules: the table equals `plugin.json` `skills`; versions (iOS 15, Swift tools 5.6, from `Package.swift`) match the manifests read in this run; no unverified leads; same pull request as the skill edits. After the sync, open the mirror front page and check it.
+- **Pushing to the mirror is outside this repository and cannot be undone cleanly.** Do it only when the owner asks and the pull request is merged. If the token is missing, stop and tell the owner.
+- **Status 2026-12-16:** the mirror exists and is empty (initial commit only); no real sync has run. The release workflow does not call the script yet (owner item).
 
 ## 10. Use the skills with `claude plugin` (for integrators)
 
-This repository is a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` lists the plugin `cylcurlnetworking-skills`, and `.claude-plugin/plugin.json` lists its integrator-facing skills one by one in `skills` (an array of directories): today `./skills/cylcurlnetworking`. Skills about this repository's own process (git and commit rules, CI waiting, scripts, docs upkeep, release) are maintainer skills: they are not listed, so the plugin does not load them into an integrator's session. **A new integrator skill is not exposed until its path is added to `plugin.json`** in the same pull request.
+This repository (and its mirror, section 9) is a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` lists the plugin `cylcurlnetworking-skills`, and `.claude-plugin/plugin.json` lists its integrator-facing skills one by one in `skills` (an array of directories): today `./skills/cylcurlnetworking`. Skills about this repository's own process (git and commit rules, CI waiting, scripts, docs upkeep, release) are maintainer skills: they are not listed, so the plugin does not load them into an integrator's session. **A new integrator skill is not exposed until its path is added to `plugin.json`** in the same pull request.
 
 ```sh
 claude plugin marketplace add ChenYilong/CYLCURLNetworking#<tag>   # pin a tag whose commit has .claude-plugin/
@@ -374,5 +377,5 @@ The skill appears as `/cylcurlnetworking-skills:cylcurlnetworking`; Claude also 
 - [ ] Skills updated while reading, only from verified facts, one owner per skill, hand-offs and patch files logged in `CHANGES.md`
 - [ ] `skills/README.md` integration section refreshed (four rules of section 9); `plugin.json` `skills` lists every integrator skill
 - [ ] `claude plugin validate .` passes
-- [ ] No mirror exists; if one was created, sync and verification recorded in `CHANGES.md` (section 9)
+- [ ] Mirror synced by the script (section 9) after the merge, verified, and the mirror commit recorded in `CHANGES.md`
 - [ ] Privacy scan and owner approval before the notes are committed (section 4)
