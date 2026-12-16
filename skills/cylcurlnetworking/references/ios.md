@@ -19,7 +19,7 @@ targets: [
 ]
 ```
 
-- iOS 15 or later. `Cronet.xcframework` is dynamic (about 20 MB in the repository); SPM embeds it.
+- iOS 15 or later. `Cronet.xcframework` is dynamic (about 20 MB in the repository); SPM embeds it. It has only `ios-arm64` and `ios-arm64_x86_64-simulator` slices: `Package.swift` also lists macOS 10.15, but there is no macOS build of Cronet, so `CYLCURLNetworking` and `CYLCronet` are for iOS. `CYLLocalProxy` has no Cronet dependency.
 - The package clone includes the committed binaries; the first resolve takes a while.
 - CocoaPods-only apps: there is no podspec for the native library. Add the Swift package in Xcode next to CocoaPods.
 
@@ -64,6 +64,8 @@ AF.request("https://api.example.com/user", parameters: ["id": 1])
 AF.request("https://api.example.com/", headers: [.resolve(host: "api.example.com", ip: "203.0.113.10")])
 ```
 
+`resolve` takes `host:port:IP` and `connectTo` takes `host:port:IP:ipPort`; any other shape fails the request with `NSURLErrorBadURL`. A request's rules are tried before the engine-wide mapping. `Session(configuration:)` takes a `SessionConfiguration` (`timeoutIntervalForRequest`, `httpAdditionalHeaders`, `httpShouldSetCookies`, `httpCookieStorage`), not a `URLSessionConfiguration`; the timeout is an idle timeout, 60 s by default. `upload(...)` returns a `DataRequest` (`UploadRequest` is an alias), bodies are held in memory, and `download` cannot resume.
+
 Per-request `resolve` / `connectTo` rules each get their own engine (8 cached), so prefer the engine-wide mapping when IPs change often. A network failure is `AFError.sessionTaskFailed(URLError)`; `URLError.chromiumErrorCode` gives Chromium's code.
 
 **Small API (`CYLCronet`)** — the same calls as the other platforms:
@@ -83,8 +85,12 @@ CYLCronet.setHostMappings(["api.example.com": "203.0.113.11"])   // when HTTPDNS
 
 Objective-C: `@import CYLCronet;` with `startWithOptions:`, `setHostMappings:`, `requestWithURL:method:headers:body:completion:`.
 
+`CYLCronetOptions` fields: `enableQuic`, `enableHttp2`, `enableBrotli` (all true by default), `userAgent` (default `Cronet/<version>`), `hostMappings`. `CYLCronet.engineVersion` is empty before the engine runs.
+
 Behaviour to know:
-- `request` returns a cancellable `CYLCronetTask`; before `start` it returns nil.
+- `request` returns a cancellable `CYLCronetTask`; before `start` it returns nil and `completion` gets an error in domain `CYLCronet`, code 1. `AF` requests do not need `start`: the first one starts Cronet with defaults, and a later `start(options:)` still replaces that engine. A second `start` after a real one does nothing.
+- `setHostMappings` builds a new engine: running requests finish on the old one, later requests open new connections. It is ignored before `start`.
+- An invalid mapping is dropped without an error: a host may only contain letters, digits, `.`, `-`, `*`, and an address only letters, digits, `.`, `:`, `[`, `]`. With `start(options:)` the engine then starts with no mapping at all.
 - Errors are in `NSURLErrorDomain` (`-1202` certificate name mismatch, `-1003` resolve failure, `-999` cancelled, `-1001` no progress for 60 s); `userInfo[CYLCronet.netErrorKey]` holds Chromium's code.
 - Cookies go to `HTTPCookieStorage.shared` and are sent back, redirects included. Redirects are followed. There is no HTTP cache.
 - All-lower-case response header names (HTTP/2) are rewritten to the usual case (`Content-Type`).

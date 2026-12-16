@@ -21,4 +21,5 @@ CylCronet.setHostMappings({ 'api.example.com': '203.0.113.11' });
 - Mapping rules are fixed to port 443.
 - `setHostMappings` closes the old session at once, which may cancel requests in flight.
 - `enableQuic`, `enableHttp2` and `enableBrotli` have no effect.
-- Errors are plain `Error` objects without a code.
+- Errors are plain `Error` objects without a code; `request` before `start` throws `Error('CylCronet.start() has not been called')`.
+- `userAgent` is applied as the session's default `user-agent` header; repeated response headers are joined with `, `; `body` is an `ArrayBuffer`.
