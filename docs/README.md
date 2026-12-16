@@ -18,7 +18,7 @@
 | [Usage-MiniProgram.md](Usage-MiniProgram.md) | 小程序用法 | Mini program usage |
 | [../skills/](../skills/README.md) | 第三方集成用的 Agent Skill（英文） | Agent skill for third-party integration (English only) |
 | [learn-codebase/](learn-codebase/README.md) | 代码学习笔记流程 | learn-codebase procedure |
-| [Usage-iOS.md](Usage-iOS.md) | 旧 libcurl 层用法与缓存策略 | Legacy libcurl usage and cache policies |
+| [Usage-iOS.md](Usage-iOS.md) | 已删除的旧 libcurl 层（指向 0.2.0 标签） | The removed libcurl layer (pointer to tag 0.2.0) |
 | [Observing-and-Debugging.md](Observing-and-Debugging.md) | 日志与调试 | Logging and debugging |
 | [Issues.md](Issues.md) | 已知问题与编译阻塞项 | Known defects and build blockers |
 | [Test-Handoff.md](Test-Handoff.md) | 验证步骤与记录 | Verification steps and record |
