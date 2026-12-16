@@ -278,3 +278,11 @@
 - **Side effects of the preflight (tell the owner):** a watch-root entry for this repository was added to the claude-mem settings file (a backup `settings.json.bak-watchroots-*` sits next to it) and the shared claude-mem worker was restarted; right after, its hooks timed out for a few minutes and some tool calls had to be repeated.
 - **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and its front page checked. 60 = notes written, skills and READMEs updated in a pull request.
 - **Status / 状态:** TODO (60).
+
+## TODO (2026-12-17): merge PRs #16 and #15, track what is left on one branch, do it
+
+- **Context:** the open PRs were #16 (release version floor) and #15 (tracking); both had CI green, neither had a review or a comment. #16 and #15 conflicted in `docs/task-log.md` (both only appended entries): resolved by keeping both, then merged. Everything unfinished moves to the single tracking branch `chore/owner-tasks-3` (this draft PR); no other tracking branch is created. A pasted block about "PR #84" and `release.sh bump 1.5.3` / `release.sh mirror` matches nothing in this repository (no such PR or script) and was not acted on.
+- **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
+- **中文:** CI 通过后合并所有打开的 PR、解决冲突；把待办移到唯一的新跟踪分支的 PR（草稿，未准备好评审），合并完后按描述做待办。
+- **Rubric:** 100 = every item done with evidence. 60 = every item that an agent may do alone is done and each other item names the owner action.
+- **Status / 状态:** TODO (see the PR description for the items).
