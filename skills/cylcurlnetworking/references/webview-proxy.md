@@ -12,7 +12,7 @@ import WebKit
 
 let proxy = CYLLocalProxy.shared
 proxy.setHostMappings(["api.example.com": "203.0.113.10"])
-proxy.hostTable.resolver = { host in nil }   // optional: synchronous lookup in the HTTPDNS SDK's cache
+proxy.hostTable.resolver = { host in nil }   // optional: synchronous lookup in the HTTPDNS SDK's cache; keep it fast, see below
 proxy.start { port, error in
     guard error == nil else { return }
     if #available(iOS 17.0, *) { proxy.apply(to: WKWebsiteDataStore.default()) }
@@ -26,6 +26,9 @@ proxy.portDidChange = { _ in
 - iOS 16 and earlier have no `proxyConfigurations`: keep the app's current approach there.
 - iOS may tear the listener down in the background. The proxy rebuilds it when the app returns to the foreground, on the same port when possible, and calls `portDidChange` when the port changed.
 - `connectionLogger` reports the address used, or the error, for each connection.
+- The resolver runs on the proxy's single serial queue for every new connection, so a slow lookup delays all new connections. Mapped values that are not IP literals are dropped.
+- Other API: `setHostAddresses([host: [ip]])` (several addresses, tried in order), `fallbackToSystemDNS` (default true), `connectTimeout` (10 s per address), `start(preferredPort:completion:)` (a taken port falls back to a free one), `port` (0 when stopped), `remove(from:)`.
+- `apply(to:)` does nothing while the port is 0, so call it after `start` has reported a port. `stop()` closes the listener only: it does not clear any data store, so call `remove(from:)` first, or the web views keep pointing at a dead port. `apply`/`remove` are available on iOS 17 and macOS 14.
 
 ## Android (`io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0`)
 
@@ -39,6 +42,8 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 }
 ```
 
+- Other API (checked in `CYLLocalProxy.kt`): `setHostAddresses(Map<String, List<String>>)` (several addresses per host, tried in order), `listener` (called per tunnel or request with the address used, or the error), `fallbackToSystemDns` (default true), `connectTimeoutMillis` (default 10 000), `headTimeoutMillis` (default 30 000; how long a client may take to send the request head), `port` (0 when stopped), `isRunning`, `start(preferredPort = 0)` (returns the port; a taken preferred port falls back to a free one; calling it while running returns the current port), `stop()` (open tunnels keep running until either side closes).
+- `CYLLocalProxyWebView.apply(proxy)` throws `IllegalStateException("start the proxy first")` if the proxy is not running. The module needs minSdk 21.
 - Call `apply` on the main thread. It uses `androidx.webkit.ProxyController` and affects every WebView in the process; loopback addresses stay direct. `CYLLocalProxyWebView.clear()` removes it.
 
 ## Status

@@ -15,4 +15,4 @@ await cronet.start();
 const r = await cronet.request('https://api.example.com/ping'); // r.status, r.headers, r.body (ArrayBuffer)
 ```
 
-`setHostMappings` warns once and does nothing. `enableBrotli` and `userAgent` are ignored. Error codes: `not_started`, `network`.
+`setHostMappings` warns once and does nothing. `enableBrotli` and `userAgent` are ignored. Error codes: `not_started`, `network`. `enableQuic` and `enableHttp2` (default on) are passed to `wx.request`; WeChat decides. `start()` and `setHostMappings()` return a Promise; `body` may be a string, an ArrayBuffer or an object (passed to `wx.request` as `data`). Repeated response headers are joined with `, `. Package tests: `cd packages/miniprogram && npm test` (4 node tests against a mocked `wx`).

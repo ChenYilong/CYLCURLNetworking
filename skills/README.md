@@ -2,45 +2,117 @@
 
 An [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) that guides a coding agent (Claude Code, or any agent that reads `SKILL.md`) through adding CYLCURLNetworking to an app: Cronet with IP direct connection (HTTPDNS) on iOS and Android, the Flutter, React Native, mini program and HarmonyOS wrappers, and `CYLLocalProxy` for WebView HTTPDNS.
 
-## Install
+This page is the step-by-step guide for **integrators**: how to install the skill, what to tell the agent, what the agent will do, how to check its work, and how to update. The skill itself is `cylcurlnetworking/SKILL.md`.
 
-Copy the `cylcurlnetworking` folder into the app's repository (shared with the team) or into your own skills folder:
+## What the library does, in one minute
+
+- Your app asks an HTTPDNS service for the IP of a host. This library does **not** query HTTPDNS; you pass the answers in as `host -> IP`.
+- A request still uses `https://host/...`. The library connects to the mapped IP but keeps the host name for TLS SNI, the certificate check and cookies. The server at that IP must hold a certificate for the host.
+- Native API traffic goes through Cronet (the Chromium network stack). WebView traffic cannot, so `CYLLocalProxy` is a local proxy that relays WebView connections to the mapped IP.
+- Mini programs cannot connect to an IP at all; their wrapper only gives the same API over `wx.request`.
+
+## Step 0: what you need first
+
+| You have | Needs | Notes |
+| --- | --- | --- |
+| Native iOS app | Xcode, Swift Package Manager, iOS 15+ deployment target (iOS 17+ for `CYLLocalProxy` on WKWebView) | Swift Package Manager only; there is no CocoaPods |
+| Native Android app | Gradle, `minSdk` 24 (`cylcronet`) or 21 (`cyllocalproxy`), Java 17 | The Cronet native code adds a lot of size for four ABIs; plan ABI splits or an App Bundle |
+| Flutter app | Dart `^3.13.0`, Flutter 3.3 or newer | Android and iOS |
+| React Native app | React Native 0.75+; iOS needs 0.87+ with Swift Package Manager | Installed from the release tarball |
+| WeChat mini program | The mini program developer tools | No IP direct connection is possible |
+| HarmonyOS NEXT app | DevEco Studio | Ran on an emulator only |
+| An HTTPDNS service or SDK | Its answers as `host -> IP` | Never put its account ID or key into code the agent writes; the agent reads them from your existing configuration |
+
+## Step 1: pick the version
+
+Use a release tag, never the `master` branch. The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app.
+
+## Step 2: install the skill
+
+**Option A, Claude Code plugin (recommended).** The plugin carries only the integrator skill.
 
 ```bash
-git clone --depth 1 https://github.com/ChenYilong/CYLCURLNetworking.git /tmp/cylcurl
+# once; add "#<tag>" to pin a tag that contains .claude-plugin/ (the first release after 0.3.0)
+claude plugin marketplace add ChenYilong/CYLCURLNetworking
+claude plugin install cylcurlnetworking-skills@cylcurlnetworking
+claude plugin list        # the plugin must be listed and enabled
+```
 
-# in the app's repository
+Restart Claude Code. The skill is `/cylcurlnetworking-skills:cylcurlnetworking`; Claude also picks it when your request mentions HTTPDNS, Cronet, IP direct connection or `CYLLocalProxy`. To check, ask: "Which skills do you have for CYLCURLNetworking?"
+
+**Option B, copy the folder** (any agent that reads `SKILL.md`; use the same tag as the library):
+
+```bash
+git clone --depth 1 --branch <tag> https://github.com/ChenYilong/CYLCURLNetworking.git /tmp/cylcurl
+
+# shared with the team: in the app's repository
 mkdir -p .claude/skills && cp -R /tmp/cylcurl/skills/cylcurlnetworking .claude/skills/
 
 # or for yourself only
 mkdir -p ~/.claude/skills && cp -R /tmp/cylcurl/skills/cylcurlnetworking ~/.claude/skills/
 ```
 
-Then ask the agent, for example: "Integrate CYLCURLNetworking into this app with HTTPDNS."
-
 Other agents: point them at `cylcurlnetworking/SKILL.md`. It links one reference file per platform.
 
-## Integrate with the agent skills (Claude Code plugin)
+## Step 3: tell the agent what to do
 
-This repository is also a Claude Code plugin marketplace (`.claude-plugin/`). Pin a tag whose commit contains `.claude-plugin/` (the first release after 0.3.0; 0.3.0 itself has none), and add the package at the same tag:
+Open the agent **in your app's repository**, on a new branch. Say which platform, which traffic needs HTTPDNS, and where the IP answers come from. Examples (change the bracketed parts):
+
+| Goal | Example request |
+| --- | --- |
+| Any app | "Integrate CYLCURLNetworking into this app with HTTPDNS." |
+| iOS, Alamofire-style API | "Add CYLCURLNetworking to this iOS app with Swift Package Manager at <tag>. Replace the Alamofire calls in `NetworkClient.swift` with `AF.request`, and feed the host-to-IP answers from our HTTPDNS SDK into the host mappings." |
+| iOS, small API | "Use CYLCronet in this iOS app: `start` at launch with the first HTTPDNS answers, `setHostMappings` when they change." |
+| Android | "Add `cyl-curl-networking-cronet:<tag>` to this Android app, start it in `Application`, and send our API calls through it with HTTPDNS mappings." |
+| WebView pages | "Make the WKWebView and the Android WebView use CYLLocalProxy so page loads use HTTPDNS IPs." |
+| Flutter | "Add the `cyl_curl_networking` package from pub.dev at <tag> and route our API client through it." |
+| React Native | "Install the React Native tarball from the <tag> release and call `start` / `request` from our API layer." |
+| Mini program | "Add the mini program package and use its `request`; tell me what it cannot do." |
+| HarmonyOS | "Add the HarmonyOS `.har` from the <tag> release and use `CylCronet`." |
+
+Useful details to include: the version tag; which traffic (native API, WebView, or both); the file or class that makes requests today; how HTTPDNS answers reach the app (SDK, callback, cached value); whether the app must keep its current minimum OS versions.
+
+## Step 4: what the agent will do
+
+The skill makes the agent follow this order. You can follow along and answer its questions.
+
+1. **Check the newest version** and use that number everywhere.
+2. **Inspect the project** (`*.xcodeproj` / `Package.swift`, `build.gradle`, `pubspec.yaml`, `package.json`, `app.json`, `oh-package.json5`) and read the matching reference file. It asks only what the project cannot tell it.
+3. **Add the dependency** at the exact version, with the platform's mechanism (SwiftPM package, Gradle repository and artifact, pub.dev, release tarball, `.har`).
+4. **Start once, early**, with the first HTTPDNS answers in `hostMappings` (on iOS, `setHostMappings` before `start` does nothing).
+5. **Route requests** through the library, keeping `https://host/...` in the URL and never an IP.
+6. **Update mappings** when the HTTPDNS answers change, not on every request.
+7. **For WebViews**, start `CYLLocalProxy` and apply it to the WebView (iOS 17+: `WKWebsiteDataStore.proxyConfigurations`; Android: `CYLLocalProxyWebView.apply` on the main thread).
+8. **Verify** (step 5 below) and report each check as passed, failed with output, or not possible here.
+
+## Step 5: check the result yourself
+
+The agent should have done these; confirm them in the diff and on a device:
+
+- [ ] No IP address in any URL, and no HTTPDNS account ID or key in code.
+- [ ] `start` is called once, before the first request, with real mappings.
+- [ ] Mapping an HTTPS host to an IP that serves it works; mapping it to an IP that does not serve it fails. That proves the mapping is used. Restore it afterwards.
+- [ ] iOS: packages resolve (`xcodebuild -resolvePackageDependencies`) and the app builds for a simulator. The Cronet binary has iOS and iOS simulator slices only.
+- [ ] Android: `./gradlew :app:assembleDebug` passes and the APK contains `lib/<abi>/libcronet.<version>.so`.
+- [ ] Flutter: `flutter pub get`, `flutter analyze`, a debug build. React Native: type check, Android and iOS builds.
+- [ ] WebView: one page loads through the proxy; on iOS the proxy is applied to every `WKWebsiteDataStore` the app uses.
+- [ ] The app's minimum OS versions, Gradle repository mode and release splits are unchanged unless you agreed.
+
+Known limits (state them to your team): no certificate pinning, no HTTP cache, no streaming bodies, no WebSocket, no background sessions in the Cronet APIs; the iOS Cronet binary is built by this project, so security updates depend on its rebuilds; real devices are not yet verified (a simulator and an emulator were).
+
+## Step 6: update or remove
 
 ```bash
-claude plugin marketplace add ChenYilong/CYLCURLNetworking#<tag>
-claude plugin install cylcurlnetworking-skills@cylcurlnetworking
-claude plugin list
-# after upgrading the library
 claude plugin marketplace update cylcurlnetworking
 claude plugin update cylcurlnetworking-skills@cylcurlnetworking
 claude plugin uninstall cylcurlnetworking-skills@cylcurlnetworking
 ```
 
-Restart the session; the skill appears as `/cylcurlnetworking-skills:cylcurlnetworking`. Without the plugin, copy the folder as shown under Install, from the same tag.
+When you move to a new library version, update the skill with it (copy option: copy the folder again from the new tag), then ask the agent: "Upgrade CYLCURLNetworking to <tag> and read its release notes for changed steps."
 
-| Skill | Example request |
-| --- | --- |
-| `cylcurlnetworking` | "Integrate CYLCURLNetworking into this app with HTTPDNS." |
+## When something fails
 
-Minimum versions (from `Package.swift` and `android/*/build.gradle.kts`): iOS 15 and Swift tools 5.6 (`CYLLocalProxy` on WKWebView needs iOS 17); Android `minSdk` 24 for `cylcronet`, 21 for `cyllocalproxy`. Not yet verified: installing from GitHub on another machine, and the `#<tag>` pin.
+Ask the agent to read `cylcurlnetworking/references/troubleshooting.md` first. It lists the errors seen so far: a request before `start`, a host in no mapping, a certificate error at the mapped IP, a WebView that ignores the proxy, the proxy answering 502, a macOS link failure, app size.
 
 ## Contents
 
@@ -56,4 +128,4 @@ Minimum versions (from `Package.swift` and `android/*/build.gradle.kts`): iOS 15
 | `references/harmonyos.md` | HarmonyOS NEXT package (RCP, ran on an emulator) |
 | `references/troubleshooting.md` | Known build and runtime problems |
 
-The skill follows the `master` branch. Its facts come from the documents in [`docs/`](../docs/README.md); when they disagree, the documents and the code win.
+The skill follows the facts in [`docs/`](../docs/README.md) and the code; when they disagree, the code wins.

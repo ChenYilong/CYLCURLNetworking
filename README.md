@@ -35,7 +35,8 @@ iOS (SPM):
 // .product(name: "CYLCronet", package: "CYLCURLNetworking")
 ```
 
-Integrating with a coding agent: copy [`skills/cylcurlnetworking`](skills/cylcurlnetworking/SKILL.md) into the app's `.claude/skills/` ([skills/README.md](skills/README.md)), then ask the agent to integrate CYLCURLNetworking.
+Integrating with a coding agent: install the skill as a Claude Code plugin (`claude plugin marketplace add ChenYilong/CYLCURLNetworking`, then `claude plugin install cylcurlnetworking-skills@cylcurlnetworking`) or copy [`skills/cylcurlnetworking`](skills/cylcurlnetworking/SKILL.md) into the app's `.claude/skills/`, then ask the agent to integrate CYLCURLNetworking. The step-by-step guide for integrators (what to prepare, example requests per platform, what the agent does, a checklist, updating) is [skills/README.md](skills/README.md). The Swift Package Manager source mirror, with the same guide on its front page, is [CYLCURLNetworking-Swift](https://github.com/ChenYilong/CYLCURLNetworking-Swift) (not yet synced).
+集成方使用 skill 的详细步骤见 [skills/README.md](skills/README.md)（英文）。
 
 Docs:
 
