@@ -20,6 +20,28 @@ Then ask the agent, for example: "Integrate CYLCURLNetworking into this app with
 
 Other agents: point them at `cylcurlnetworking/SKILL.md`. It links one reference file per platform.
 
+## Integrate with the agent skills (Claude Code plugin)
+
+This repository is also a Claude Code plugin marketplace (`.claude-plugin/`). Pin a tag whose commit contains `.claude-plugin/` (the first release after 0.3.0; 0.3.0 itself has none), and add the package at the same tag:
+
+```bash
+claude plugin marketplace add ChenYilong/CYLCURLNetworking#<tag>
+claude plugin install cylcurlnetworking-skills@cylcurlnetworking
+claude plugin list
+# after upgrading the library
+claude plugin marketplace update cylcurlnetworking
+claude plugin update cylcurlnetworking-skills@cylcurlnetworking
+claude plugin uninstall cylcurlnetworking-skills@cylcurlnetworking
+```
+
+Restart the session; the skill appears as `/cylcurlnetworking-skills:cylcurlnetworking`. Without the plugin, copy the folder as shown under Install, from the same tag.
+
+| Skill | Example request |
+| --- | --- |
+| `cylcurlnetworking` | "Integrate CYLCURLNetworking into this app with HTTPDNS." |
+
+Minimum versions (from `Package.swift` and `android/*/build.gradle.kts`): iOS 15 and Swift tools 5.6 (`CYLLocalProxy` on WKWebView needs iOS 17); Android `minSdk` 24 for `cylcronet`, 21 for `cyllocalproxy`. Not yet verified: installing from GitHub on another machine, and the `#<tag>` pin.
+
 ## Contents
 
 | File | Covers |

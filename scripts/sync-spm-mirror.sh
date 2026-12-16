@@ -1,0 +1,64 @@
+#!/bin/bash
+# Usage: scripts/sync-spm-mirror.sh [<branch>]     e.g. scripts/sync-spm-mirror.sh master
+#
+# Copies the Swift Package files of a PUSHED branch into the same-named branch of the source mirror
+# ChenYilong/CYLCURLNetworking-Swift: Package.swift, LICENSE, ios/Sources, ios/Tests, Binaries/ios, and skills/ and
+# .claude-plugin/ when the commit has them. The mirror's README.md is written from scripts/spm-mirror-README.md
+# (@SHA@ and @BRANCH@ are filled in). Everything in the mirror except .git is REPLACED, so never edit the mirror by hand.
+# Never forces a push; the branch must already be on origin; the mirror commit message records the source commit.
+# Env: CYL_MIRROR_URL (default: the real mirror; set it inline to a local bare repository for a dry run),
+#      CYL_MIRROR_TOKEN (contents: write on the mirror only; goes into a header, never into a URL or the log),
+#      CYL_MIRROR_TAG (also tag the mirror commit; an existing tag made from another source commit is an error).
+set -euo pipefail
+
+BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
+MIRROR_URL="${CYL_MIRROR_URL:-https://github.com/ChenYilong/CYLCURLNetworking-Swift.git}"
+TAG="${CYL_MIRROR_TAG:-}"
+cd "$(dirname "$0")/.."
+GIT=(git -c http.version=HTTP/1.1)
+MGIT=("${GIT[@]}")
+if [ -n "${CYL_MIRROR_TOKEN:-}" ]; then
+    MGIT+=(-c "http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$CYL_MIRROR_TOKEN" | base64 | tr -d '\n')")
+fi
+
+"${GIT[@]}" fetch -q origin "$BRANCH"
+SHA="$(git rev-parse "origin/$BRANCH")"
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/cyl-mirror.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+mkdir "$WORK/archive" "$WORK/mirror"
+
+PATHS=(Package.swift LICENSE ios/Sources ios/Tests Binaries/ios)
+for extra in skills .claude-plugin; do
+    if git cat-file -e "$SHA:$extra" 2> /dev/null; then PATHS+=("$extra"); fi
+done
+git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
+
+if "${MGIT[@]}" ls-remote --exit-code --heads "$MIRROR_URL" "$BRANCH" > /dev/null 2>&1; then
+    "${MGIT[@]}" clone -q --depth 1 --branch "$BRANCH" "$MIRROR_URL" "$WORK/mirror"
+else
+    "${MGIT[@]}" clone -q "$MIRROR_URL" "$WORK/mirror" 2> /dev/null || git -C "$WORK/mirror" init -q
+    git -C "$WORK/mirror" checkout -q -B "$BRANCH"
+fi
+find "$WORK/mirror" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+cp -R "$WORK/archive/." "$WORK/mirror/"
+sed -e "s|@SHA@|$SHA|g" -e "s|@BRANCH@|$BRANCH|g" scripts/spm-mirror-README.md > "$WORK/mirror/README.md"
+cd "$WORK/mirror"
+git add -A
+git remote get-url origin > /dev/null 2>&1 || git remote add origin "$MIRROR_URL"
+if git diff --cached --quiet; then
+    echo "Mirror branch $BRANCH is already at $SHA."
+else
+    git commit -q -m "Sync from ChenYilong/CYLCURLNetworking@$SHA ($BRANCH)"
+    "${MGIT[@]}" push -q origin "HEAD:refs/heads/$BRANCH"
+    echo "Mirror branch $BRANCH is now at $(git rev-parse --short HEAD) (source $SHA)."
+fi
+if [ -n "$TAG" ]; then
+    if "${MGIT[@]}" ls-remote --exit-code --tags "$MIRROR_URL" "refs/tags/$TAG" > /dev/null 2>&1; then
+        echo "error: the mirror already has tag $TAG; tags are never moved" >&2
+        exit 1
+    fi
+    git tag "$TAG"
+    "${MGIT[@]}" push -q origin "refs/tags/$TAG"
+    echo "Mirror tag $TAG is at $(git rev-parse --short HEAD)."
+fi

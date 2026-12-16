@@ -1,0 +1,19 @@
+{
+  "name": "cylcurlnetworking",
+  "description": "Agent skills for integrating CYLCURLNetworking.",
+  "owner": {
+    "name": "ChenYilong",
+    "url": "https://github.com/ChenYilong"
+  },
+  "plugins": [
+    {
+      "name": "cylcurlnetworking-skills",
+      "source": "./",
+      "description": "Agent skill for integrating CYLCURLNetworking.",
+      "author": {
+        "name": "ChenYilong",
+        "url": "https://github.com/ChenYilong"
+      }
+    }
+  ]
+}
