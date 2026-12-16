@@ -10,6 +10,9 @@ scripts/release/run.sh prepare X.Y.Z        # 写版本号、生成 Android AAR 
 scripts/release/run.sh publish X.Y.Z --yes  # 打 tag、建 GitHub Release / tag and release
 ```
 
+版本号必须不低于 CYLTabBarController `master` 分支 `CYLTabBarController.podspec` 的 `s.version`（目前 1.101.2）；`run.sh` 和工作流会检查。
+The version must be at least `s.version` of `CYLTabBarController.podspec` on that project's `master` (1.101.2 today); `run.sh` and the workflow check it.
+
 标签不能移动：出错就发下一个版本。pub.dev 已发布 0.3.0；npm、ohpm、Maven Central 尚未发布。
 A tag never moves; release a newer version instead. pub.dev has 0.3.0; nothing is on npm, ohpm or Maven Central yet.
 

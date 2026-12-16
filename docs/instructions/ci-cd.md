@@ -12,4 +12,11 @@ When a task needs build or test results, use these in order; GitHub CI is the la
 - Query pull request and check status through the GitHub MCP, not unauthenticated `curl`. An answer without the expected
   field is UNKNOWN, never "green".
 - Never add a skip marker to a commit message.
+- **Release version floor.** A release version must be greater than or equal to `s.version` in
+  `CYLTabBarController.podspec` on the `master` branch of `ChenYilong/CYLTabBarController` (line 3 today; for example
+  `1.101.2` means the next release is `1.101.2` or higher). One version covers every platform (iOS, Android, HarmonyOS,
+  mini program, Flutter, React Native) because `scripts/release/bump.py` writes it everywhere. Before releasing, read that
+  line; `run.sh prepare`, `run.sh publish` and the first job of `publish-registries.yml` run
+  `scripts/release/check-version-floor.py <version>` and fail below it, also when the page cannot be read. Change the
+  rule only when the owner says so.
 - Merging, tags, releases and publishing stay with the owner.
