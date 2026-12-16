@@ -3,6 +3,7 @@
 # Usage: scripts/release/run.sh prepare <version>   bump every manifest and publish the Android AARs into Binaries/
 #        scripts/release/run.sh publish <version>   tag master and create the GitHub release (--yes to really do it)
 # prepare needs JAVA_HOME (17), ANDROID_HOME and GRADLE (8.14). publish needs gh, Node and DevEco Studio.
+# Both steps refuse a version below the CYLTabBarController master podspec version (check-version-floor.py).
 # Package registries (npm, pub.dev, ohpm, Maven Central) are not touched.
 set -euo pipefail
 step=${1:?prepare or publish}
@@ -10,6 +11,8 @@ version=${2:?version, for example 0.2.0}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version"; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
+# The version must be >= the version of CYLTabBarController on its master branch (every platform shares it).
+python3 -I "$root/scripts/release/check-version-floor.py" "$version"
 maven=Binaries/android/maven/io/github/chenyilong
 
 case $step in

@@ -1,6 +1,7 @@
 # Publishes a released tag to npm and Maven Central; run by hand. pub.dev and ohpm are published by hand
 # (docs/Release.md). A registry version can never be replaced, so each job runs in the `release` environment
-# (required reviewer) and skips what its registry already has.
+# (required reviewer) and skips what its registry already has. A tag below the CYLTabBarController master version
+# fails the first job and nothing is published (scripts/release/check-version-floor.py).
 name: Publish registries
 
 on:
@@ -17,7 +18,16 @@ env:
   TAG: ${{ inputs.tag }}
 
 jobs:
+  version-floor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag is at least the CYLTabBarController version
+        run: python3 -I scripts/release/check-version-floor.py "$TAG"
+
   npm:
+    needs: version-floor
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 10
@@ -43,6 +53,7 @@ jobs:
           done
 
   maven-central:
+    needs: version-floor
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 15
