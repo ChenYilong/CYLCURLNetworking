@@ -60,7 +60,7 @@ AF.request(url, headers: [.connectTo(host: "api.example.com", ip: "2001:db8::1",
 
 | 接口 / API | 状态 / State | 说明 / Notes |
 |:---|:---|:---|
-| `AF`, `Session`, `request`（字典参数、`Encodable`、`URLRequestConvertible`） | 一致，已测 / same, tested | `URLRequestConvertible` 形式未单独测 / not tested on its own |
+| `AF`, `Session`, `request`（字典参数、`Encodable`、`URLRequestConvertible`） | 一致，已测 / same, tested | 含直接传 `URLRequest` / including a ready `URLRequest` |
 | `HTTPMethod`, `HTTPHeaders`, `URLEncoding`, `JSONEncoding`, `JSONParameterEncoder`, `URLEncodedFormParameterEncoder` | 一致 / same | 表单编码只支持默认的数组与布尔写法 / default array and bool style only |
 | `upload`（`Data`、文件、multipart） | 一致，已测 / same, tested | 请求体整体在内存；文件用内存映射 / body in memory, files mapped |
 | `download(to:)` | 一致，已测 / same, tested | 不支持断点续传 / no resume data |

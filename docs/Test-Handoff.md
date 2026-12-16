@@ -29,5 +29,8 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | Flutter 3.47.9, iOS 27.2 simulator | 插件通过 / plugin passes (sdk constraint relaxed in the copy; no longer needed) |
 | 2026-12-15 | React Native 0.89.0, iOS 27.2 simulator | 模块通过 / module passes (Swift) |
 | 2026-12-15 | DevEco Studio 6.0.1 | HAR 编译通过 / compiles; not run |
+| 2026-12-15 | HarmonyOS emulator, released 0.3.0 `.har` in an app | 通过：系统 DNS 与映射到真实 IP 均 HTTP 200，映射到 127.0.0.1 连接失败 / passed; the loopback mapping fails to connect |
+| 2026-12-15 | Android 15 emulator, 0.3.0 | 通过 / `verify-android`; a Flutter app (pub.dev) and a React Native app (release tarball) get HTTP 200 |
+| 2026-12-15 | iOS 27.2 simulator | `verify-ios` 通过，含 `URLRequestConvertible` 用例 / passed, with the `URLRequestConvertible` case |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |

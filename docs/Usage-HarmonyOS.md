@@ -5,7 +5,8 @@ Installation: the "使用方式" section there. API map: [Cross-Platform-API.md]
 
 包 / package: `packages/harmonyos/cyl_cronet`
 
-**编译通过，未运行。底层是系统 RCP，不是 Cronet。 / Compiles (DevEco 6.0.1), never run; built on RCP, not Cronet.**
+**底层是系统 RCP，不是 Cronet。2026-12-15 在鸿蒙模拟器上用发布的 0.3.0 `.har` 验证过请求和域名映射；真机未验证。 / Built on RCP, not
+Cronet. Requests and host mapping ran on a HarmonyOS emulator with the released 0.3.0 `.har`; no real device.**
 
 ```ts
 import { CylCronet } from 'cyl-curl-networking';
