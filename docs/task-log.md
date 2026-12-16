@@ -225,3 +225,14 @@
 - **Rubric:** 100 = every item in the tracking PR is done with evidence or waits on a named owner action. 60 = every item
   that needs no owner action and no real device is done.
 - **Status / 状态:** 100. Tracking PR #12: A–D and F done; E (WeChat login), G–I wait for the owner or a real device.
+
+## TODO (2026-12-16): merge open PRs again, track what is left on one branch
+
+- **Context:** the only open PR was #12, the tracking PR itself (CI green, mergeable, no review thread, no review). It is
+  merged; its unfinished items E, G, H, I move to the single new tracking branch `chore/owner-tasks` (this PR). No other
+  tracking branch is created.
+- **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items."
+- **中文:** CI 通过后合并所有打开的 PR，解决冲突；把待办移到唯一的新跟踪分支，合并完后按其描述做待办。
+- **Rubric:** 100 = E, G, H, I each done with evidence. 60 = each has a named owner action and nothing doable by an agent is left.
+- **Found 2026-12-16:** the 2026-12-15 publish run failed in `maven-central` ("Sign and upload": `scripts/release/central.sh: Permission denied`, exit 126); `npm` passed. Cause: the scripts were committed as mode 100644. Fixed by making `scripts/release/*` executable (100755); G must be re-run after this merges. WeChat DevTools still logged out (`islogin` → false).
+- **Status / 状态:** TODO. E (WeChat DevTools login), G (approve `release`, Publish on Sonatype), H (ohpm `publish_id` and key), I (real devices) need the owner; no agent action is left.
