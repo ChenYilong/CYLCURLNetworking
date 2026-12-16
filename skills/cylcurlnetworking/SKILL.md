@@ -10,7 +10,7 @@ This skill describes version 0.3.0. Integrate by version number, never by the `m
 
 ## 0. Find the newest version
 
-The copy of this skill in an app can be old. Before writing a version into a project, check the newest one and use it everywhere this skill says 0.2.0:
+The copy of this skill in an app can be old. Before writing a version into a project, check the newest one and use it everywhere this skill shows a version (0.3.0 in this copy):
 
 - Releases page: https://github.com/ChenYilong/CYLCURLNetworking/releases/latest
 - Or `git ls-remote --tags https://github.com/ChenYilong/CYLCURLNetworking.git`

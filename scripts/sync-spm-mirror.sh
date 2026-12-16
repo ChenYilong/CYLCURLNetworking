@@ -8,7 +8,7 @@
 # Never forces a push; the branch must already be on origin; the mirror commit message records the source commit.
 # Env: CYL_MIRROR_URL (default: the real mirror; set it inline to a local bare repository for a dry run),
 #      CYL_MIRROR_TOKEN (contents: write on the mirror only; goes into a header, never into a URL or the log),
-#      CYL_MIRROR_TAG (also tag the mirror commit; an existing tag made from another source commit is an error).
+#      CYL_MIRROR_TAG (also tag the mirror commit; an existing tag is an error: tags are never moved).
 set -euo pipefail
 
 BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"

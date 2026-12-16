@@ -29,7 +29,7 @@ dependencies {
 
 Since 0.2.0 the AAR declares `INTERNET` and `ACCESS_NETWORK_STATE`; the app adds nothing. (0.1.0 declares none: upgrade.)
 
-`cylcronet` brings `org.chromium.net:cronet-embedded:500.1.0` (Chromium 155.0.8059.16, native code for armeabi-v7a, arm64-v8a, x86 and x86_64). Apart from the mirror it only needs `androidx.annotation` from Google Maven.
+`cylcronet` declares `org.chromium.net:cronet-embedded:500.1.0` as an `api` dependency. That artifact is a deprecated empty one that pulls `cronet-bundled:500.1.0` (Chromium 155.0.8059.16, native code for armeabi-v7a, arm64-v8a, x86 and x86_64), all from the mirror. It also needs `kotlin-stdlib` 2.1.21 (Maven Central) and `androidx.annotation` (Google Maven). The AAR's `minSdk` is 24 and the build uses Java 17 bytecode.
 
 ## Use
 
@@ -49,6 +49,9 @@ CYLCronet.setHostMappings(mapOf("api.example.com" to "203.0.113.11"))   // build
 
 - `request(url, method = "GET", headers, body, callback)` returns a cancellable `UrlRequest`. Redirects are followed. A body without `Content-Type` is sent as `application/octet-stream`.
 - A request before `start` throws `IllegalStateException`; an invalid mapping throws `IllegalArgumentException`.
+- `CYLCronetOptions` fields: `enableQuic`, `enableHttp2`, `enableBrotli` (all default true), `userAgent` (null), `hostMappings`. Host names accept letters, digits, `.`, `-`, `*`; an IPv6 address is bracketed for you.
+- `onCanceled` reports `IllegalStateException("canceled")` to the callback. `engine()` before `start` throws `IllegalStateException`.
+- The whole body is buffered in memory (32 KB reads); there is no streaming API.
 - Java: every call is `@JvmStatic`. Cronet's own API is available through `CYLCronet.engine()`.
 
 ## Size
