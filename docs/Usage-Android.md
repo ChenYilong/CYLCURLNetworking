@@ -28,3 +28,6 @@ CYLCronet.setHostMappings(mapOf("api.example.com" to "203.0.113.11"))
 - `setHostMappings` 会重建引擎，新请求没有旧连接。 / It builds a new engine without the old connections.
 
 WebView 流量不经过 Cronet，用 [cyllocalproxy.md](cyllocalproxy.md)。 / WebView traffic needs the local proxy.
+
+OkHttp 风格接口、可切换 OkHttp / libcurl / Cronet 引擎：见 [Network-Engines-Android.md](Network-Engines-Android.md)。 / An
+OkHttp-style client with a switchable engine (OkHttp, libcurl, Cronet): [Network-Engines-Android.md](Network-Engines-Android.md).

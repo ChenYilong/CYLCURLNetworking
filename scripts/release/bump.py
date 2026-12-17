@@ -12,6 +12,9 @@ SKILL = "skills/cylcurlnetworking/"
 RULES = [
     ("android/cylcronet/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("android/cyllocalproxy/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
+    ("android/cylnetworking/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
+    ("android/cylnetworking-curl/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
+    ("android/cylnetworking-cronet/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("packages/flutter/cyl_cronet/pubspec.yaml", rf"(?m)^(version: ){ANY}()$"),
     ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(cylCronetVersion = "){ANY}(")'),
@@ -26,7 +29,7 @@ RULES = [
 ]
 # In the skill and the documents, every pinned form of the version.
 PINS = [
-    rf"(io\.github\.chenyilong:cyl-curl-networking-(?:cronet|local-proxy):){ANY}()",
+    rf"(io\.github\.chenyilong:cyl-curl-networking(?:-cronet|-local-proxy|-engine-curl|-engine-cronet)?:){ANY}()",
     rf'(CYLCURLNetworking\.git", (?:\.upToNextMinor\()?from: "){ANY}(")',
     rf"(minimumVersion = ){ANY}(;)",
     rf"(\bref: ){ANY}()",
@@ -39,7 +42,7 @@ PINS = [
 ]
 DOCUMENTS = [str(p.relative_to(ROOT)) for p in (ROOT / SKILL).rglob("*.md") if not p.name.startswith("._")]
 DOCUMENTS += ["skills/README.md", "README.md", "docs/Usage-Android.md", "docs/cyllocalproxy.md",
-              "docs/cross-platform-feasibility.md", "docs/CYLCURLNetworking.md", "docs/cronet-ios.md"]
+              "docs/cross-platform-feasibility.md", "docs/CYLCURLNetworking.md", "docs/cronet-ios.md", "docs/Network-Engines-Android.md"]
 
 
 def replace(name, pattern, required):

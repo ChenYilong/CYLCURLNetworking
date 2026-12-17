@@ -1,5 +1,31 @@
 # Task log
 
+## DONE (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
+
+- **Context:** open PRs #18 to #21, all draft. Written after the work started, not before.
+- **Prompts (verbatim) / 原文:** "阅读所有open pr的评论区， 提取todo，完成todo项"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154049716098"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154064145003".
+- **English:** Read the comments of every open PR, extract the TODOs and complete them; fix the two failing SonarCloud checks.
+- **Rubric:** 100 = the checklist on #20 is done with evidence, both checks are green, owner-only items are listed. 60 = the checklist is done.
+- **Status / 状态:** 90. #20's checklist is done and its check is green; #21's fix is pushed with a documented false positive. Owner items stay in #18. #21's own unverified Android items are not done.
+
+## TODO (2026-12-17): review PR #19, wrapper protocols covering the CYLCurl interfaces
+
+- **Context:** `CYLNetworkEngine` exposes only `name` and `data(for:completion:)`; the CYLCurl interfaces in
+  CYLWebViewController `docs/nativevsweb.md` cannot be reached through it.
+- **Prompt (verbatim):** 在cylcurl 的pr #19 新开分支，提交review意见，追加以下review评论。要求iOS端的wrapper层新增接口，覆盖
+  curl层相关接口要求，该要求根据 cylweb里的文档 docs/nativevsweb.md里面的接口介绍，这些接口需要在wrapper层基于面向协议开发的思路，完整覆盖
+- **Prompt (English):** On a new branch from PR #19, submit review comments: the iOS wrapper layer adds interfaces covering
+  the curl layer's interfaces described in CYLWeb's `docs/nativevsweb.md`, fully, in a protocol-oriented design.
+- **Rubric:** 100 = review posted on PR #19, `docs/Network-Engine-Protocols.md` maps every interface of the note to a
+  protocol requirement, the protocols are implemented for both engines with a test per row. 60 = the review is posted and
+  the document covers every interface.
+- **Follow-up (verbatim):** 根据你刚创建的review以及文档，开始进一步编写代码
+- **Follow-up (English):** Following the review and document just created, start writing the code.
+- **Status:** 100. Review and document done (21 rows); protocols, both engines and the CYLCurl cookie switch written.
+  Verified on 2026-12-17 on an iOS 26.1 simulator: the build and tests under `libcurl` and `Cronet`, a build with no
+  trait, and a `CYLCronetEngine` request with a resolver. Evidence and limits: `docs/Network-Engine-Protocols.md`,
+  "Verification". The SonarCloud duplication was removed with `CYLSendOnlyNetworkEngine`.
+
 ## DONE (2026-12-15): add an agent skill for third-party integration
 
 - **Context:** integrators should be able to add the library by giving their coding agent a skill file.
@@ -286,3 +312,20 @@
 - **中文:** CI 通过后合并所有打开的 PR、解决冲突；把待办移到唯一的新跟踪分支的 PR（草稿，未准备好评审），合并完后按描述做待办。
 - **Rubric:** 100 = every item done with evidence. 60 = every item that an agent may do alone is done and each other item names the owner action.
 - **Status / 状态:** TODO (see the PR description for the items).
+
+## TODO (2026-12-17): two engines behind package traits (libcurl default, Cronet)
+
+- **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。"
+- **[EN]** Package the Cronet code as one sub-library and add a libcurl one, switchable by SwiftPM traits, libcurl by default; SwiftPM only.
+- **Rubric:** 100 = both engines build and send a request, the upper API can use either, CYLWebViewController uses them, docs done. 60 = both trait variants build, licenses kept, pull request open.
+- **Status:** TODO (60). Open items: `docs/Network-Engines.md`, "Not done"; then the web side in CYLWebViewController.
+
+## TODO (2026-12-17): Android engines behind an OkHttp-style API (OkHttp default, libcurl, Cronet)
+
+- **Context:** branch `claude/wonderful-dijkstra-768ysw`, started from PR #19 (`feat/libcurl-engine`); its pull request targets that branch.
+- **Prompt (verbatim) / 原文:** "从pr #19 新开分支，并将 target 设置为pr #19所在分支。 新增android端实现。要求模仿iOS端的网络engine思路，wrapper层 模仿okhttp，子网络engine可选为okhttp（默认） ，可以切换：curl 以及cronet 。"
+- **Prompt (English):** Start a new branch from PR #19 with PR #19's branch as its target. Add the Android implementation, following the iOS network-engine idea: an OkHttp-like wrapper layer whose engine is OkHttp by default and can be switched to curl or Cronet.
+- **Rubric:** 100 = the three engines build, each sends requests on a device or emulator (GET, POST, redirects, HTTPS, cancel), libcurl is built from source by a script with no local paths, documents and release scripts updated, pull request open against `feat/libcurl-engine`. 60 = the API and the three engines build, OkHttp and libcurl verified by tests, documents done, pull request open.
+- **Done:** modules `:cylnetworking` (API + OkHttp engine), `:cylnetworking-curl` (JNI + `Binaries/android/libcurl`), `:cylnetworking-cronet`; `scripts/build-libcurl-android.sh` (curl 8.17.0, OpenSSL 3.5.9, nghttp2; local-path check passes); `scripts/verify-android/curl-host.sh`; release scripts list the three new artifacts; [Network-Engines-Android.md](Network-Engines-Android.md). Linux, JDK 21, NDK r27c: `testDebugUnitTest assembleRelease` for all five modules passes; OkHttp engine 10/10, libcurl engine 11/11 (JNI on the host's libcurl 8.5.0), Cronet engine compiles only.
+- **Missing for 100:** (1) no device or emulator run (no KVM on this machine): the Android `libcylcurl.so`, the `AndroidCAStore` CA loading and the Cronet engine have not sent a request; (2) `scripts/verify-android/run.sh` has no instrumented tests for the new engines; (3) HTTPDNS for libcurl.
+- **Status:** TODO (60).
