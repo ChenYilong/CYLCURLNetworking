@@ -321,3 +321,11 @@
 - **Done:** modules `:cylnetworking` (API + OkHttp engine), `:cylnetworking-curl` (JNI + `Binaries/android/libcurl`), `:cylnetworking-cronet`; `scripts/build-libcurl-android.sh` (curl 8.17.0, OpenSSL 3.5.9, nghttp2; local-path check passes); `scripts/verify-android/curl-host.sh`; release scripts list the three new artifacts; [Network-Engines-Android.md](Network-Engines-Android.md). Linux, JDK 21, NDK r27c: `testDebugUnitTest assembleRelease` for all five modules passes; OkHttp engine 10/10, libcurl engine 11/11 (JNI on the host's libcurl 8.5.0), Cronet engine compiles only.
 - **Missing for 100:** (1) no device or emulator run (no KVM on this machine): the Android `libcylcurl.so`, the `AndroidCAStore` CA loading and the Cronet engine have not sent a request; (2) `scripts/verify-android/run.sh` has no instrumented tests for the new engines; (3) HTTPDNS for libcurl.
 - **Status:** TODO (60).
+
+## Fix the SonarCloud findings of pull request 19 (2026-12-17)
+
+- **Prompt (verbatim) / 原文:** "Fix the SonarCloud static-analysis issues of pull request 19 in ChenYilong/CYLCURLNetworking (branch feat/libcurl-engine)."
+- **中文:** 修复 PR #19 的 SonarCloud 静态分析问题，保持行为不变；不加 NOSONAR，不改 SonarCloud 与仓库设置。
+- **Rubric:** 100 = every finding fixed or justified, both trait variants and the libcurl JNI tests pass, pushed, SonarCloud reanalysed. 60 = the mechanical findings fixed and tests pass.
+- **Renames (`CYLCurl`, unreleased):** `CYLCurlConfiguration.default()` → `defaultConfiguration()` (Objective-C name unchanged); public `CYLCURL_SDK_VERSION` → `kCYLCurlSDKVersion`; internal constants and `cyl_` methods to lowerCamelCase.
+- **Status / 状态:** see the pull request's SonarCloud analysis for what is left.

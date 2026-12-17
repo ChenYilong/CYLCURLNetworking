@@ -16,7 +16,7 @@ private func immutableResponse(_ response: URLResponse, _ userInfo: [AnyHashable
     guard let httpResponse = response as? HTTPURLResponse, let url = httpResponse.url else {
         return response
     }
-    let httpVersion = userInfo?[CYLUserInfoKeyOriginalHTTPVersion] as? String ?? "HTTP/1.1"
+    let httpVersion = userInfo?[kCYLUserInfoKeyOriginalHTTPVersion] as? String ?? "HTTP/1.1"
     return HTTPURLResponse(url: url,
                            statusCode: httpResponse.statusCode,
                            httpVersion: httpVersion,
@@ -34,7 +34,7 @@ final class CYLCurlResponseCache: @unchecked Sendable {
         cacheQueue.sync {
             autoreleasepool {
                 // request.url 用于CachedURLResponse初始化，因为response.url可能因重定向而与原始请求URL不同
-                let cached = CachedURLResponse.cyl_cachedResponse(httpResponse: response,
+                let cached = CachedURLResponse.cylCachedResponse(httpResponse: response,
                                                                   data: data,
                                                                   httpVersion: httpVersion,
                                                                   originalRequest: request)
@@ -67,22 +67,22 @@ final class CYLCurlResponseCache: @unchecked Sendable {
                 }
 
                 // 验证Vary头匹配
-                if !cached.cyl_matchesVaryHeaders(for: request) {
+                if !cached.cylMatchesVaryHeaders(for: request) {
                     // Vary头不匹配，视为缓存未命中（不移除，可能有其他变体适用）
                     cylLogDebug("EC-Cache", "Vary header mismatch for URL: \(request.url?.absoluteString ?? "(null)")")
                     return nil
                 }
 
-                // cyl_isResponseStillFresh 也会检查请求的 no-cache 等指令
-                let isFresh = cached.cyl_isResponseStillFresh(for: request)
-                let requiresRevalidation = cached.cyl_requiresRevalidation() // 例如 Cache-Control: no-cache
+                // cylIsResponseStillFresh 也会检查请求的 no-cache 等指令
+                let isFresh = cached.cylIsResponseStillFresh(for: request)
+                let requiresRevalidation = cached.cylRequiresRevalidation() // 例如 Cache-Control: no-cache
 
                 if isFresh && !requiresRevalidation {
                     return cached // 响应是新鲜的且不需要重新验证
                 }
 
                 // 响应要么是陈旧的，要么需要重新验证；有验证器则可以用于条件请求
-                if cached.cyl_etag() != nil || cached.cyl_lastModified() != nil {
+                if cached.cylETag() != nil || cached.cylLastModified() != nil {
                     return cached
                 }
 
@@ -107,7 +107,7 @@ final class CYLCurlResponseCache: @unchecked Sendable {
                     return nil
                 }
 
-                guard let updated = old.cyl_updatedResponse(headersFrom304: newResponseHeaders) else {
+                guard let updated = old.cylUpdatedResponse(headersFrom304: newResponseHeaders) else {
                     // 移除旧的，因为它可能已损坏或无法正确更新
                     urlCache.removeCachedResponse(for: request)
                     return nil

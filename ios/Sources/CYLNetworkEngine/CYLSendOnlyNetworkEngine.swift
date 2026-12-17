@@ -7,21 +7,23 @@ import Foundation
 public protocol CYLSendOnlyNetworkEngine: CYLNetworkEngineProtocol {}
 
 extension CYLSendOnlyNetworkEngine {
-    public static func install(into sessionConfiguration: URLSessionConfiguration,
-                               configuration: any CYLNetworkEngineConfiguration) throws {
+    public static func install(into _: URLSessionConfiguration,
+                               configuration _: any CYLNetworkEngineConfiguration) throws {
         throw unsupported("install(into:configuration:)")
     }
 
     public static func registerSharedSession() throws { throw unsupported("registerSharedSession()") }
     /// [EN] Nothing to undo: `registerSharedSession()` never succeeds. / [CN] 无需撤销。
-    public static func unregisterSharedSession() {}
+    public static func unregisterSharedSession() {
+        // Empty on purpose: no registration ever happened.
+    }
 
     public static var isInterceptEnabled: Bool { false }
-    public static func setInterceptEnabled(_ enabled: Bool) throws { throw unsupported("setInterceptEnabled(_:)") }
-    public static func setInterceptEnabled(_ enabled: Bool, for request: NSMutableURLRequest) throws {
+    public static func setInterceptEnabled(_: Bool) throws { throw unsupported("setInterceptEnabled(_:)") }
+    public static func setInterceptEnabled(_: Bool, for _: NSMutableURLRequest) throws {
         throw unsupported("setInterceptEnabled(_:for:)")
     }
-    public static func isInterceptEnabled(for request: URLRequest) -> Bool { false }
+    public static func isInterceptEnabled(for _: URLRequest) -> Bool { false }
 
     /// [EN] Cookies are always kept in `HTTPCookieStorage`. / [CN] Cookie 总是存在 `HTTPCookieStorage`。
     public static var isBuiltInCookieStorageEnabled: Bool { true }
@@ -29,8 +31,8 @@ extension CYLSendOnlyNetworkEngine {
         if !enabled { throw unsupported("setBuiltInCookieStorageEnabled(false)") }
     }
 
-    public static func setUploadProgress(_ handler: @escaping CYLNetworkUploadProgressHandler,
-                                         for request: NSMutableURLRequest) throws {
+    public static func setUploadProgress(_: @escaping CYLNetworkUploadProgressHandler,
+                                         for _: NSMutableURLRequest) throws {
         throw unsupported("setUploadProgress(_:for:)")
     }
 

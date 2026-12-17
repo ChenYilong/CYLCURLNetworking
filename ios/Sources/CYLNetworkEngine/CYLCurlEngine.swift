@@ -33,7 +33,7 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
 
     /// [EN] The `CYLCurlConfiguration` for a wrapper configuration. / [CN] 由封装层配置生成 `CYLCurlConfiguration`。
     public static func curlConfiguration(from configuration: any CYLNetworkEngineConfiguration) -> CYLCurlConfiguration {
-        let curl = CYLCurlConfiguration.default()
+        let curl = CYLCurlConfiguration.defaultConfiguration()
         switch configuration.httpVersion {
         case .http1: curl.httpVersion = .HTTP1
         case .http2: curl.httpVersion = .HTTP2

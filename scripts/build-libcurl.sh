@@ -12,15 +12,16 @@ IOS_MIN=15.0
 PATCH_URL=https://raw.githubusercontent.com/aliyun/alicloud-ios-sdk-emascurl/57338224ec27057e610accf9fb0d57e5f7d46cd5/patches/0001-Secure-Transport-TLS-8.15.0.patch
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -eq 1 ] || { echo "usage: $0 <work dir>" >&2; exit 2; }
+[[ $# -eq 1 ]] || { echo "usage: $0 <work dir>" >&2; exit 2; }
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
 rm -rf "$work/curl" "$work/nghttp2" "$work/out"
 
 fetch() { # <name> <url> <commit>
-    git init -q "$work/$1"
-    git -C "$work/$1" fetch -q --depth 1 "$2" "$3"
-    git -C "$work/$1" checkout -q FETCH_HEAD
+    local name=$1 url=$2 commit=$3
+    git init -q "$work/$name"
+    git -C "$work/$name" fetch -q --depth 1 "$url" "$commit"
+    git -C "$work/$name" checkout -q FETCH_HEAD
 }
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"

@@ -8,7 +8,7 @@
 
 import Foundation
 
-private let CYLMissingVaryHeaderSentinel = "__CYLCURL_MISSING_VARY_HEADER__"
+private let kCYLMissingVaryHeaderSentinel = "__CYLCURL_MISSING_VARY_HEADER__"
 
 func cylImmutableHTTPHeaderFields(_ headers: [AnyHashable: Any]) -> [String: String] {
     var immutable: [String: String] = [:]
@@ -44,25 +44,25 @@ private func cylImmutablePropertyListDictionary(_ dictionary: [AnyHashable: Any]
 // 响应头名按 HTTP 语义不区分大小写（HTTP/2 下发的是小写），因此一律用 value(forHTTPHeaderField:) 读取
 extension CachedURLResponse {
 
-    private var cyl_httpResponse: HTTPURLResponse? {
+    private var cylHttpResponse: HTTPURLResponse? {
         return response as? HTTPURLResponse
     }
 
     // 从响应头中解析Cache-Control指令
-    private func cyl_cacheControlDirectives() -> [String: String] {
-        guard let http = cyl_httpResponse else { return [:] }
-        return cylParseCacheControlDirectives(http.value(forHTTPHeaderField: CYLHTTPHeaderCacheControl))
+    private func cylCacheControlDirectives() -> [String: String] {
+        guard let http = cylHttpResponse else { return [:] }
+        return cylParseCacheControlDirectives(http.value(forHTTPHeaderField: kCYLHTTPHeaderCacheControl))
     }
 
     // 计算响应的当前生命周期 (current_age)
-    private func cyl_currentAge() -> TimeInterval {
+    private func cylCurrentAge() -> TimeInterval {
         var apparentAge: TimeInterval = 0
 
         // 响应的Date头
-        let dateHeaderDate = cylDate(fromRFC1123: userInfo?[CYLUserInfoKeyOriginalDateHeader] as? String)
+        let dateHeaderDate = cylDate(fromRFC1123: userInfo?[kCYLUserInfoKeyOriginalDateHeader] as? String)
 
         // 响应被缓存的时间
-        let responseTime = (userInfo?[CYLUserInfoKeyStorageTimestamp] as? NSNumber)?.doubleValue ?? 0
+        let responseTime = (userInfo?[kCYLUserInfoKeyStorageTimestamp] as? NSNumber)?.doubleValue ?? 0
 
         if let dateHeaderDate {
             // apparent_age = max(0, response_time - date_value)
@@ -74,7 +74,7 @@ extension CachedURLResponse {
 
         // Age头的值 (如果有)
         var ageHeaderValue: TimeInterval = 0
-        if let age = cyl_httpResponse?.value(forHTTPHeaderField: CYLHTTPHeaderAge), !age.isEmpty {
+        if let age = cylHttpResponse?.value(forHTTPHeaderField: kCYLHTTPHeaderAge), !age.isEmpty {
             ageHeaderValue = (age as NSString).doubleValue
         }
 
@@ -84,18 +84,18 @@ extension CachedURLResponse {
     }
 
     // 计算响应的保鲜期 (freshness_lifetime)
-    private func cyl_freshnessLifetime() -> TimeInterval {
-        let directives = cyl_cacheControlDirectives()
+    private func cylFreshnessLifetime() -> TimeInterval {
+        let directives = cylCacheControlDirectives()
 
         // 使用 max-age
-        if let maxAgeValue = directives[CYLCacheControlMaxAge], !maxAgeValue.isEmpty {
+        if let maxAgeValue = directives[kCYLCacheControlMaxAge], !maxAgeValue.isEmpty {
             let maxAge = (maxAgeValue as NSString).doubleValue
             return maxAge > 0 ? maxAge : 0 // max-age=0 表示立即过时
         }
 
         // 回退到 Expires 头
-        if let expiresDate = cylDate(fromRFC1123: userInfo?[CYLUserInfoKeyOriginalExpiresHeader] as? String),
-           let dateHeaderDate = cylDate(fromRFC1123: userInfo?[CYLUserInfoKeyOriginalDateHeader] as? String) {
+        if let expiresDate = cylDate(fromRFC1123: userInfo?[kCYLUserInfoKeyOriginalExpiresHeader] as? String),
+           let dateHeaderDate = cylDate(fromRFC1123: userInfo?[kCYLUserInfoKeyOriginalDateHeader] as? String) {
             // freshness_lifetime = expires_date - date_date
             let lifetime = expiresDate.timeIntervalSince(dateHeaderDate)
             return lifetime > 0 ? lifetime : 0
@@ -106,12 +106,12 @@ extension CachedURLResponse {
     }
 
     // 内部辅助方法，用于实际检查响应是否可缓存
-    private static func cyl_isResponseCacheable(_ response: HTTPURLResponse) -> Bool {
-        let directives = cylParseCacheControlDirectives(response.value(forHTTPHeaderField: CYLHTTPHeaderCacheControl))
-        let hasExpires = response.value(forHTTPHeaderField: CYLHTTPHeaderExpires) != nil
+    private static func cylIsResponseCacheable(_ response: HTTPURLResponse) -> Bool {
+        let directives = cylParseCacheControlDirectives(response.value(forHTTPHeaderField: kCYLHTTPHeaderCacheControl))
+        let hasExpires = response.value(forHTTPHeaderField: kCYLHTTPHeaderExpires) != nil
 
         // 检查 Cache-Control: no-store
-        if directives[CYLCacheControlNoStore] != nil {
+        if directives[kCYLCacheControlNoStore] != nil {
             return false
         }
 
@@ -122,23 +122,23 @@ extension CachedURLResponse {
             break
         case 300, 301:
             // 这些需要显式的缓存头才能缓存
-            if directives[CYLCacheControlMaxAge] == nil && !hasExpires {
+            if directives[kCYLCacheControlMaxAge] == nil && !hasExpires {
                 return false
             }
         case 404, 405, 410:
             // 这些负面响应也可以缓存，如果服务器指示
-            if directives[CYLCacheControlMaxAge] == nil && !hasExpires && directives[CYLCacheControlPublic] == nil {
+            if directives[kCYLCacheControlMaxAge] == nil && !hasExpires && directives[kCYLCacheControlPublic] == nil {
                 return false
             }
         default:
             // 其他状态码默认不可缓存，除非显式允许
-            if directives[CYLCacheControlPublic] == nil {
+            if directives[kCYLCacheControlPublic] == nil {
                 return false
             }
         }
 
         // 如果响应包含 Vary: *，则不能缓存 (RFC 7231 Section 7.1.4)
-        if response.value(forHTTPHeaderField: CYLHTTPHeaderVary) == "*" {
+        if response.value(forHTTPHeaderField: kCYLHTTPHeaderVary) == "*" {
             return false
         }
 
@@ -147,31 +147,31 @@ extension CachedURLResponse {
     }
 
     /// 根据HTTP响应创建一个CachedURLResponse实例；不可缓存时返回nil。
-    static func cyl_cachedResponse(httpResponse response: HTTPURLResponse,
+    static func cylCachedResponse(httpResponse response: HTTPURLResponse,
                                    data: Data,
                                    httpVersion: String?,
                                    originalRequest: URLRequest) -> CachedURLResponse? {
-        if !cyl_isResponseCacheable(response) {
+        if !cylIsResponseCacheable(response) {
             return nil
         }
 
         var userInfo: [AnyHashable: Any] = [:]
-        userInfo[CYLUserInfoKeyStorageTimestamp] = NSNumber(value: Date().timeIntervalSince1970)
+        userInfo[kCYLUserInfoKeyStorageTimestamp] = NSNumber(value: Date().timeIntervalSince1970)
 
-        if let date = response.value(forHTTPHeaderField: CYLHTTPHeaderDate), !date.isEmpty {
-            userInfo[CYLUserInfoKeyOriginalDateHeader] = date
+        if let date = response.value(forHTTPHeaderField: kCYLHTTPHeaderDate), !date.isEmpty {
+            userInfo[kCYLUserInfoKeyOriginalDateHeader] = date
         }
-        if let expires = response.value(forHTTPHeaderField: CYLHTTPHeaderExpires), !expires.isEmpty {
-            userInfo[CYLUserInfoKeyOriginalExpiresHeader] = expires
+        if let expires = response.value(forHTTPHeaderField: kCYLHTTPHeaderExpires), !expires.isEmpty {
+            userInfo[kCYLUserInfoKeyOriginalExpiresHeader] = expires
         }
         if let httpVersion, !httpVersion.isEmpty {
-            userInfo[CYLUserInfoKeyOriginalHTTPVersion] = httpVersion
+            userInfo[kCYLUserInfoKeyOriginalHTTPVersion] = httpVersion
         }
-        userInfo[CYLUserInfoKeyOriginalStatusCode] = NSNumber(value: response.statusCode)
+        userInfo[kCYLUserInfoKeyOriginalStatusCode] = NSNumber(value: response.statusCode)
 
         // 存储Vary头和对应的请求头值，用于后续缓存匹配验证
-        if let varyHeader = response.value(forHTTPHeaderField: CYLHTTPHeaderVary), !varyHeader.isEmpty, varyHeader != "*" {
-            userInfo[CYLUserInfoKeyVaryHeader] = varyHeader
+        if let varyHeader = response.value(forHTTPHeaderField: kCYLHTTPHeaderVary), !varyHeader.isEmpty, varyHeader != "*" {
+            userInfo[kCYLUserInfoKeyVaryHeader] = varyHeader
 
             // 提取并存储Vary指定的请求头值
             var varyValues: [String: String] = [:]
@@ -181,9 +181,9 @@ extension CachedURLResponse {
                     continue
                 }
                 varyValues[trimmed.lowercased()] = originalRequest.value(forHTTPHeaderField: trimmed)
-                    ?? CYLMissingVaryHeaderSentinel
+                    ?? kCYLMissingVaryHeaderSentinel
             }
-            userInfo[CYLUserInfoKeyVaryValues] = varyValues
+            userInfo[kCYLUserInfoKeyVaryValues] = varyValues
         }
 
         var immutable: HTTPURLResponse?
@@ -201,63 +201,63 @@ extension CachedURLResponse {
     }
 
     /// 检查此缓存的响应是否仍然可用 (基于HTTP规范检查Cache-Control, Expires等)
-    func cyl_isResponseStillFresh(for request: URLRequest?) -> Bool {
+    func cylIsResponseStillFresh(for request: URLRequest?) -> Bool {
         // 检查请求中是否有强制不使用缓存的指令
         if let request {
-            let reqDirectives = cylParseCacheControlDirectives(request.value(forHTTPHeaderField: CYLHTTPHeaderCacheControl))
-            if reqDirectives[CYLCacheControlNoCache] != nil { // 请求要求不使用缓存，直接联系服务器
+            let reqDirectives = cylParseCacheControlDirectives(request.value(forHTTPHeaderField: kCYLHTTPHeaderCacheControl))
+            if reqDirectives[kCYLCacheControlNoCache] != nil { // 请求要求不使用缓存，直接联系服务器
                 return false
             }
-            if request.value(forHTTPHeaderField: CYLHTTPHeaderPragma) == CYLCacheControlNoCache { // HTTP/1.0
+            if request.value(forHTTPHeaderField: kCYLHTTPHeaderPragma) == kCYLCacheControlNoCache { // HTTP/1.0
                 return false
             }
             // max-age=0 in request also means revalidate
-            if reqDirectives[CYLCacheControlMaxAge] == "0" {
+            if reqDirectives[kCYLCacheControlMaxAge] == "0" {
                 return false // 必须重新验证
             }
         }
 
-        let directives = cyl_cacheControlDirectives()
+        let directives = cylCacheControlDirectives()
 
         // 如果响应中有 no-cache，则它从不是新鲜的，总需要验证
-        if directives[CYLCacheControlNoCache] != nil {
+        if directives[kCYLCacheControlNoCache] != nil {
             return false
         }
 
-        return cyl_currentAge() < cyl_freshnessLifetime()
+        return cylCurrentAge() < cylFreshnessLifetime()
     }
 
     /// 指示此缓存条目是否包含 no-cache：可以存储，但每次使用前必须与服务器重新验证。
-    func cyl_requiresRevalidation() -> Bool {
-        return cyl_cacheControlDirectives()[CYLCacheControlNoCache] != nil
+    func cylRequiresRevalidation() -> Bool {
+        return cylCacheControlDirectives()[kCYLCacheControlNoCache] != nil
     }
 
     /// 指示此缓存条目是否包含 must-revalidate。
-    func cyl_mustRevalidate() -> Bool {
-        return cyl_cacheControlDirectives()[CYLCacheControlMustRevalidate] != nil
+    func cylMustRevalidate() -> Bool {
+        return cylCacheControlDirectives()[kCYLCacheControlMustRevalidate] != nil
     }
 
     /// ETag值，用于条件请求 (If-None-Match)
-    func cyl_etag() -> String? {
-        return cyl_httpResponse?.value(forHTTPHeaderField: CYLHTTPHeaderETag)
+    func cylETag() -> String? {
+        return cylHttpResponse?.value(forHTTPHeaderField: kCYLHTTPHeaderETag)
     }
 
     /// Last-Modified值，用于条件请求 (If-Modified-Since)
-    func cyl_lastModified() -> String? {
-        return cyl_httpResponse?.value(forHTTPHeaderField: CYLHTTPHeaderLastModified)
+    func cylLastModified() -> String? {
+        return cylHttpResponse?.value(forHTTPHeaderField: kCYLHTTPHeaderLastModified)
     }
 
     /// 使用304响应的新HTTP头更新此缓存响应的元数据，数据和存储策略保持不变。
-    func cyl_updatedResponse(headersFrom304 newHeaders: [String: String]) -> CachedURLResponse? {
-        guard let original = cyl_httpResponse, let url = original.url else {
+    func cylUpdatedResponse(headersFrom304 newHeaders: [String: String]) -> CachedURLResponse? {
+        guard let original = cylHttpResponse, let url = original.url else {
             return self // 无法处理
         }
         var updatedHeaders = cylImmutableHTTPHeaderFields(original.allHeaderFields)
 
         // 根据RFC 7232 Section 4.1, 304响应应包含这些头，如果它们在200 OK中会出现
         let headersToUpdateFrom304 = [
-            CYLHTTPHeaderCacheControl, CYLHTTPHeaderDate, CYLHTTPHeaderETag,
-            CYLHTTPHeaderExpires, CYLHTTPHeaderLastModified, CYLHTTPHeaderVary,
+            kCYLHTTPHeaderCacheControl, kCYLHTTPHeaderDate, kCYLHTTPHeaderETag,
+            kCYLHTTPHeaderExpires, kCYLHTTPHeaderLastModified, kCYLHTTPHeaderVary,
             "Content-Location",
         ]
 
@@ -270,8 +270,8 @@ extension CachedURLResponse {
         }
 
         // HTTP 版本和状态码应来自原始缓存的响应
-        let httpVersion = userInfo?[CYLUserInfoKeyOriginalHTTPVersion] as? String ?? "HTTP/1.1"
-        var statusCode = (userInfo?[CYLUserInfoKeyOriginalStatusCode] as? NSNumber)?.intValue ?? 0
+        let httpVersion = userInfo?[kCYLUserInfoKeyOriginalHTTPVersion] as? String ?? "HTTP/1.1"
+        var statusCode = (userInfo?[kCYLUserInfoKeyOriginalStatusCode] as? NSNumber)?.intValue ?? 0
         if statusCode == 0 { statusCode = original.statusCode }
         if statusCode == 0 { statusCode = 200 } // 如果都找不到，默认200
 
@@ -282,12 +282,12 @@ extension CachedURLResponse {
 
         // 更新userInfo中的时间戳和可能的Date/Expires头
         var updatedUserInfo = userInfo ?? [:]
-        updatedUserInfo[CYLUserInfoKeyStorageTimestamp] = NSNumber(value: Date().timeIntervalSince1970)
-        if let date = newHeaders[CYLHTTPHeaderDate] {
-            updatedUserInfo[CYLUserInfoKeyOriginalDateHeader] = date
+        updatedUserInfo[kCYLUserInfoKeyStorageTimestamp] = NSNumber(value: Date().timeIntervalSince1970)
+        if let date = newHeaders[kCYLHTTPHeaderDate] {
+            updatedUserInfo[kCYLUserInfoKeyOriginalDateHeader] = date
         }
-        if let expires = newHeaders[CYLHTTPHeaderExpires] {
-            updatedUserInfo[CYLUserInfoKeyOriginalExpiresHeader] = expires
+        if let expires = newHeaders[kCYLHTTPHeaderExpires] {
+            updatedUserInfo[kCYLUserInfoKeyOriginalExpiresHeader] = expires
         }
 
         return CachedURLResponse(response: synthesized,
@@ -297,9 +297,9 @@ extension CachedURLResponse {
     }
 
     /// 根据RFC 7234检查缓存响应的Vary头是否与给定请求匹配。
-    func cyl_matchesVaryHeaders(for request: URLRequest) -> Bool {
-        guard let varyHeader = userInfo?[CYLUserInfoKeyVaryHeader] as? String,
-              let storedVaryValues = userInfo?[CYLUserInfoKeyVaryValues] as? NSDictionary else {
+    func cylMatchesVaryHeaders(for request: URLRequest) -> Bool {
+        guard let varyHeader = userInfo?[kCYLUserInfoKeyVaryHeader] as? String,
+              let storedVaryValues = userInfo?[kCYLUserInfoKeyVaryValues] as? NSDictionary else {
             return true
         }
 
@@ -314,7 +314,7 @@ extension CachedURLResponse {
             }
             let requestValue = request.value(forHTTPHeaderField: trimmed)
 
-            if stored == CYLMissingVaryHeaderSentinel {
+            if stored == kCYLMissingVaryHeaderSentinel {
                 if requestValue != nil {
                     return false
                 }
