@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
+
+- **Context:** open PRs #18 to #21, all draft. Written after the work started, not before.
+- **Prompts (verbatim) / 原文:** "阅读所有open pr的评论区， 提取todo，完成todo项"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154049716098"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154064145003".
+- **English:** Read the comments of every open PR, extract the TODOs and complete them; fix the two failing SonarCloud checks.
+- **Rubric:** 100 = the checklist on #20 is done with evidence, both checks are green, owner-only items are listed. 60 = the checklist is done.
+- **Status / 状态:** 90. #20's checklist is done and its check is green; #21's fix is pushed with a documented false positive. Owner items stay in #18. #21's own unverified Android items are not done.
+
 ## TODO (2026-12-17): review PR #19, wrapper protocols covering the CYLCurl interfaces
 
 - **Context:** `CYLNetworkEngine` exposes only `name` and `data(for:completion:)`; the CYLCurl interfaces in
