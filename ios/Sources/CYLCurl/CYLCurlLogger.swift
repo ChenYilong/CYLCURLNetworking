@@ -9,7 +9,7 @@
 import Foundation
 
 /// libcurl 引擎的 SDK 版本
-public let CYLCURL_SDK_VERSION = "1.5.7"
+public let kCYLCurlSDKVersion = "1.5.7"
 
 // 日志级别枚举
 @objc(CYLCurlLogLevel)

@@ -32,7 +32,7 @@ public enum CYLURLSessionEngine: CYLSendOnlyNetworkEngine {
     private static let session = URLSession(configuration: .ephemeral)
 
     public static func makeConfiguration() -> any CYLNetworkEngineConfiguration { CYLNetworkConfiguration() }
-    public static func configure(_ configuration: any CYLNetworkEngineConfiguration) throws { throw unsupported("configure(_:)") }
+    public static func configure(_: any CYLNetworkEngineConfiguration) throws { throw unsupported("configure(_:)") }
     public static func data(for request: URLRequest, completion: @escaping @Sendable (Data?, Int, Error?) -> Void) {
         session.dataTask(with: request) { data, response, error in
             completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)

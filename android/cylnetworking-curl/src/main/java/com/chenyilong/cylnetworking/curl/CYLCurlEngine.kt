@@ -41,10 +41,8 @@ class CYLCurlEngine @JvmOverloads constructor(
                 CYLCurlNative.create().also { handle = it }
             }
             val result = try {
-                CYLCurlNative.perform(
-                    handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes,
-                    options.connectTimeoutMillis, options.followRedirects, ca,
-                )
+                CYLCurlNative.configure(handle, options.connectTimeoutMillis, options.followRedirects, ca)
+                CYLCurlNative.perform(handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes)
             } finally {
                 synchronized(lock) {
                     CYLCurlNative.destroy(handle)
@@ -146,8 +144,10 @@ internal object CYLCurlNative {
     /** curl's version line, for example `libcurl/8.17.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
     @JvmStatic external fun version(): String
 
+    /** The options of the handle's request; call before [perform]. */
+    @JvmStatic external fun configure(handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?)
+
     @JvmStatic external fun perform(
         handle: Long, url: String, method: String, headers: Array<String>, body: ByteArray?,
-        connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?,
     ): Array<Any?>
 }

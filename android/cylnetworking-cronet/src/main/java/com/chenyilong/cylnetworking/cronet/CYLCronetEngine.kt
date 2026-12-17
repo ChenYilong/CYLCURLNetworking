@@ -43,7 +43,7 @@ class CYLCronetEngine : CYLNetworkEngine {
             request.headers.forEach { (name, value) -> builder.addHeader(name, value) }
             request.body?.let { body ->
                 // Cronet refuses a body without Content-Type; the same default as CYLCronet.request.
-                if (request.headers["Content-Type"] == null) builder.addHeader("Content-Type", "application/octet-stream")
+                if (request.headers[CONTENT_TYPE] == null) builder.addHeader(CONTENT_TYPE, "application/octet-stream")
                 builder.setUploadDataProvider(UploadDataProviders.create(body.bytes), executor)
             }
             synchronized(lock) {
@@ -127,7 +127,7 @@ class CYLCronetEngine : CYLNetworkEngine {
                 code = info.httpStatusCode,
                 message = info.httpStatusText ?: "",
                 headers = headers,
-                body = CYLResponseBody(headers["Content-Type"], body),
+                body = CYLResponseBody(headers[CONTENT_TYPE], body),
                 url = info.url,
                 protocol = info.negotiatedProtocol ?: "",
                 engine = name,
@@ -136,6 +136,8 @@ class CYLCronetEngine : CYLNetworkEngine {
     }
 
     private companion object {
+        const val CONTENT_TYPE = "Content-Type"
+
         val executor: Executor = Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "CYLCronetEngine").apply { isDaemon = true }
         }
