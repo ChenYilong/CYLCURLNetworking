@@ -3,7 +3,14 @@
 ## TODO (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
 
 - **Context:** branch `chore/owner-tasks-4`. No other session was seen editing this repository.
-- **Prompt (verbatim excerpts) / 原文:** "执行git 操作前，必须全文阅读git 对应的tag文件。再进行git操作。尽可能，标注下平台比如iOSAndroid等信息…如果匹配不了，就不标注。" and "版本规则同时应用到 .claude-plugin/plugin.json 里的版本号…让代码库，代码镜像库，代码镜像库skills 版本，都保持一致，的前提下与CYLTabBar 版本号保持一致。"
+- **Prompt (verbatim, as resent; the resend left out the earlier example / WebView / CYL* rules) / 原文:**
+  > 到本项目instructions 相关文件（可能包含根目录的agent Claude文件instructions 文件， 首先确认下面内容的归类。如果agent Claude文件文件超出每个文件200行限制，则优先放入docs 里的instructions文件夹合适文件，）以及skills相关文件，以及 learn-codebase相关文件， (docs/learn-codebase/README.md 如果没有就新增文件保证写入成功，全英文写入，并且在本次任务中就执行一次下面的指令：
+  >
+  > 执行git 操作前，必须全文阅读git 对应的tag文件。再进行git操作。
+  >
+  > 尽可能 ， 标注下平台比如iOSAndroid等信息， 你需要更具本任务的信息匹配， 如果匹配不了 ，就不标注。
+  >
+  > ci cd tag 更新， 追加以下规则， 更新发布脚本时候， 要求 版本规则同时 应用到 .claude-plugin/plugin.json 里的版本号， 让 该版本号也与 CYLTabBar 的版本号关联。 同时更新skills 的时候也需要更新，skills内版本号， 让代码库， 代码镜像库， 代码镜像库skills 版本， 都保持一致， 的前提下与CYLTabBar 版本号保持一致。
 - **English:** read the git rules before any git operation; label the platform where known; one version for the code, the mirror, the skills and `plugin.json`, tied to the CYLTabBarController floor.
 - **Rubric:** 100 = rules written and scripts enforce them, checked, merged, mirror synced. 60 = in a pull request, checked.
 - **Status / 状态:** TODO (60). Scratch checks passed; waiting for merge and the mirror sync.

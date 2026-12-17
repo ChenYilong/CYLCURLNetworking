@@ -9,8 +9,9 @@
 # Env: CYL_MIRROR_URL (default: the real mirror; set it inline to a local bare repository for a dry run),
 #      CYL_MIRROR_TOKEN (contents: write on the mirror only; goes into a header, never into a URL or the log),
 #      CYL_MIRROR_BRANCH (mirror branch to write; default: the source branch name),
-#      CYL_MIRROR_TAG (also tag the mirror commit; it must equal the plugin and skill version of the source, and an
-#      existing tag is an error: tags are never moved).
+#      CYL_MIRROR_TAG (also tag the mirror commit; the source must have the same tag on the copied commit, and an
+#      existing mirror tag is an error: tags are never moved).
+# Every sync fails unless plugin.json and the skill carry the code version.
 set -euo pipefail
 
 BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
@@ -37,11 +38,18 @@ for extra in skills .claude-plugin; do
 done
 git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
 
-# One version for the code, the mirror and the skills: a mirror tag must be the plugin's and the skill's version.
+# One version for the code, the mirror, the skills and the plugin: every sync checks it.
+CODE="$(git show "$SHA:packages/react-native/package.json" | sed -nE 's/^[[:space:]]*"version": "([^"]+)".*/\1/p')"
+if [ -z "$CODE" ] || ! grep -q "\"version\": \"$CODE\"" "$WORK/archive/.claude-plugin/plugin.json" ||
+    ! grep -qF "This skill describes version $CODE" "$WORK/archive/skills/cylcurlnetworking/SKILL.md"; then
+    echo "error: plugin.json or the skill differs from the code version '$CODE' of $BRANCH; nothing pushed" >&2
+    exit 1
+fi
 if [ -n "$TAG" ]; then
-    if ! grep -q "\"version\": \"$TAG\"" "$WORK/archive/.claude-plugin/plugin.json" ||
-        ! grep -qF "This skill describes version $TAG" "$WORK/archive/skills/cylcurlnetworking/SKILL.md"; then
-        echo "error: tag $TAG differs from the plugin or skill version of $BRANCH; nothing pushed" >&2
+    # A mirror tag names a release: the same tag must exist here and point at the commit being copied.
+    "${GIT[@]}" fetch -q origin --tags
+    if [ "$TAG" != "$CODE" ] || [ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" != "$SHA" ]; then
+        echo "error: tag $TAG is not the release of $SHA (code version $CODE); nothing pushed" >&2
         exit 1
     fi
 fi

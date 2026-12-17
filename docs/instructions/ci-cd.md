@@ -23,7 +23,8 @@ When a task needs build or test results, use these in order; GitHub CI is the la
   the skills and plugin in both carry the same version, and the floor above applies to it:
   - `.claude-plugin/plugin.json` `version` and the version lines in `skills/cylcurlnetworking/SKILL.md` are written
     by `bump.py` (a release) and checked by `run.sh publish`.
-  - A change to the skills never picks its own version: the skills keep the version in `plugin.json`, and a new number
-    comes only from `run.sh prepare <version>`. Do not edit a version by hand.
-  - A mirror tag must equal that version; `scripts/sync-spm-mirror.sh` refuses any other.
+  - When a skill changes, its version line and `plugin.json` must still equal the code version. A new number comes
+    from `run.sh prepare <version>`, not from a hand edit.
+  - iOS (source mirror): every `scripts/sync-spm-mirror.sh` run refuses a source where the three differ, and a mirror
+    tag needs the same release tag on the copied commit.
 - Merging, tags, releases and publishing stay with the owner.

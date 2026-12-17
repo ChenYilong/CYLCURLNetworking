@@ -335,7 +335,7 @@ There is one skill, `cylcurlnetworking`, with one reference file per platform.
 | `scripts/verify-*`, known build or runtime problems | `references/troubleshooting.md` |
 | Release version, registries, which product to use | `SKILL.md` (version line, section 0) and `skills/README.md` |
 
-A skill states the version of `.claude-plugin/plugin.json`, the same as the code and the mirror ([ci-cd.md](../instructions/ci-cd.md)): a run that edits a skill does not change it; only a release does (`scripts/release/bump.py`). Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
+A skill states the version of `.claude-plugin/plugin.json`, the same as the code and the mirror ([ci-cd.md](../instructions/ci-cd.md)): a run that edits a skill keeps it equal; a release changes it (`scripts/release/bump.py`), and the mirror sync refuses a mismatch. Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
 
 ## 9. Sync to the mirror repository
 
