@@ -29,7 +29,9 @@ the CA file is read from the SwiftPM resource bundle. License: `ios/Sources/CYLC
 
 ## Not done / 未完成
 
-- [ ] No request was sent: both variants only built for `generic/platform=iOS`. / 仅编译通过，未发过请求。
+- [x] libcurl: one GET to `https://example.com` returned status 200 on an iOS 27.2 simulator (2026-12-17). / libcurl 在模拟器上请求返回 200。
+- [ ] Cronet through `CYLNetworkEngine` was only built, no request sent. / Cronet 仅编译通过，未发请求。
+- [ ] Owner: the prebuilt `libcurl.a` (byte-identical to upstream's public file) has the upstream builder's home folder path in its debug strings. Keep it, or rebuild from source. / 预编译库的调试信息里含上游构建者的主目录路径（与上游公开文件一致），由所有者决定保留或重新编译。
 - [ ] `CYLCURLNetworking` (the Alamofire-like API) still always uses Cronet. / 上层 API 仍固定使用 Cronet。
 - [ ] Host mapping (HTTPDNS) is not in `CYLNetworkEngine`; use each engine's own API. / 统一入口未含 HTTPDNS。
 - [ ] HTTP/3 build of libcurl; a build script that reproduces the xcframework here. / libcurl 的 HTTP/3 版本与本仓库内的构建脚本。

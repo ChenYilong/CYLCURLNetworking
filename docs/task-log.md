@@ -281,6 +281,7 @@
 
 ## TODO (2026-12-17): two engines behind package traits (libcurl default, Cronet)
 
-- **Prompt (summary):** package the Cronet code as one sub-library and add a libcurl one, switchable by SwiftPM traits, libcurl by default; SwiftPM only. Original request (Chinese): "阅读文档，开始新的双端方案整合，新建pr。"
+- **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。"
+- **[EN]** Package the Cronet code as one sub-library and add a libcurl one, switchable by SwiftPM traits, libcurl by default; SwiftPM only.
 - **Rubric:** 100 = both engines build and send a request, the upper API can use either, CYLWebViewController uses them, docs done. 60 = both trait variants build, licenses kept, pull request open.
 - **Status:** TODO (60). Open items: `docs/Network-Engines.md`, "Not done"; then the web side in CYLWebViewController.
