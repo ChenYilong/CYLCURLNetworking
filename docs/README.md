@@ -29,4 +29,5 @@
 
 Network engines (libcurl or Cronet, chosen by trait) / 网络引擎: [Network-Engines.md](Network-Engines.md)
 
+Wrapper protocols over the engines (review of PR 19) / 引擎封装层协议: [Network-Engine-Protocols.md](Network-Engine-Protocols.md)  
 Android network engines (OkHttp-style API; OkHttp, libcurl or Cronet) / Android 网络引擎: [Network-Engines-Android.md](Network-Engines-Android.md)

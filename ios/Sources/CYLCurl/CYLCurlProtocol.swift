@@ -184,6 +184,13 @@ private enum CYLCurlGlobal {
     // 以下状态只在 lock 内访问
     nonisolated(unsafe) private static var _requestInterceptEnabled = true
     nonisolated(unsafe) private static var _metricsObserver: CYLCurlTransactionMetricsObserverBlock?
+    nonisolated(unsafe) private static var _builtInCookieStorageEnabled = true
+
+    // 全局内置Cookie存储开关
+    static var builtInCookieStorageEnabled: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return _builtInCookieStorageEnabled }
+        set { lock.lock(); defer { lock.unlock() }; _builtInCookieStorageEnabled = newValue }
+    }
 
     // 全局请求拦截开关
     static var requestInterceptEnabled: Bool {
@@ -416,6 +423,21 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     @objc(isRequestInterceptEnabled)
     open class func isRequestInterceptEnabled() -> Bool {
         return CYLCurlGlobal.requestInterceptEnabled
+    }
+
+    // 设置是否启用内置Cookie存储（全局，默认启用）。关闭后不再从 HTTPCookieStorage.shared 读取或写入 Cookie，
+    // 请求中的 Cookie 头部由调用方自行处理。
+    // [EN] Built-in cookie storage (global, on by default). Off: cookies are neither read from nor written to
+    // HTTPCookieStorage.shared; the caller handles the Cookie header itself.
+    @objc(setBuiltInCookieStorageEnabled:)
+    open class func setBuiltInCookieStorageEnabled(_ enabled: Bool) {
+        CYLCurlGlobal.builtInCookieStorageEnabled = enabled
+        cylLogInfo("EC-Protocol", enabled ? "Built-in cookie storage enabled" : "Built-in cookie storage disabled")
+    }
+
+    @objc(isBuiltInCookieStorageEnabled)
+    open class func isBuiltInCookieStorageEnabled() -> Bool {
+        return CYLCurlGlobal.builtInCookieStorageEnabled
     }
 
     // MARK: - 日志相关方法
@@ -1171,7 +1193,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 无代理时才需要提前解析域名
         let shouldRequestDirectly = (proxyServer ?? "").isEmpty
-        if configuration.dnsResolver != nil && shouldRequestDirectly {
+        if (configuration.dnsResolver != nil || configuration.dnsResolveHandler != nil) && shouldRequestDirectly {
             let startTime = Date().timeIntervalSince1970
             if preResolveDomain(easyHandle) {
                 resolveDomainTimeInterval = Date().timeIntervalSince1970 - startTime
@@ -1180,7 +1202,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 设置cookie
-        if let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
+        if CYLCurlGlobal.builtInCookieStorageEnabled,
+           let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
             cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIE, cookieString)
         }
 
@@ -1258,7 +1281,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         cylLogInfo("EC-DNS", "Using custom DNS resolver for domain: \(host)")
 
         let startTime = CFAbsoluteTimeGetCurrent()
-        let address = resolvedConfiguration.dnsResolver?.resolveDomain(host)
+        let address = resolvedConfiguration.dnsResolver.map { $0.resolveDomain(host) }
+            ?? resolvedConfiguration.dnsResolveHandler?(host)
         let endTime = CFAbsoluteTimeGetCurrent()
 
         let resolutionTime = (endTime - startTime) * 1000 // 转换为毫秒
@@ -1378,7 +1402,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 let value = line.substring(from: delimiter.location + delimiter.length)
 
                 // 设置cookie
-                if key.caseInsensitiveCompare("set-cookie") == .orderedSame {
+                if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled {
                     CYLCurlCookieStorage.shared.setCookie(string: value, for: frozenRequest.url)
                     cylLogDebug("EC-Response", "Cookie set: \(value)")
                 }
@@ -1610,6 +1634,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         sessionConfig.protocolClasses = protocols
 
         cylLogInfo("EC-MultiInstance", "Installed configuration \(configID) into session")
+    }
+
+    /// 替换默认配置（`sharedSession` 拦截及未安装配置的请求使用），传入的配置会被复制
+    /// [EN] Replaces the default configuration (used by `sharedSession` interception and by requests without an
+    /// installed configuration). The configuration is copied.
+    @objc(setDefaultConfiguration:)
+    open class func setDefaultConfiguration(_ configuration: CYLCurlConfiguration) {
+        _ = CYLCurlGlobal.setup
+        CYLCurlConfigurationManager.shared.defaultConfiguration = configuration.copy()
     }
 
     /// 获取当前默认配置

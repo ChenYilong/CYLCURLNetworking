@@ -16,8 +16,21 @@ CYLNetworkEngine.data(for: request) { data, status, error in }
 | | libcurl (default) | Cronet |
 |:---|:---|:---|
 | Product on its own | `CYLCurl` (`NSURLProtocol`) | `CYLCronet` |
-| Before the first request | nothing | `CYLCronet.start(options:)` |
+| Before the first request | nothing | `CYLNetworkEngine.current.configure(_:)` or `CYLCronet.start(options:)` |
 | Protocols | HTTP/1.1, HTTP/2 | HTTP/2, QUIC |
+
+[EN] The settings of both engines go through protocols (`CYLNetworkEngineProtocol`, `CYLNetworkEngineConfiguration`,
+`CYLNetworkDNSResolving`, `CYLNetworkTransactionMetrics`, `CYLNetworkLogging`): [Network-Engine-Protocols.md](Network-Engine-Protocols.md).
+[CN] 两个引擎的配置都经由协议设置，见 [Network-Engine-Protocols.md](Network-Engine-Protocols.md)。
+
+```swift
+let engine = CYLNetworkEngine.current               // CYLCurlEngine or CYLCronetEngine / 由 trait 决定
+let configuration = engine.makeConfiguration()
+configuration.dnsResolver = MyHTTPDNSResolver()     // CYLNetworkDNSResolving
+configuration.connectTimeoutInterval = 3            // libcurl only; Cronet throws unsupported / 仅 libcurl
+try engine.configure(configuration)
+CYLNetworkEngine.data(for: request) { data, status, error in }
+```
 
 [EN] Android: an OkHttp-style client over OkHttp (default), libcurl or Cronet, see [Network-Engines-Android.md](Network-Engines-Android.md).
 [CN] Android 端：OkHttp 风格接口，引擎可选 OkHttp（默认）、libcurl、Cronet，见 [Network-Engines-Android.md](Network-Engines-Android.md)。
@@ -44,10 +57,10 @@ the CA file is read from the SwiftPM resource bundle, and the Objective-C source
 ## Not done / 未完成
 
 - [x] libcurl: one GET to `https://example.com` returned status 200 on an iOS 27.2 simulator (2026-12-17). / libcurl 在模拟器上请求返回 200。
-- [ ] Cronet through `CYLNetworkEngine` was only built, no request sent. / Cronet 仅编译通过，未发请求。
+- [x] Cronet through `CYLNetworkEngine`: one request with a `dnsResolver` returned 200 from a local TLS server on an iOS 26.1 simulator (2026-12-17). / Cronet 经统一入口请求返回 200。
 - [x] `libcurl.a` rebuilt from source with `scripts/build-libcurl.sh` (curl 8.17.0, nghttp2, Secure Transport): no local paths, same symbols as the old file. / 已从源码重新编译，不含本地路径。
 - [ ] Squash-merge this branch so the old binary leaves the history. / 请用 squash 合并，使旧二进制不进入历史。
 - [ ] `CYLCURLNetworking` (the Alamofire-like API) still always uses Cronet. / 上层 API 仍固定使用 Cronet。
-- [ ] Host mapping (HTTPDNS) is not in `CYLNetworkEngine`; use each engine's own API. / 统一入口未含 HTTPDNS。
+- [x] Host mapping (HTTPDNS) in `CYLNetworkEngine`: `CYLNetworkEngineConfiguration.dnsResolver` (libcurl: `CURLOPT_RESOLVE`; Cronet: a `resolve` header per request). / 统一入口已支持 HTTPDNS。
 - [ ] HTTP/3 build of libcurl. / libcurl 的 HTTP/3 版本。
 - [ ] Release note: the package now needs Swift tools 6.1. / 需要 Swift tools 6.1。

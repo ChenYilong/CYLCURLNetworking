@@ -1,3 +1,5 @@
+// libcurl engine only; skipped when the package is built with the Cronet trait.
+#if libcurl && !Cronet
 import XCTest
 import CYLNetworkEngine
 import CYLCurl
@@ -159,3 +161,4 @@ final class CYLCurlTests: XCTestCase {
         wait(for: [done], timeout: 20)
     }
 }
+#endif

@@ -1,5 +1,31 @@
 # Task log
 
+## DONE (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
+
+- **Context:** open PRs #18 to #21, all draft. Written after the work started, not before.
+- **Prompts (verbatim) / 原文:** "阅读所有open pr的评论区， 提取todo，完成todo项"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154049716098"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154064145003".
+- **English:** Read the comments of every open PR, extract the TODOs and complete them; fix the two failing SonarCloud checks.
+- **Rubric:** 100 = the checklist on #20 is done with evidence, both checks are green, owner-only items are listed. 60 = the checklist is done.
+- **Status / 状态:** 90. #20's checklist is done and its check is green; #21's fix is pushed with a documented false positive. Owner items stay in #18. #21's own unverified Android items are not done.
+
+## TODO (2026-12-17): review PR #19, wrapper protocols covering the CYLCurl interfaces
+
+- **Context:** `CYLNetworkEngine` exposes only `name` and `data(for:completion:)`; the CYLCurl interfaces in
+  CYLWebViewController `docs/nativevsweb.md` cannot be reached through it.
+- **Prompt (verbatim):** 在cylcurl 的pr #19 新开分支，提交review意见，追加以下review评论。要求iOS端的wrapper层新增接口，覆盖
+  curl层相关接口要求，该要求根据 cylweb里的文档 docs/nativevsweb.md里面的接口介绍，这些接口需要在wrapper层基于面向协议开发的思路，完整覆盖
+- **Prompt (English):** On a new branch from PR #19, submit review comments: the iOS wrapper layer adds interfaces covering
+  the curl layer's interfaces described in CYLWeb's `docs/nativevsweb.md`, fully, in a protocol-oriented design.
+- **Rubric:** 100 = review posted on PR #19, `docs/Network-Engine-Protocols.md` maps every interface of the note to a
+  protocol requirement, the protocols are implemented for both engines with a test per row. 60 = the review is posted and
+  the document covers every interface.
+- **Follow-up (verbatim):** 根据你刚创建的review以及文档，开始进一步编写代码
+- **Follow-up (English):** Following the review and document just created, start writing the code.
+- **Status:** 100. Review and document done (21 rows); protocols, both engines and the CYLCurl cookie switch written.
+  Verified on 2026-12-17 on an iOS 26.1 simulator: the build and tests under `libcurl` and `Cronet`, a build with no
+  trait, and a `CYLCronetEngine` request with a resolver. Evidence and limits: `docs/Network-Engine-Protocols.md`,
+  "Verification". The SonarCloud duplication was removed with `CYLSendOnlyNetworkEngine`.
+
 ## DONE (2026-12-15): add an agent skill for third-party integration
 
 - **Context:** integrators should be able to add the library by giving their coding agent a skill file.
