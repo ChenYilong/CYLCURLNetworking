@@ -37,6 +37,8 @@ let package = Package(
         .binaryTarget(name: "Cronet", path: "Binaries/ios/Cronet.xcframework"),
         .target(name: "CYLCronet", dependencies: ["Cronet"], path: "ios/Sources/CYLCronet"),
         .target(name: "CYLLocalProxy", path: "ios/Sources/CYLLocalProxy"),
+        // Sends real requests (example.com, httpbin.org): needs network.
+        .testTarget(name: "CYLCurlTests", dependencies: ["CYLNetworkEngine", "CYLCurl"], path: "ios/Tests/CYLCurlTests"),
         .testTarget(name: "CYLLocalProxyTests", dependencies: ["CYLLocalProxy"], path: "ios/Tests/CYLLocalProxyTests"),
     ],
     swiftLanguageModes: [.v5]
