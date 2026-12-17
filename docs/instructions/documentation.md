@@ -2,6 +2,8 @@
 
 - [`docs/README.md`](../README.md) is the index: every document has a row there.
 - Documents are bilingual (Chinese and English); agent rules and procedure documents are English only.
+- Label a rule or statement with its platform (iOS, Android, HarmonyOS, mini program, Flutter, React Native) when the
+  task or the code identifies it; otherwise add no label.
 - A new API, fix, limit or demo updates its document and `README.md` in the same change.
 - Screenshots and recordings are not committed here. They go to the image repository `ChenYilong/ChenYilong`, folder
   `CYLCURLNetworking/docs/assets`, and are linked as

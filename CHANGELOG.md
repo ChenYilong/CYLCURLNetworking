@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Claude plugin (`.claude-plugin/plugin.json`) and the skill carry the release version; a mirror tag must match it.
+  插件与 skill 使用发布版本号，镜像标签必须一致。
+
 - **[EN] BREAKING:** the Swift package needs Swift tools 6.1.
   **[CN]** 破坏性变更：Swift 包需要 Swift tools 6.1。
 - **[EN]** iOS: `CYLNetworkEngine`, one protocol-based API over libcurl (default, product `CYLCurl`) or Cronet, chosen

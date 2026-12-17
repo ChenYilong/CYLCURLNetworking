@@ -19,4 +19,11 @@ When a task needs build or test results, use these in order; GitHub CI is the la
   line; `run.sh prepare`, `run.sh publish` and the first job of `publish-registries.yml` run
   `scripts/release/check-version-floor.py <version>` and fail below it, also when the page cannot be read. Change the
   rule only when the owner says so.
+- **One version everywhere (owner, 2026-12-17).** The code repository, the source mirror `CYLCURLNetworking-Swift`, and
+  the skills and plugin in both carry the same version, and the floor above applies to it:
+  - `.claude-plugin/plugin.json` `version` and the version lines in `skills/cylcurlnetworking/SKILL.md` are written
+    by `bump.py` (a release) and checked by `run.sh publish`.
+  - A change to the skills never picks its own version: the skills keep the version in `plugin.json`, and a new number
+    comes only from `run.sh prepare <version>`. Do not edit a version by hand.
+  - A mirror tag must equal that version; `scripts/sync-spm-mirror.sh` refuses any other.
 - Merging, tags, releases and publishing stay with the owner.

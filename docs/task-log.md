@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
+
+- **Context:** branch `chore/owner-tasks-4`. No other session was seen editing this repository.
+- **Prompt (verbatim excerpts) / 原文:** "执行git 操作前，必须全文阅读git 对应的tag文件。再进行git操作。尽可能，标注下平台比如iOSAndroid等信息…如果匹配不了，就不标注。" and "版本规则同时应用到 .claude-plugin/plugin.json 里的版本号…让代码库，代码镜像库，代码镜像库skills 版本，都保持一致，的前提下与CYLTabBar 版本号保持一致。"
+- **English:** read the git rules before any git operation; label the platform where known; one version for the code, the mirror, the skills and `plugin.json`, tied to the CYLTabBarController floor.
+- **Rubric:** 100 = rules written and scripts enforce them, checked, merged, mirror synced. 60 = in a pull request, checked.
+- **Status / 状态:** TODO (60). Scratch checks passed; waiting for merge and the mirror sync.
+
 ## TODO (2026-12-17): run learn-codebase on the current code, update skills and READMEs, detailed integrator steps
 
 - **Context:** branch `chore/owner-tasks-4` (master plus its fixes). Guide: `docs/learn-codebase/README.md`. "Image repository" is read as the mirror `CYLCURLNetworking-Swift`.

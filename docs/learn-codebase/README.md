@@ -278,6 +278,8 @@ In findings tables, spell out the evidence for each row, for example "read only,
 
 ### 4.5 Stage, check, commit and push
 
+Before any git operation in a run, read [`../instructions/git.md`](../instructions/git.md) in full.
+
 1. Stage exact paths only, for example `git add docs/learn-codebase docs/task-log.md`. Do not use `git add .`.
 2. Check the list with `git diff --cached --name-status`. It must not contain `._*` files, settings files or backups.
 3. Run the scans of 4.2 and 4.3 again on the staged additions: `git diff --cached | grep '^+' | grep -niE -f <pattern file>`.
@@ -333,7 +335,7 @@ There is one skill, `cylcurlnetworking`, with one reference file per platform.
 | `scripts/verify-*`, known build or runtime problems | `references/troubleshooting.md` |
 | Release version, registries, which product to use | `SKILL.md` (version line, section 0) and `skills/README.md` |
 
-A skill states the version it was last checked against. Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
+A skill states the version of `.claude-plugin/plugin.json`, the same as the code and the mirror ([ci-cd.md](../instructions/ci-cd.md)): a run that edits a skill does not change it; only a release does (`scripts/release/bump.py`). Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
 
 ## 9. Sync to the mirror repository
 

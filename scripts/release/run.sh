@@ -47,6 +47,8 @@ publish)
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "master differs from origin"; exit 1; }
   [ -z "$(git tag -l "$version")" ] || { echo "tag $version exists; release a new version instead"; exit 1; }
   grep -q "\"version\": \"$version\"" packages/react-native/package.json
+  grep -q "\"version\": \"$version\"" .claude-plugin/plugin.json || { echo "plugin.json is not at $version"; exit 1; }
+  grep -qF "This skill describes version $version" skills/cylcurlnetworking/SKILL.md || { echo "the skill is not at $version"; exit 1; }
   [ -e "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" ]
   notes=$(mktemp /tmp/cylrelease-notes.XXXXXX)
   awk -v v="## $version" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$notes"

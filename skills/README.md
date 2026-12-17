@@ -44,7 +44,7 @@ Releases up to 0.3.0 do not have these. They are on `master` only, so pin a comm
 
 ## Step 1: pick the version
 
-Use a release tag, never the `master` branch (the unreleased engines above are the exception, pinned to a commit). The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app.
+Use a release tag, never the `master` branch (the unreleased engines above are the exception, pinned to a commit). The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app. The library, its mirror, this skill and the plugin are released under that same version.
 
 ## Step 2: install the skill
 

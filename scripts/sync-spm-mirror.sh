@@ -9,7 +9,8 @@
 # Env: CYL_MIRROR_URL (default: the real mirror; set it inline to a local bare repository for a dry run),
 #      CYL_MIRROR_TOKEN (contents: write on the mirror only; goes into a header, never into a URL or the log),
 #      CYL_MIRROR_BRANCH (mirror branch to write; default: the source branch name),
-#      CYL_MIRROR_TAG (also tag the mirror commit; an existing tag is an error: tags are never moved).
+#      CYL_MIRROR_TAG (also tag the mirror commit; it must equal the plugin and skill version of the source, and an
+#      existing tag is an error: tags are never moved).
 set -euo pipefail
 
 BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
@@ -35,6 +36,15 @@ for extra in skills .claude-plugin; do
     if git cat-file -e "$SHA:$extra" 2> /dev/null; then PATHS+=("$extra"); fi
 done
 git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
+
+# One version for the code, the mirror and the skills: a mirror tag must be the plugin's and the skill's version.
+if [ -n "$TAG" ]; then
+    if ! grep -q "\"version\": \"$TAG\"" "$WORK/archive/.claude-plugin/plugin.json" ||
+        ! grep -qF "This skill describes version $TAG" "$WORK/archive/skills/cylcurlnetworking/SKILL.md"; then
+        echo "error: tag $TAG differs from the plugin or skill version of $BRANCH; nothing pushed" >&2
+        exit 1
+    fi
+fi
 
 if "${MGIT[@]}" ls-remote --exit-code --heads "$MIRROR_URL" "$DEST" > /dev/null 2>&1; then
     "${MGIT[@]}" clone -q --depth 1 --branch "$DEST" "$MIRROR_URL" "$WORK/mirror"
