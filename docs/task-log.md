@@ -6,7 +6,8 @@
 - **Prompt (verbatim) / 原文:** "Keep on master / main branch.  Keep on current branch. Follow the instructions in the project documentation (docs/learn-codebase/README.md) to run the `learn-codebase` command on current branch. read code of current branch.. In accordance with this documentation, generate the learning outputs in the specified directory. Once generation is complete, update the files relating to ‘skills’ in the image repository, update the repository’s README, and provide detailed steps for integrators on how to use the ‘skills’ to integrate this project; the more detailed, the better."
 - **中文:** 按文档对当前代码运行 learn-codebase，输出到指定目录；完成后更新镜像仓库中与 skills 相关的文件和 README，给出尽量详细的集成步骤。
 - **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and checked. 60 = notes written, skills and READMEs updated in a pull request.
-- **Status / 状态:** TODO (60). Waiting: merge of PR #22 (then the mirror sync) and approval to commit the notes.
+- **Status / 状态:** TODO (90). Notes committed with approval; mirror `master` synced from this branch on the owner's request
+  (4b12977). Waiting: merge of PR #22, then one more sync from `master`.
 
 ## TODO (2026-12-17): merge PRs #18 to #21, track what is left on one branch, do it
 
