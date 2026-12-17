@@ -1,0 +1,108 @@
+# Android network engines / Android 网络引擎
+
+[EN] `CYLHttpClient` is an OkHttp-style client (`Builder`, `newCall`, `execute`, `enqueue`, `cancel`) whose network
+engine can be switched: OkHttp (default), libcurl or Cronet. It follows the iOS `CYLNetworkEngine`
+([Network-Engines.md](Network-Engines.md)), where a SwiftPM trait picks libcurl or Cronet. On Android, each optional
+engine is a separate artifact (like a trait: the app only ships the engines it adds), and the engine is chosen at run
+time with `Builder.engine(...)`.
+[CN] `CYLHttpClient` 是 OkHttp 风格的客户端（`Builder`、`newCall`、`execute`、`enqueue`、`cancel`），底层网络引擎可切换：
+OkHttp（默认）、libcurl、Cronet。思路与 iOS 的 `CYLNetworkEngine` 相同（iOS 用 SwiftPM trait 选择）。Android 上每个可选引擎是单独的
+artifact（相当于 trait：只打包加入的引擎），运行时用 `Builder.engine(...)` 切换。
+
+| | OkHttp (default / 默认) | libcurl | Cronet |
+|:---|:---|:---|:---|
+| Gradle module / artifact | `:cylnetworking` / `cyl-curl-networking` | `:cylnetworking-curl` / `cyl-curl-networking-engine-curl` | `:cylnetworking-cronet` / `cyl-curl-networking-engine-cronet` |
+| Engine class / 引擎类 | `CYLOkHttpEngine` | `CYLCurlEngine` | `CYLCronetEngine` |
+| Stack / 网络栈 | OkHttp 5.3.2 | curl 8.17.0, OpenSSL 3.5.9, nghttp2 (same curl and nghttp2 as iOS) | Cronet 155 (`CYLCronet`) |
+| Protocols / 协议 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2, QUIC |
+| Before the first request / 首次请求前 | nothing | nothing | `CYLCronet.start(context, options)` |
+| HTTPDNS | your `OkHttpClient`'s `Dns` | not yet / 暂无 | `CYLCronetOptions.hostMappings` |
+| Trusted CAs / 信任的 CA | the app's (network security config) | Android system CAs from `AndroidCAStore`, or the PEM you pass | the app's |
+| Connect timeout / 连接超时 | yes | yes | no (use `callTimeout`) |
+| ABIs | all | `arm64-v8a`, `armeabi-v7a`, `x86_64` | all of Cronet's |
+
+minSdk: 24 for all three. / 三者 minSdk 均为 24。
+
+## Usage / 用法
+
+```kotlin
+// settings.gradle.kts: maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
+implementation("io.github.chenyilong:cyl-curl-networking:0.3.0")                 // OkHttp, the default
+implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:0.3.0")     // optional: libcurl
+implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:0.3.0")   // optional: Cronet
+```
+
+> [EN] Not published yet: the artifacts come with the next release (`scripts/release/run.sh`). Until then, include the
+> modules from `android/` as Gradle projects.
+> [CN] 尚未发布，随下一个版本发布；在此之前请把 `android/` 下的模块作为 Gradle 子工程引入。
+
+```kotlin
+import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody
+
+val client = CYLHttpClient()                                                   // OkHttp
+val curl = client.newBuilder().engine(CYLCurlEngine()).build()                 // switch to libcurl, other settings kept
+CYLCronet.start(context)                                                       // once, before the Cronet engine
+val cronet = client.newBuilder().engine(CYLCronetEngine()).build()             // switch to Cronet
+
+val request = CYLRequest.Builder()
+    .url("https://example.com/api")
+    .header("Accept", "application/json")
+    .post("{\"a\":1}".toRequestBody("application/json"))
+    .build()
+
+val response = curl.newCall(request).execute()      // blocking: not on the main thread / 阻塞，勿在主线程
+println("${response.engine} ${response.protocol} ${response.code} ${response.body.string()}")
+
+cronet.newCall(request).enqueue(object : CYLCallback {
+    override fun onFailure(call: CYLCall, e: IOException) {}
+    override fun onResponse(call: CYLCall, response: CYLResponse) {}   // on the client's executor / 在 executor 线程
+})
+```
+
+`CYLHttpClient.Builder`: `engine`, `connectTimeout` (default 10 s), `callTimeout` (default none; every engine),
+`followRedirects` (default true; when false a 3xx comes back as it is), `executorService` (runs `enqueue` and its callbacks).
+
+## Behaviour / 行为
+
+- [EN] The body is read in full before `execute` returns or `onResponse` runs; there is no streaming.
+  [CN] 响应体在返回前已全部读入内存，不支持流式读取。
+- [EN] Bodies in gzip or deflate are decoded by every engine, and `Content-Encoding` / `Content-Length` are then removed
+  (as OkHttp does).
+  [CN] 三个引擎都会解压 gzip / deflate，并去掉 `Content-Encoding`、`Content-Length`（与 OkHttp 一致）。
+- [EN] Errors are `IOException`: `"Canceled"` after `cancel()`, `InterruptedIOException("timeout")` after `callTimeout`,
+  `"curl error <code>: <message>"` from libcurl (for example 60 for an untrusted certificate), `CronetException` from Cronet.
+  [CN] 错误均为 `IOException`：取消为 `"Canceled"`，超时为 `InterruptedIOException("timeout")`，libcurl 为 `curl error <code>`。
+- [EN] `response.protocol` is `http/1.1`, `h2` or `h3` (Cronet may give its own name, or an empty string).
+  [CN] `response.protocol` 为协商出的协议。
+- [EN] libcurl: a body without `Content-Type` is sent without one (curl would add a form type); `Expect: 100-continue` is
+  off. Cronet: a body without `Content-Type` is sent as `application/octet-stream` (Cronet requires one).
+  [CN] libcurl 不会自动添加表单类型；Cronet 必须有 `Content-Type`，缺省为 `application/octet-stream`。
+- [EN] libcurl does not use the app's network security config or user-added CAs: it trusts the system CAs (read once per
+  engine) or the PEM given to `CYLCurlEngine(caCertificatesPem)`. Cancel takes effect within about a second (curl's
+  progress callback).
+  [CN] libcurl 不读取 network security config 与用户安装的 CA，只信任系统 CA 或传入的 PEM；取消在约 1 秒内生效。
+
+## libcurl binary / libcurl 二进制
+
+[EN] `Binaries/android/libcurl/<ABI>/libcylcurl.so` and its headers are built from source by
+`scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, HTTP only,
+no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
+so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, nghttp2, OpenSSL).
+[CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。
+
+## Verification / 验证
+
+- [x] [EN] `:cylnetworking` unit tests on OkHttp against a local MockWebServer: 10 pass (GET, POST, redirects on and off,
+  gzip, enqueue, cancel, call timeout, run once, engine switch, request checks).
+  [CN] OkHttp 引擎 10 个本地单元测试通过。
+- [x] [EN] `:cylnetworking-curl` unit tests with the JNI bridge built against this computer's libcurl 8.5.0
+  (`scripts/verify-android/curl-host.sh`): 11 pass (the same cases, HTTPS over HTTP/2 with a given CA, an untrusted
+  certificate, connection refused, cancel within the call timeout).
+  [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过（验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制）。
+- [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its three ABIs.
+  [CN] 所有模块与 release AAR 编译通过。
+- [ ] [EN] Not run on a device or emulator (no emulator on the Linux machine used): the Android `libcylcurl.so`, the
+  system CA loading and the Cronet engine have not sent a request. `scripts/verify-android/run.sh` does not cover them yet.
+  [CN] 未在真机或模拟器上运行：Android 版 libcurl、系统 CA 读取与 Cronet 引擎都还没有实际发出请求。
+- [ ] HTTPDNS for the libcurl engine (`CURLOPT_RESOLVE` / `CURLOPT_CONNECT_TO`). / libcurl 引擎的 HTTPDNS。
+- [ ] `x86` (32-bit) ABI for libcurl. / libcurl 的 32 位 x86 ABI。

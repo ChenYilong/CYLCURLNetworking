@@ -1,0 +1,214 @@
+package com.chenyilong.cylnetworking.curl
+
+import com.chenyilong.cylnetworking.CYLCall
+import com.chenyilong.cylnetworking.CYLCallback
+import com.chenyilong.cylnetworking.CYLHttpClient
+import com.chenyilong.cylnetworking.CYLRequest
+import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody
+import com.chenyilong.cylnetworking.CYLResponse
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.Protocol
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import okio.Buffer
+import okio.GzipSink
+import okio.buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * Requests run only with the JNI library built for this computer (`scripts/verify-android/curl-host.sh`), which links
+ * the system libcurl: they check the JNI bridge and the Kotlin engine, not the Android binary.
+ */
+class CYLCurlEngineTest {
+    private val server = MockWebServer()
+    private val client = CYLHttpClient.Builder().engine(CYLCurlEngine()).build()
+
+    @Before
+    fun setUp() = server.start()
+
+    @After
+    fun tearDown() = server.close()
+
+    private fun url(path: String) = server.url(path).toString()
+
+    private fun requireNative() {
+        val loaded = runCatching { CYLCurlNative.version() }
+        assumeTrue("JNI library not built: run scripts/verify-android/curl-host.sh", loaded.isSuccess)
+    }
+
+    @Test
+    fun headerLinesForCurl() {
+        val get = CYLRequest.Builder().url("http://h/").header("X-Empty", "").header("Accept", "a").build()
+        assertEquals(listOf("X-Empty;", "Accept: a", "Expect:"), CYLCurlEngine.curlHeaderLines(get).toList())
+
+        val post = CYLRequest.Builder().url("http://h/").post("x".toRequestBody()).build()
+        assertEquals(listOf("Content-Type:", "Expect:"), CYLCurlEngine.curlHeaderLines(post).toList())
+    }
+
+    @Test
+    fun parseKeepsTheLastResponse() {
+        val raw = "HTTP/1.1 302 Found\r\nLocation: /b\r\nX-Old: 1\r\n\r\n" +
+            "HTTP/1.1 100 Continue\r\n\r\n" +
+            "HTTP/2 200 \r\ncontent-type: text/plain\r\nx-a: 1\r\nx-a: 2\r\ncontent-encoding: gzip\r\ncontent-length: 9\r\n\r\n"
+        val (message, headers) = CYLCurlEngine.parseHeaders(raw.toByteArray())
+        assertEquals("", message)
+        assertEquals(listOf("1", "2"), headers.values("X-A"))
+        assertNull(headers["X-Old"])
+        assertNull(headers["Content-Encoding"])
+        assertNull(headers["Content-Length"])
+        assertEquals("Found", CYLCurlEngine.parseHeaders("HTTP/1.1 302 Found\r\n\r\n".toByteArray()).first)
+        assertEquals("h2", CYLCurlEngine.protocolName(3))
+    }
+
+    @Test
+    fun getReturnsStatusHeadersAndBody() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().status("HTTP/1.1 201 Created").addHeader("X-A", "1").addHeader("x-a", "2")
+            .body("hello").build())
+
+        val response = client.newCall(CYLRequest.Builder().url(url("/get")).header("X-Client", "cyl").build()).execute()
+
+        assertEquals(201, response.code)
+        assertEquals("Created", response.message)
+        assertEquals("hello", response.body.string())
+        assertEquals(listOf("1", "2"), response.headers.values("X-A"))
+        assertEquals("libcurl", response.engine)
+        assertEquals("http/1.1", response.protocol)
+        assertEquals("cyl", server.takeRequest().headers["X-Client"])
+    }
+
+    @Test
+    fun postSendsTheBodyWithoutAFormType() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().body("ok").build())
+        server.enqueue(MockResponse.Builder().body("ok").build())
+
+        client.newCall(CYLRequest.Builder().url(url("/json")).post("{\"a\":1}".toRequestBody("application/json")).build())
+            .execute()
+        client.newCall(CYLRequest.Builder().url(url("/put")).put(ByteArray(3) { 0 }.toRequestBody()).build()).execute()
+
+        val json = server.takeRequest()
+        assertEquals("POST", json.method)
+        assertEquals("{\"a\":1}", json.body?.utf8())
+        assertEquals("application/json", json.headers["Content-Type"])
+        val put = server.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals(3L, put.bodySize)
+        assertNull(put.headers["Content-Type"])
+    }
+
+    @Test
+    fun redirectsAreFollowedUnlessTurnedOff() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/final").build())
+        server.enqueue(MockResponse.Builder().body("final").build())
+        val followed = client.newCall(CYLRequest.Builder().url(url("/start")).build()).execute()
+        assertEquals("final", followed.body.string())
+        assertTrue(followed.url.endsWith("/final"))
+
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/final").build())
+        val stopped = client.newBuilder().followRedirects(false).build()
+            .newCall(CYLRequest.Builder().url(url("/start")).build()).execute()
+        assertEquals(302, stopped.code)
+    }
+
+    @Test
+    fun gzipBodyIsDecoded() {
+        requireNative()
+        val gzip = Buffer()
+        GzipSink(gzip).buffer().use { it.writeUtf8("zipped") }
+        server.enqueue(MockResponse.Builder().addHeader("Content-Encoding", "gzip").body(gzip).build())
+
+        val response = client.newCall(CYLRequest.Builder().url(url("/gzip")).build()).execute()
+
+        assertEquals("zipped", response.body.string())
+        assertNull(response.header("Content-Encoding"))
+    }
+
+    @Test
+    fun httpsWithHttp2AndTheGivenCa() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").signedBy(root).build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+        server.protocols = listOf(Protocol.HTTP_2, Protocol.HTTP_1_1)
+        server.enqueue(MockResponse.Builder().body("secure").build())
+        val https = CYLHttpClient.Builder().engine(CYLCurlEngine(root.certificatePem().toByteArray())).build()
+
+        val response = https.newCall(CYLRequest.Builder().url(server.url("/tls").toString()).build()).execute()
+
+        assertEquals("secure", response.body.string())
+        assertEquals("h2", response.protocol)
+    }
+
+    @Test
+    fun untrustedCertificateFails() {
+        requireNative()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+        val other = HeldCertificate.Builder().certificateAuthority(0).build()
+        val https = CYLHttpClient.Builder().engine(CYLCurlEngine(other.certificatePem().toByteArray())).build()
+
+        try {
+            https.newCall(CYLRequest.Builder().url(server.url("/tls").toString()).build()).execute()
+            fail("expected a certificate error")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message!!.startsWith("curl error 60"))
+        }
+    }
+
+    @Test
+    fun enqueueCallsBack() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().body("async").build())
+        val result = CompletableFuture<String>()
+
+        client.newCall(CYLRequest.Builder().url(url("/async")).build()).enqueue(object : CYLCallback {
+            override fun onFailure(call: CYLCall, e: IOException) { result.completeExceptionally(e) }
+            override fun onResponse(call: CYLCall, response: CYLResponse) { result.complete(response.body.string()) }
+        })
+
+        assertEquals("async", result.get(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun callTimeoutCancelsTheTransfer() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).body("late").build())
+        val quick = client.newBuilder().callTimeout(300, TimeUnit.MILLISECONDS).build()
+        val started = System.nanoTime()
+        try {
+            quick.newCall(CYLRequest.Builder().url(url("/slow")).build()).execute()
+            fail("expected a timeout")
+        } catch (e: InterruptedIOException) {
+            assertEquals("timeout", e.message)
+        }
+        // The progress callback aborts the transfer within about a second, long before the 5 s response.
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3))
+    }
+
+    @Test
+    fun connectionErrorIsAnIOException() {
+        requireNative()
+        val port = server.port
+        server.close()
+        try {
+            client.newCall(CYLRequest.Builder().url("http://127.0.0.1:$port/").build()).execute()
+            fail("expected IOException")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message!!.startsWith("curl error 7"))
+        }
+    }
+}
