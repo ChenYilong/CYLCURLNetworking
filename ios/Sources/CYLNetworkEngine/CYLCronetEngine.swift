@@ -6,7 +6,7 @@
 import Foundation
 import CYLCronet
 
-public enum CYLCronetEngine: CYLNetworkEngineProtocol {
+public enum CYLCronetEngine: CYLSendOnlyNetworkEngine {
     public static let name = "Cronet"
 
     private static let lock = NSLock()
@@ -54,41 +54,6 @@ public enum CYLCronetEngine: CYLNetworkEngineProtocol {
         _resolver = configuration.dnsResolver
         lock.unlock()
         CYLCronet.start(options: options)
-    }
-
-    public static func install(into sessionConfiguration: URLSessionConfiguration,
-                               configuration: any CYLNetworkEngineConfiguration) throws {
-        throw unsupported("install(into:configuration:)")
-    }
-
-    public static func registerSharedSession() throws { throw unsupported("registerSharedSession()") }
-    /// [EN] Nothing to undo: `registerSharedSession()` never succeeds. / [CN] 无需撤销。
-    public static func unregisterSharedSession() {}
-
-    public static var isInterceptEnabled: Bool { false }
-    public static func setInterceptEnabled(_ enabled: Bool) throws { throw unsupported("setInterceptEnabled(_:)") }
-    public static func setInterceptEnabled(_ enabled: Bool, for request: NSMutableURLRequest) throws {
-        throw unsupported("setInterceptEnabled(_:for:)")
-    }
-    public static func isInterceptEnabled(for request: URLRequest) -> Bool { false }
-
-    /// [EN] Cronet always keeps cookies in `HTTPCookieStorage.shared`. / [CN] Cronet 总是使用 `HTTPCookieStorage.shared`。
-    public static var isBuiltInCookieStorageEnabled: Bool { true }
-    public static func setBuiltInCookieStorageEnabled(_ enabled: Bool) throws {
-        if !enabled { throw unsupported("setBuiltInCookieStorageEnabled(false)") }
-    }
-
-    public static func setUploadProgress(_ handler: @escaping CYLNetworkUploadProgressHandler,
-                                         for request: NSMutableURLRequest) throws {
-        throw unsupported("setUploadProgress(_:for:)")
-    }
-
-    public static var logLevel: CYLNetworkLogLevel { .off }
-    public static func setLogLevel(_ level: CYLNetworkLogLevel) throws {
-        if level != .off { throw unsupported("setLogLevel(_:)") }
-    }
-    public static func setLogHandler(_ handler: CYLNetworkLogHandler?) throws {
-        if handler != nil { throw unsupported("setLogHandler(_:)") }
     }
 
     /// [EN] The `resolve` header (see `CYLSNI`) for the resolver's answer, or nil. / [CN] 由解析结果生成 `resolve` 头部。

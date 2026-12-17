@@ -27,39 +27,12 @@ public enum CYLNetworkEngine {
 
 #if !Cronet && !libcurl
 /// [EN] No engine trait: plain `URLSession`, which only sends. / [CN] 未选 trait 时使用 `URLSession`，只支持发送请求。
-public enum CYLURLSessionEngine: CYLNetworkEngineProtocol {
+public enum CYLURLSessionEngine: CYLSendOnlyNetworkEngine {
     public static let name = "URLSession"
     private static let session = URLSession(configuration: .ephemeral)
 
     public static func makeConfiguration() -> any CYLNetworkEngineConfiguration { CYLNetworkConfiguration() }
     public static func configure(_ configuration: any CYLNetworkEngineConfiguration) throws { throw unsupported("configure(_:)") }
-    public static func install(into sessionConfiguration: URLSessionConfiguration,
-                               configuration: any CYLNetworkEngineConfiguration) throws {
-        throw unsupported("install(into:configuration:)")
-    }
-    public static func registerSharedSession() throws { throw unsupported("registerSharedSession()") }
-    public static func unregisterSharedSession() {}
-    public static var isInterceptEnabled: Bool { false }
-    public static func setInterceptEnabled(_ enabled: Bool) throws { throw unsupported("setInterceptEnabled(_:)") }
-    public static func setInterceptEnabled(_ enabled: Bool, for request: NSMutableURLRequest) throws {
-        throw unsupported("setInterceptEnabled(_:for:)")
-    }
-    public static func isInterceptEnabled(for request: URLRequest) -> Bool { false }
-    public static var isBuiltInCookieStorageEnabled: Bool { true }
-    public static func setBuiltInCookieStorageEnabled(_ enabled: Bool) throws {
-        if !enabled { throw unsupported("setBuiltInCookieStorageEnabled(false)") }
-    }
-    public static func setUploadProgress(_ handler: @escaping CYLNetworkUploadProgressHandler,
-                                         for request: NSMutableURLRequest) throws {
-        throw unsupported("setUploadProgress(_:for:)")
-    }
-    public static var logLevel: CYLNetworkLogLevel { .off }
-    public static func setLogLevel(_ level: CYLNetworkLogLevel) throws {
-        if level != .off { throw unsupported("setLogLevel(_:)") }
-    }
-    public static func setLogHandler(_ handler: CYLNetworkLogHandler?) throws {
-        if handler != nil { throw unsupported("setLogHandler(_:)") }
-    }
     public static func data(for request: URLRequest, completion: @escaping @Sendable (Data?, Int, Error?) -> Void) {
         session.dataTask(with: request) { data, response, error in
             completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)

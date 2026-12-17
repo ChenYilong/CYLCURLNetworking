@@ -13,9 +13,10 @@
   the document covers every interface.
 - **Follow-up (verbatim):** 根据你刚创建的review以及文档，开始进一步编写代码
 - **Follow-up (English):** Following the review and document just created, start writing the code.
-- **Status:** 80. Review and document done (21 rows); protocols, both engines, the CYLCurl cookie switch and the tests
-  written; the wrapper and tests type-check on Linux against stub modules. Missing: an iOS build and a simulator run of
-  `CYLNetworkEngineProtocolTests` (libcurl and Cronet); the CYLCurl changes were not compiled.
+- **Status:** 100. Review and document done (21 rows); protocols, both engines and the CYLCurl cookie switch written.
+  Verified on 2026-12-17 on an iOS 26.1 simulator: the build and tests under `libcurl` and `Cronet`, a build with no
+  trait, and a `CYLCronetEngine` request with a resolver. Evidence and limits: `docs/Network-Engine-Protocols.md`,
+  "Verification". The SonarCloud duplication was removed with `CYLSendOnlyNetworkEngine`.
 
 ## DONE (2026-12-15): add an agent skill for third-party integration
 

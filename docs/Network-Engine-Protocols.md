@@ -7,7 +7,8 @@ the conforming type. Requirement: the review of [pull request 19](https://github
 [CN] iOS 封装层（`CYLNetworkEngine`）以协议完整覆盖 CYLWebViewController `docs/nativevsweb.md`「使用CYLCurl」一节的全部 CYLCurl
 接口。App 只依赖协议，由 trait（`libcurl` 或 `Cronet`）决定遵循协议的具体类型。需求来自 PR 19 的 review。
 
-Code / 代码: `ios/Sources/CYLNetworkEngine/` (`CYLNetworkEngineProtocol.swift`, `CYLCurlEngine.swift`, `CYLCronetEngine.swift`);
+Code / 代码: `ios/Sources/CYLNetworkEngine/` (`CYLNetworkEngineProtocol.swift`, `CYLCurlEngine.swift`, `CYLCronetEngine.swift`,
+`CYLSendOnlyNetworkEngine.swift`);
 tests / 测试: `ios/Tests/CYLCurlTests/CYLNetworkEngineProtocolTests.swift`.
 
 ## Protocols / 协议
@@ -66,5 +67,7 @@ engine's defaults, which pass `configure(_:)`. The protocols are Swift only (sta
 ## Verification / 验证
 
 - [x] The wrapper type-checks with Swift 6.1.2 on Linux for no trait, `libcurl`, `Cronet` and both, and the tests type-check for `libcurl` and `Cronet`, against stub `CYLCurl` / `CYLCronet` modules with the real signatures (2026-12-17). / 已在 Linux 上用桩模块完成类型检查。
-- [ ] Build the package for iOS and run `CYLNetworkEngineProtocolTests` (libcurl, network) on a simulator; the CYLCurl changes were not compiled. / 尚未在 iOS 模拟器上编译与运行。
-- [ ] Run the Cronet tests with `traits: ["Cronet"]`. / Cronet 测试未运行。
+- [x] Built for iOS (Xcode 27.2), tests included, and `CYLNetworkEngineProtocolTests` passed 11 of 11 with `libcurl` on an iOS 26.1 simulator (2026-12-17). / 已在 iOS 模拟器上编译并通过 libcurl 测试。
+- [x] With the `Cronet` trait the `CYLCronetEngine` tests passed, and one request with a `dnsResolver` returned 200 from a local TLS server, with the right SNI and no `resolve` header on the wire. The package's own trait default was switched in a scratch copy to run its tests. / Cronet 测试通过，带 `dnsResolver` 的本地请求返回 200。
+- [x] With no trait the package builds for iOS. / 不选 trait 时可编译。
+- Limit: the network tests use example.com and httpbin.org. On a slow link the default 2.5 s `connectTimeoutInterval` of libcurl makes them time out; with 20 s they passed (one test then fails because it expects 2.5). / 网络测试依赖外部站点，链路慢时默认 2.5 秒连接超时会导致失败。

@@ -54,7 +54,7 @@ the CA file is read from the SwiftPM resource bundle, and the Objective-C source
 ## Not done / 未完成
 
 - [x] libcurl: one GET to `https://example.com` returned status 200 on an iOS 27.2 simulator (2026-12-17). / libcurl 在模拟器上请求返回 200。
-- [ ] Cronet through `CYLNetworkEngine` was only built, no request sent. / Cronet 仅编译通过，未发请求。
+- [x] Cronet through `CYLNetworkEngine`: one request with a `dnsResolver` returned 200 from a local TLS server on an iOS 26.1 simulator (2026-12-17). / Cronet 经统一入口请求返回 200。
 - [x] `libcurl.a` rebuilt from source with `scripts/build-libcurl.sh` (curl 8.17.0, nghttp2, Secure Transport): no local paths, same symbols as the old file. / 已从源码重新编译，不含本地路径。
 - [ ] Squash-merge this branch so the old binary leaves the history. / 请用 squash 合并，使旧二进制不进入历史。
 - [ ] `CYLCURLNetworking` (the Alamofire-like API) still always uses Cronet. / 上层 API 仍固定使用 Cronet。
