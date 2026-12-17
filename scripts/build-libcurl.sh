@@ -24,7 +24,7 @@ fetch() { # <name> <url> <commit>
 }
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
-curl -fsSL "$PATCH_URL" -o "$work/sectransp.patch"
+curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$PATCH_URL" -o "$work/sectransp.patch"
 git -C "$work/curl" apply "$work/sectransp.patch"
 
 for slice in iphoneos:arm64 iphonesimulator:arm64 iphonesimulator:x86_64; do
