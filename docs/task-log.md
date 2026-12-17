@@ -285,3 +285,13 @@
 - **[EN]** Package the Cronet code as one sub-library and add a libcurl one, switchable by SwiftPM traits, libcurl by default; SwiftPM only.
 - **Rubric:** 100 = both engines build and send a request, the upper API can use either, CYLWebViewController uses them, docs done. 60 = both trait variants build, licenses kept, pull request open.
 - **Status:** TODO (60). Open items: `docs/Network-Engines.md`, "Not done"; then the web side in CYLWebViewController.
+
+## TODO (2026-12-17): Android engines behind an OkHttp-style API (OkHttp default, libcurl, Cronet)
+
+- **Context:** branch `claude/wonderful-dijkstra-768ysw`, started from PR #19 (`feat/libcurl-engine`); its pull request targets that branch.
+- **Prompt (verbatim) / 原文:** "从pr #19 新开分支，并将 target 设置为pr #19所在分支。 新增android端实现。要求模仿iOS端的网络engine思路，wrapper层 模仿okhttp，子网络engine可选为okhttp（默认） ，可以切换：curl 以及cronet 。"
+- **Prompt (English):** Start a new branch from PR #19 with PR #19's branch as its target. Add the Android implementation, following the iOS network-engine idea: an OkHttp-like wrapper layer whose engine is OkHttp by default and can be switched to curl or Cronet.
+- **Rubric:** 100 = the three engines build, each sends requests on a device or emulator (GET, POST, redirects, HTTPS, cancel), libcurl is built from source by a script with no local paths, documents and release scripts updated, pull request open against `feat/libcurl-engine`. 60 = the API and the three engines build, OkHttp and libcurl verified by tests, documents done, pull request open.
+- **Done:** modules `:cylnetworking` (API + OkHttp engine), `:cylnetworking-curl` (JNI + `Binaries/android/libcurl`), `:cylnetworking-cronet`; `scripts/build-libcurl-android.sh` (curl 8.17.0, OpenSSL 3.5.9, nghttp2; local-path check passes); `scripts/verify-android/curl-host.sh`; release scripts list the three new artifacts; [Network-Engines-Android.md](Network-Engines-Android.md). Linux, JDK 21, NDK r27c: `testDebugUnitTest assembleRelease` for all five modules passes; OkHttp engine 10/10, libcurl engine 11/11 (JNI on the host's libcurl 8.5.0), Cronet engine compiles only.
+- **Missing for 100:** (1) no device or emulator run (no KVM on this machine): the Android `libcylcurl.so`, the `AndroidCAStore` CA loading and the Cronet engine have not sent a request; (2) `scripts/verify-android/run.sh` has no instrumented tests for the new engines; (3) HTTPDNS for libcurl.
+- **Status:** TODO (60).

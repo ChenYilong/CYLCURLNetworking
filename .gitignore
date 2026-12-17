@@ -2,6 +2,7 @@ out/
 android/.gradle/
 android/**/build/
 android/build/
+android/**/.cxx/
 android/local.properties
 .kotlin/
 android/.kotlin/
