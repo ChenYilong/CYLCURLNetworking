@@ -7,7 +7,7 @@ final class Box: @unchecked Sendable { var value: (Data?, Int, Error?) = (nil, 0
 final class CYLCurlTests: XCTestCase {
     /// [EN] Public hosts on a slow link need more than the 2.5 s default. / [CN] 链路慢时默认 2.5 秒连接超时不够。
     static func patient() -> CYLCurlConfiguration {
-        let configuration = CYLCurlConfiguration.default()
+        let configuration = CYLCurlConfiguration.defaultConfiguration()
         configuration.connectTimeoutInterval = 20
         return configuration
     }
@@ -28,16 +28,23 @@ final class CYLCurlTests: XCTestCase {
         print("RESULT \(tag) status=\(out.1) bytes=\(out.0?.count ?? 0) error=\((out.2 as NSError?).map { "\($0.domain)/\($0.code)" } ?? "nil")")
         return out
     }
-    func req(_ s: String) -> URLRequest { URLRequest(url: URL(string: s)!) }
+    func req(_ url: URL) -> URLRequest { URLRequest(url: url) }
+    /// Answers 302 to the example host.
+    var redirecting: URL {
+        var parts = URLComponents(url: Fixtures.httpbin("redirect-to"), resolvingAgainstBaseURL: true)!
+        parts.queryItems = [URLQueryItem(name: "url", value: Fixtures.example.absoluteString),
+                            URLQueryItem(name: "status_code", value: "302")]
+        return parts.url!
+    }
     func body(_ d: Data?) -> String { String(decoding: d ?? Data(), as: UTF8.self) }
 
     func testGet() {
         XCTAssertEqual(CYLNetworkEngine.name, "libcurl")
-        XCTAssertEqual(send(req("https://example.com"), tag: "get").1, 200)
+        XCTAssertEqual(send(req(Fixtures.example), tag: "get").1, 200)
     }
     func testPost() {
         for explicitLength in [false, true] {
-            var r = req("https://httpbin.org/post")
+            var r = req(Fixtures.httpbin("post"))
             r.httpMethod = "POST"
             r.setValue("text/plain", forHTTPHeaderField: "Content-Type")
             r.httpBody = Data("hello-cylcurl-body".utf8)
@@ -50,7 +57,7 @@ final class CYLCurlTests: XCTestCase {
     }
     func testPutPatchDelete() {
         for m in ["PUT", "PATCH", "DELETE"] {
-            var r = req("https://httpbin.org/\(m.lowercased())")
+            var r = req(Fixtures.httpbin(m.lowercased()))
             r.httpMethod = m
             r.httpBody = Data("body-\(m)".utf8)
             r.setValue("\(r.httpBody!.count)", forHTTPHeaderField: "Content-Length")
@@ -60,7 +67,7 @@ final class CYLCurlTests: XCTestCase {
         }
     }
     func testRedirect() {
-        let o = send(req("https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&status_code=302"), tag: "redirect")
+        let o = send(req(redirecting), tag: "redirect")
         XCTAssertEqual(o.1, 200)
         XCTAssertTrue(body(o.0).contains("Example Domain"))
     }
@@ -70,20 +77,20 @@ final class CYLCurlTests: XCTestCase {
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: configuration)
         let done = expectation(description: "noredirect")
-        URLSession(configuration: s).dataTask(with: URL(string: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&status_code=302")!) { data, response, error in
+        URLSession(configuration: s).dataTask(with: redirecting) { data, response, error in
             print("RESULT noredirect status=\((response as? HTTPURLResponse)?.statusCode ?? 0) url=\(response?.url?.host ?? "-") error=\(String(describing: error))")
             done.fulfill()
         }.resume()
         wait(for: [done], timeout: 45)
     }
     func testHeadersGzipCookie() {
-        var r = req("https://httpbin.org/gzip")
+        var r = req(Fixtures.httpbin("gzip"))
         let o = send(r, tag: "gzip")
         XCTAssertTrue(body(o.0).contains("\"gzipped\": true"))
-        _ = send(req("https://httpbin.org/cookies/set/cylk/cylv"), tag: "setcookie")
-        let c = send(req("https://httpbin.org/cookies"), tag: "cookies")
+        _ = send(req(Fixtures.httpbin("cookies/set/cylk/cylv")), tag: "setcookie")
+        let c = send(req(Fixtures.httpbin("cookies")), tag: "cookies")
         XCTAssertTrue(body(c.0).contains("cylv"))
-        r = req("https://httpbin.org/headers")
+        r = req(Fixtures.httpbin("headers"))
         r.setValue("", forHTTPHeaderField: "X-Empty")
         let h = send(r, tag: "headers")
         print("RESULT headers-echo \(body(h.0).replacingOccurrences(of: "\n", with: " "))")
@@ -93,11 +100,11 @@ final class CYLCurlTests: XCTestCase {
         let lock = NSLock()
         var seen: [String] = []
         CYLCurlProtocol.setGlobalTransactionMetricsObserverBlock { request, success, _, m in
-            guard request.url?.path.hasPrefix("/cache") == true else { return }
+            guard request.url?.lastPathComponent == "60" || request.url?.lastPathComponent == "cache" else { return }
             lock.lock(); seen.append("success=\(success) proto=\(m.networkProtocolName ?? "nil") sent=\(m.requestHeaderBytesSent > 0) status=\((m.response as? HTTPURLResponse)?.statusCode ?? 0)"); lock.unlock()
         }
         defer { CYLCurlProtocol.setGlobalTransactionMetricsObserverBlock(nil) }
-        for url in ["https://httpbin.org/cache/60", "https://httpbin.org/cache"] {
+        for url in [Fixtures.httpbin("cache/60"), Fixtures.httpbin("cache")] {
             for i in 0..<2 {
                 XCTAssertEqual(send(req(url), tag: "cache \(url) #\(i)").1, 200)
                 Thread.sleep(forTimeInterval: 1)
@@ -107,9 +114,9 @@ final class CYLCurlTests: XCTestCase {
         seen.forEach { print("RESULT metrics \($0)") }
     }
     func testErrorsAndTimeout() {
-        _ = send(req("https://nonexistent.invalid/"), tag: "dns")
-        _ = send(req("https://expired.badssl.com/"), tag: "badssl")
-        var r = req("https://httpbin.org/delay/8"); r.timeoutInterval = 2
+        _ = send(req(Fixtures.unresolvable), tag: "dns")
+        _ = send(req(Fixtures.expiredCertificate), tag: "badssl")
+        var r = req(Fixtures.httpbin("delay/8")); r.timeoutInterval = 2
         _ = send(r, tag: "timeout")
     }
     final class Resolver: NSObject, CYLCurlProtocolDNSResolver {
@@ -127,7 +134,7 @@ final class CYLCurlTests: XCTestCase {
         configuration.transactionMetricsObserver = { _, _, _, m in observed += 1; print("RESULT inst-metrics dns=\(m.usedCustomDNSResolverResult) body=\(m.requestBodyBytesSent)") }
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: configuration)
-        let request = NSMutableURLRequest(url: URL(string: "https://httpbin.org/post")!)
+        let request = NSMutableURLRequest(url: Fixtures.httpbin("post"))
         request.httpMethod = "POST"
         request.httpBody = Data(repeating: 65, count: 100_000)
         nonisolated(unsafe) var progress: (Int64, Int64) = (0, 0)
@@ -147,13 +154,13 @@ final class CYLCurlTests: XCTestCase {
         }
     }
     func testResolverPinsAddress() {
-        final class Bad: NSObject, CYLCurlProtocolDNSResolver { static func resolveDomain(_ domain: String) -> String? { "127.0.0.1" } }
+        final class Bad: NSObject, CYLCurlProtocolDNSResolver { static func resolveDomain(_: String) -> String? { "127.0.0.1" } }
         let configuration = Self.patient()
         configuration.dnsResolver = Bad.self
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: configuration)
         let done = expectation(description: "pin")
-        URLSession(configuration: s).dataTask(with: URL(string: "https://www.iana.org/")!) { _, response, error in
+        URLSession(configuration: s).dataTask(with: Fixtures.pinnable) { _, response, error in
             print("RESULT pinned status=\((response as? HTTPURLResponse)?.statusCode ?? 0) code=\((error as NSError?)?.code ?? 0)")
             done.fulfill()
         }.resume()
@@ -163,7 +170,7 @@ final class CYLCurlTests: XCTestCase {
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: Self.patient())
         let done = expectation(description: "cancel")
-        let task = URLSession(configuration: s).dataTask(with: URL(string: "https://httpbin.org/delay/8")!) { _, _, error in
+        let task = URLSession(configuration: s).dataTask(with: Fixtures.httpbin("delay/8")) { _, _, error in
             print("RESULT cancel code=\((error as NSError?)?.code ?? 0)")
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
             done.fulfill()

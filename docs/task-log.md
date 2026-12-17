@@ -364,3 +364,14 @@
 - **Done:** modules `:cylnetworking` (API + OkHttp engine), `:cylnetworking-curl` (JNI + `Binaries/android/libcurl`), `:cylnetworking-cronet`; `scripts/build-libcurl-android.sh` (curl 8.17.0, OpenSSL 3.5.9, nghttp2; local-path check passes); `scripts/verify-android/curl-host.sh`; release scripts list the three new artifacts; [Network-Engines-Android.md](Network-Engines-Android.md). Linux, JDK 21, NDK r27c: `testDebugUnitTest assembleRelease` for all five modules passes; OkHttp engine 10/10, libcurl engine 11/11 (JNI on the host's libcurl 8.5.0), Cronet engine compiles only.
 - **Missing for 100:** (1) no device or emulator run (no KVM on this machine): the Android `libcylcurl.so`, the `AndroidCAStore` CA loading and the Cronet engine have not sent a request; (2) `scripts/verify-android/run.sh` has no instrumented tests for the new engines; (3) HTTPDNS for libcurl.
 - **Status:** TODO (60).
+
+## Fix the SonarCloud findings of pull request 19 (2026-12-17)
+
+- **Prompt (verbatim) / 原文:** "Fix the SonarCloud static-analysis issues of pull request 19 in ChenYilong/CYLCURLNetworking (branch feat/libcurl-engine)."
+- **中文:** 修复 PR #19 的 SonarCloud 静态分析问题，保持行为不变；不加 NOSONAR，不改 SonarCloud 与仓库设置。
+- **Rubric:** 100 = every finding fixed or justified, both trait variants and the libcurl JNI tests pass, pushed, SonarCloud reanalysed. 60 = the mechanical findings fixed and tests pass.
+- **Renames (`CYLCurl`, unreleased):** `CYLCurlConfiguration.default()` → `defaultConfiguration()` (Objective-C name unchanged); public `CYLCURL_SDK_VERSION` → `kCYLCurlSDKVersion`; internal constants and `cyl_` methods to lowerCamelCase.
+- **Status / 状态:** pull request 19 was merged while this work ran, so the change is in a new pull request from `fix/sonar-pr19`; its SonarCloud analysis lists what is left.
+- **Score:** 100. Left, with reasons: `c:S995` on the JNI `jclass` parameter (6: the type is fixed by jni.h; 1 reported on the new pull request, 5 on unchanged lines); `swift:S1075` in `TestFixtures.swift` (9: test values in one file, live hosts overridable) and on the `"/"` log fallback in `CYLCurlProtocol` (1); `swift:S1133` (1: a reminder on a public Objective-C selector kept for EMASCurl parity).
+- **Tests:** iOS libcurl 21/21 and Cronet 4/4 (some libcurl runs failed with `-1001` connect timeouts to public hosts first; #22 raises the test timeout); Android libcurl engine 11/11 on the host's libcurl; no device or emulator run.
+- **Merge order with #22:** it adds `CYLCurlConfiguration.default()` calls and edits the same two test files; the second to merge uses `defaultConfiguration()`.

@@ -10,6 +10,10 @@
 
 typedef struct {
     atomic_int canceled;
+    long connect_timeout_ms;
+    int follow_redirects;
+    void *ca_pem; // A copy, NULL for plain HTTP.
+    size_t ca_size;
 } cyl_handle;
 
 typedef struct {
@@ -18,7 +22,7 @@ typedef struct {
     int failed;
 } cyl_buffer;
 
-static size_t cyl_append(char *chunk, size_t size, size_t count, void *user) {
+static size_t cyl_append(const char *chunk, size_t size, size_t count, void *user) {
     cyl_buffer *buffer = user;
     size_t length = size * count;
     char *grown = realloc(buffer->data, buffer->size + length + 1);
@@ -78,7 +82,28 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_cancel(JNIEnv *env, jclass 
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_destroy(JNIEnv *env, jclass type, jlong handle) {
     (void) env; (void) type;
-    free((cyl_handle *) (intptr_t) handle);
+    cyl_handle *state = (cyl_handle *) (intptr_t) handle;
+    free(state->ca_pem);
+    free(state);
+}
+
+// The options of one request, kept in the handle for perform.
+JNIEXPORT void JNICALL
+Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
+        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem) {
+    (void) type;
+    cyl_handle *state = (cyl_handle *) (intptr_t) handle;
+    state->connect_timeout_ms = (long) connect_timeout_ms;
+    state->follow_redirects = follow_redirects;
+    if (ca_pem == NULL) return;
+    jsize size = (*env)->GetArrayLength(env, ca_pem);
+    state->ca_pem = malloc((size_t) size);
+    if (state->ca_pem == NULL) {
+        cyl_throw(env, "out of memory");
+        return;
+    }
+    (*env)->GetByteArrayRegion(env, ca_pem, 0, size, state->ca_pem);
+    state->ca_size = (size_t) size;
 }
 
 JNIEXPORT jstring JNICALL
@@ -87,12 +112,81 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
     return (*env)->NewStringUTF(env, curl_version());
 }
 
+static struct curl_slist *cyl_header_list(JNIEnv *env, jobjectArray headers) {
+    struct curl_slist *list = NULL;
+    jsize count = (*env)->GetArrayLength(env, headers);
+    for (jsize i = 0; i < count; i++) {
+        jstring line = (jstring) (*env)->GetObjectArrayElement(env, headers, i);
+        const char *chars = (*env)->GetStringUTFChars(env, line, NULL);
+        list = curl_slist_append(list, chars);
+        (*env)->ReleaseStringUTFChars(env, line, chars);
+        (*env)->DeleteLocalRef(env, line);
+    }
+    return list;
+}
+
+static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
+    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+    if (handle->follow_redirects) {
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 3L); // CURLFOLLOW_OBEYCODE: a 303 becomes GET for any method.
+        curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
+    }
+    if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
+    if (handle->ca_pem != NULL) {
+        struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_COPY};
+        curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
+    }
+}
+
+// curl does not copy the body: body must stay valid until the transfer ends.
+static void cyl_set_method(CURL *curl, const char *method, const jbyte *body, jsize body_size) {
+    if (strcmp(method, "HEAD") == 0) {
+        curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    } else if (strcmp(method, "GET") != 0) {
+        if (body != NULL) {
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t) body_size);
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char *) body);
+        }
+        if (strcmp(method, "POST") != 0) curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method);
+    }
+}
+
+static jobjectArray cyl_response(JNIEnv *env, CURL *curl, const char *url,
+                                 const cyl_buffer *headers, const cyl_buffer *body) {
+    long status = 0;
+    long version = 0;
+    char *final_url = NULL;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_getinfo(curl, CURLINFO_HTTP_VERSION, &version);
+    curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &final_url);
+    jobjectArray result = (*env)->NewObjectArray(env, 5, (*env)->FindClass(env, "java/lang/Object"), NULL);
+    if (result != NULL) {
+        (*env)->SetObjectArrayElement(env, result, 0, cyl_integer(env, status));
+        (*env)->SetObjectArrayElement(env, result, 1, (*env)->NewStringUTF(env, final_url != NULL ? final_url : url));
+        (*env)->SetObjectArrayElement(env, result, 2, cyl_bytes(env, headers));
+        (*env)->SetObjectArrayElement(env, result, 3, cyl_bytes(env, body));
+        (*env)->SetObjectArrayElement(env, result, 4, cyl_integer(env, version));
+    }
+    return result;
+}
+
+static void cyl_throw_curl(JNIEnv *env, CURLcode code, const char *detail) {
+    char message[CURL_ERROR_SIZE + 64];
+    snprintf(message, sizeof message, "curl error %d: %s", (int) code,
+             detail[0] != '\0' ? detail : curl_easy_strerror(code));
+    cyl_throw(env, message);
+}
+
 // Returns {Integer status, String final URL, byte[] raw header lines, byte[] body, Integer CURL_HTTP_VERSION_*},
 // or throws IOException ("Canceled" after cancel).
 JNIEXPORT jobjectArray JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         JNIEnv *env, jclass type, jlong handle_value, jstring url, jstring method, jobjectArray headers,
-        jbyteArray body, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem) {
+        jbyteArray body) {
     (void) type;
     cyl_handle *handle = (cyl_handle *) (intptr_t) handle_value;
     CURL *curl = curl_easy_init();
@@ -101,53 +195,21 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         return NULL;
     }
     char error[CURL_ERROR_SIZE] = {0};
-    cyl_buffer received_headers = {0}, received_body = {0};
-    struct curl_slist *header_list = NULL;
+    cyl_buffer received_headers = {0};
+    cyl_buffer received_body = {0};
     jobjectArray result = NULL;
 
     const char *url_chars = (*env)->GetStringUTFChars(env, url, NULL);
     const char *method_chars = (*env)->GetStringUTFChars(env, method, NULL);
     jbyte *body_bytes = body != NULL ? (*env)->GetByteArrayElements(env, body, NULL) : NULL;
-    jbyte *ca_bytes = ca_pem != NULL ? (*env)->GetByteArrayElements(env, ca_pem, NULL) : NULL;
-
-    jsize header_count = (*env)->GetArrayLength(env, headers);
-    for (jsize i = 0; i < header_count; i++) {
-        jstring line = (jstring) (*env)->GetObjectArrayElement(env, headers, i);
-        const char *chars = (*env)->GetStringUTFChars(env, line, NULL);
-        header_list = curl_slist_append(header_list, chars);
-        (*env)->ReleaseStringUTFChars(env, line, chars);
-        (*env)->DeleteLocalRef(env, line);
-    }
+    struct curl_slist *header_list = cyl_header_list(env, headers);
 
     curl_easy_setopt(curl, CURLOPT_URL, url_chars);
-    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
-    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
-    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
-    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
-    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-    if (follow_redirects) {
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 3L); // CURLFOLLOW_OBEYCODE: a 303 becomes GET for any method.
-        curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
-    }
-    if (connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, (long) connect_timeout_ms);
-    if (ca_bytes != NULL) {
-        struct curl_blob blob = {ca_bytes, (size_t) (*env)->GetArrayLength(env, ca_pem), CURL_BLOB_COPY};
-        curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
-    }
-
-    if (strcmp(method_chars, "HEAD") == 0) {
-        curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
-    } else if (strcmp(method_chars, "GET") != 0) {
-        if (body_bytes != NULL) {
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t) (*env)->GetArrayLength(env, body));
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char *) body_bytes);
-        }
-        if (strcmp(method_chars, "POST") != 0) curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method_chars);
-    }
-
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
+    cyl_set_options(curl, handle);
+    cyl_set_method(curl, method_chars, body_bytes, body != NULL ? (*env)->GetArrayLength(env, body) : 0);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, cyl_append);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &received_body);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_append);
@@ -160,26 +222,11 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");
     } else if (code != CURLE_OK) {
-        char message[CURL_ERROR_SIZE + 64];
-        snprintf(message, sizeof message, "curl error %d: %s", (int) code,
-                 error[0] != '\0' ? error : curl_easy_strerror(code));
-        cyl_throw(env, message);
+        cyl_throw_curl(env, code, error);
     } else if (received_body.failed || received_headers.failed) {
         cyl_throw(env, "out of memory");
     } else {
-        long status = 0, version = 0;
-        char *final_url = NULL;
-        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-        curl_easy_getinfo(curl, CURLINFO_HTTP_VERSION, &version);
-        curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &final_url);
-        result = (*env)->NewObjectArray(env, 5, (*env)->FindClass(env, "java/lang/Object"), NULL);
-        if (result != NULL) {
-            (*env)->SetObjectArrayElement(env, result, 0, cyl_integer(env, status));
-            (*env)->SetObjectArrayElement(env, result, 1, (*env)->NewStringUTF(env, final_url != NULL ? final_url : url_chars));
-            (*env)->SetObjectArrayElement(env, result, 2, cyl_bytes(env, &received_headers));
-            (*env)->SetObjectArrayElement(env, result, 3, cyl_bytes(env, &received_body));
-            (*env)->SetObjectArrayElement(env, result, 4, cyl_integer(env, version));
-        }
+        result = cyl_response(env, curl, url_chars, &received_headers, &received_body);
     }
 
     curl_easy_cleanup(curl);
@@ -189,6 +236,5 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     (*env)->ReleaseStringUTFChars(env, url, url_chars);
     (*env)->ReleaseStringUTFChars(env, method, method_chars);
     if (body_bytes != NULL) (*env)->ReleaseByteArrayElements(env, body, body_bytes, JNI_ABORT);
-    if (ca_bytes != NULL) (*env)->ReleaseByteArrayElements(env, ca_pem, ca_bytes, JNI_ABORT);
     return result;
 }

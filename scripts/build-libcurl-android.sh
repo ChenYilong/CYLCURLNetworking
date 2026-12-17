@@ -11,19 +11,20 @@ API=24                                                 # minSdk of the Android m
 ABIS="arm64-v8a armeabi-v7a x86_64"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -eq 1 ] || { echo "usage: $0 <work dir>" >&2; exit 2; }
+[[ $# -eq 1 ]] || { echo "usage: $0 <work dir>" >&2; exit 2; }
 ndk="${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME}"
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
 rm -rf "$work/curl" "$work/nghttp2" "$work/openssl" "$work"/openssl-* "$work/out"
 toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
-[ -d "$toolchain" ] || toolchain="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
+[[ -d "$toolchain" ]] || toolchain="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
 jobs=$(getconf _NPROCESSORS_ONLN)
 
 fetch() { # <name> <url> <commit>
-    git init -q "$work/$1"
-    git -C "$work/$1" fetch -q --depth 1 "$2" "$3"
-    git -C "$work/$1" checkout -q FETCH_HEAD
+    local name=$1 url=$2 commit=$3
+    git init -q "$work/$name"
+    git -C "$work/$name" fetch -q --depth 1 "$url" "$commit"
+    git -C "$work/$name" checkout -q FETCH_HEAD
 }
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
@@ -34,6 +35,7 @@ for abi in $ABIS; do
         arm64-v8a) ossl=android-arm64 ;;
         armeabi-v7a) ossl=android-arm ;;
         x86_64) ossl=android-x86_64 ;;
+        *) echo "unsupported ABI: $abi" >&2; exit 1 ;;
     esac
     out="$work/out/$abi"
     log="$work/build-$abi.log"
