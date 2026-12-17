@@ -15,7 +15,10 @@ ext=so; [[ "$os" = darwin ]] && ext=dylib
 # Apple's curl-config prints unexpanded @...@ placeholders for the flags.
 cflags=$(curl-config --cflags)
 libs=$(curl-config --libs)
-case "$cflags $libs" in *@*) cflags="" libs="-lcurl" ;; esac
+case "$cflags $libs" in
+  *@*) cflags="" libs="-lcurl" ;;
+  *) ;;
+esac
 
 # The flags are several words on purpose.
 # shellcheck disable=SC2086

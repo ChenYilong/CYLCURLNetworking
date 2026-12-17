@@ -21,7 +21,7 @@ DEST="${CYL_MIRROR_BRANCH:-$BRANCH}"
 cd "$(dirname "$0")/.."
 GIT=(git -c http.version=HTTP/1.1)
 MGIT=("${GIT[@]}")
-if [ -n "${CYL_MIRROR_TOKEN:-}" ]; then
+if [[ -n "${CYL_MIRROR_TOKEN:-}" ]]; then
     MGIT+=(-c "http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$CYL_MIRROR_TOKEN" | base64 | tr -d '\n')")
 fi
 
@@ -40,15 +40,15 @@ git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
 
 # One version for the code, the mirror, the skills and the plugin: every sync checks it.
 CODE="$(git show "$SHA:packages/react-native/package.json" | sed -nE 's/^[[:space:]]*"version": "([^"]+)".*/\1/p')"
-if [ -z "$CODE" ] || ! grep -q "\"version\": \"$CODE\"" "$WORK/archive/.claude-plugin/plugin.json" ||
+if [[ -z "$CODE" ]] || ! grep -q "\"version\": \"$CODE\"" "$WORK/archive/.claude-plugin/plugin.json" ||
     ! grep -qF "This skill describes version $CODE" "$WORK/archive/skills/cylcurlnetworking/SKILL.md"; then
     echo "error: plugin.json or the skill differs from the code version '$CODE' of $BRANCH; nothing pushed" >&2
     exit 1
 fi
-if [ -n "$TAG" ]; then
+if [[ -n "$TAG" ]]; then
     # A mirror tag names a release: the same tag must exist here and point at the commit being copied.
     "${GIT[@]}" fetch -q origin --tags
-    if [ "$TAG" != "$CODE" ] || [ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" != "$SHA" ]; then
+    if [[ "$TAG" != "$CODE" ]] || [ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" != "$SHA" ]; then
         echo "error: tag $TAG is not the release of $SHA (code version $CODE); nothing pushed" >&2
         exit 1
     fi
@@ -73,7 +73,7 @@ else
     "${MGIT[@]}" push -q origin "HEAD:refs/heads/$DEST"
     echo "Mirror branch $DEST is now at $(git rev-parse --short HEAD) (source $SHA)."
 fi
-if [ -n "$TAG" ]; then
+if [[ -n "$TAG" ]]; then
     if "${MGIT[@]}" ls-remote --exit-code --tags "$MIRROR_URL" "refs/tags/$TAG" > /dev/null 2>&1; then
         echo "error: the mirror already has tag $TAG; tags are never moved" >&2
         exit 1
