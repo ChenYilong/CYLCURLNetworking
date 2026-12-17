@@ -1,5 +1,19 @@
 # Task log
 
+## TODO (2026-12-17): review PR #19, wrapper protocols covering the CYLCurl interfaces
+
+- **Context:** `CYLNetworkEngine` exposes only `name` and `data(for:completion:)`; the CYLCurl interfaces in
+  CYLWebViewController `docs/nativevsweb.md` cannot be reached through it.
+- **Prompt (verbatim):** 在cylcurl 的pr #19 新开分支，提交review意见，追加以下review评论。要求iOS端的wrapper层新增接口，覆盖
+  curl层相关接口要求，该要求根据 cylweb里的文档 docs/nativevsweb.md里面的接口介绍，这些接口需要在wrapper层基于面向协议开发的思路，完整覆盖
+- **Prompt (English):** On a new branch from PR #19, submit review comments: the iOS wrapper layer adds interfaces covering
+  the curl layer's interfaces described in CYLWeb's `docs/nativevsweb.md`, fully, in a protocol-oriented design.
+- **Rubric:** 100 = review posted on PR #19, `docs/Network-Engine-Protocols.md` maps every interface of the note to a
+  protocol requirement, the protocols are implemented for both engines with a test per row. 60 = the review is posted and
+  the document covers every interface.
+- **Status:** 60. Review and document done (21 rows, checked against `feat/libcurl-engine` at `f11ca6e`). Missing: the
+  protocol code, the tests, and `setBuiltInCookieStorageEnabled` in CYLCurl.
+
 ## DONE (2026-12-15): add an agent skill for third-party integration
 
 - **Context:** integrators should be able to add the library by giving their coding agent a skill file.
