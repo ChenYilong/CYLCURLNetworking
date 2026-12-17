@@ -28,7 +28,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/cyl-mirror.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/archive" "$WORK/mirror"
 
-PATHS=(Package.swift LICENSE ios/Sources ios/Tests Binaries/ios)
+PATHS=(Package.swift LICENSE ios/Sources ios/Tests Binaries/ios third-party-licenses)
 for extra in skills .claude-plugin; do
     if git cat-file -e "$SHA:$extra" 2> /dev/null; then PATHS+=("$extra"); fi
 done

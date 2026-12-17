@@ -278,3 +278,9 @@
 - **Side effects of the preflight (tell the owner):** a watch-root entry for this repository was added to the claude-mem settings file (a backup `settings.json.bak-watchroots-*` sits next to it) and the shared claude-mem worker was restarted; right after, its hooks timed out for a few minutes and some tool calls had to be repeated.
 - **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and its front page checked. 60 = notes written, skills and READMEs updated in a pull request.
 - **Status / 状态:** TODO (60).
+
+## TODO (2026-12-17): two engines behind package traits (libcurl default, Cronet)
+
+- **Prompt (summary):** package the Cronet code as one sub-library and add a libcurl one, switchable by SwiftPM traits, libcurl by default; SwiftPM only. Original request (Chinese): "阅读文档，开始新的双端方案整合，新建pr。"
+- **Rubric:** 100 = both engines build and send a request, the upper API can use either, CYLWebViewController uses them, docs done. 60 = both trait variants build, licenses kept, pull request open.
+- **Status:** TODO (60). Open items: `docs/Network-Engines.md`, "Not done"; then the web side in CYLWebViewController.
