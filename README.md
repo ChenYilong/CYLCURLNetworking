@@ -7,6 +7,7 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | Platform | Package | Underlying stack | Status |
 | --- | --- | --- | --- |
 | iOS (SPM), Alamofire-style Swift API | product `CYLCURLNetworking` ([docs](docs/CYLCURLNetworking.md)) | calls Cronet directly; `resolve` / `connectTo` SNI headers; iOS 15+ | verified on an iOS 27.2 simulator |
+| iOS (SPM), one entry over two engines | product `CYLNetworkEngine` ([docs](docs/Network-Engines.md), [protocols](docs/Network-Engine-Protocols.md)) | libcurl (default) or Cronet, by package trait; `CYLNetworkEngineProtocol` covers the CYLCurl interfaces | protocols type-checked on Linux; not yet run on a simulator |
 | iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 154.0.8037.49 built from source (`Binaries/ios`), iOS 15+ | IP direct connection verified on an iOS 27.2 simulator |
 | Android (Gradle) | `io.github.chenyilong:cyl-curl-networking-cronet:0.3.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the AAR declares its permissions since 0.2.0 |
 | Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; iOS verified on a simulator; Android APK builds |
