@@ -8,8 +8,8 @@
   - `packages/flutter/cyl_cronet/example/ios/Runner/Runner-Bridging-Header.h`: written by Flutter's app template.
 - **Swift Package Manager only; no CocoaPods.** The one `.podspec` is a marker that React Native's CLI needs to find
   the iOS code; it raises an error under `pod install`.
-- Where each code base lives: [`AGENTS.md`](../../AGENTS.md), "Before touching code". New work goes into Cronet. `ios/Sources/CYLCurl` stays Objective-C: it is
-  imported code around libcurl's C callback API.
+- Where each code base lives: [`AGENTS.md`](../../AGENTS.md), "Before touching code". New work goes into Cronet. `ios/Sources/CYLCurl` is Swift;
+  `ios/Sources/CYLCurlShim` is plain C that only wraps libcurl's variadic functions, which Swift cannot call.
 - The rules below about vendored files cover `Binaries/`.
 - Existing prefixes: `CYL` (public), `LC` (curl layer), `ALN` (constants, logger, extensions), `AV` (cache, AFNetworking).
   Keep the prefix of the file you edit; new public symbols use `CYL`.

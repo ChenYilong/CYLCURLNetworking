@@ -1,0 +1,388 @@
+// Modified from EMASCurl (Copyright (c) 2009-present Alibaba Cloud, Apache-2.0): renamed EMAS to CYL, ported from Objective-C to Swift. See LICENSE-EMASCurl.
+//
+//  CYLCurlManager.swift
+//  CYLCurl
+//
+//  Created by xuyecan on 2024/12/9.
+//
+
+import Foundation
+import CYLCurlShim
+
+// MARK: - Share Handle Locking
+
+// 为 share handle 提供线程安全的锁机制。全局变量只初始化一次，地址保持不变。
+private let shareMutexes: UnsafeMutablePointer<pthread_mutex_t> = {
+    let count = Int(CURL_LOCK_DATA_LAST.rawValue)
+    let mutexes = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: count)
+    for i in 0..<count {
+        pthread_mutex_init(mutexes + i, nil)
+    }
+    return mutexes
+}()
+
+private func shareLockCallback(handle: UnsafeMutableRawPointer?, data: curl_lock_data,
+                               access: curl_lock_access, userptr: UnsafeMutableRawPointer?) {
+    pthread_mutex_lock(shareMutexes + Int(data.rawValue))
+}
+
+private func shareUnlockCallback(handle: UnsafeMutableRawPointer?, data: curl_lock_data,
+                                 userptr: UnsafeMutableRawPointer?) {
+    pthread_mutex_unlock(shareMutexes + Int(data.rawValue))
+}
+
+// MARK: - CYLCurlMetricsData
+
+final class CYLCurlMetricsData: @unchecked Sendable {
+    // 时间指标 (秒)
+    var nameLookupTime: Double = 0
+    var connectTime: Double = 0
+    var appConnectTime: Double = 0
+    var preTransferTime: Double = 0
+    var startTransferTime: Double = 0
+    var totalTime: Double = 0
+
+    // 连接信息
+    var httpVersion: Int = 0
+    var primaryIP: String?
+    var primaryPort: Int = 0
+    var localIP: String?
+    var localPort: Int = 0
+    var numConnects: Int = 0
+    var usedProxy = false
+
+    // 传输字节数
+    var requestSize: Int = 0
+    var headerSize: Int = 0
+    var uploadBytes: Int64 = 0
+    var downloadBytes: Int64 = 0
+
+    // 重定向信息
+    var redirectCount: Int = 0
+    var effectiveURL: String?
+}
+
+private let CYLCurlErrorCodeKey = "CYLCurlErrorCodeKey"
+
+// MARK: - CURLcode to NSURLError Conversion
+
+// 将 CURLcode 转换为 NSURLErrorDomain 的错误码
+// 返回 nil 表示无法映射，保持原样
+private func convertCurlCodeToNSURLErrorCode(_ curlCode: CURLcode) -> Int? {
+    switch curlCode {
+    case CURLE_UNSUPPORTED_PROTOCOL: return NSURLErrorUnsupportedURL                   // 1 → -1002
+    case CURLE_URL_MALFORMAT: return NSURLErrorBadURL                                 // 3 → -1000
+    case CURLE_COULDNT_RESOLVE_PROXY: return NSURLErrorDNSLookupFailed                // 5 → -1006
+    case CURLE_COULDNT_RESOLVE_HOST: return NSURLErrorDNSLookupFailed                 // 6 → -1006
+    case CURLE_COULDNT_CONNECT: return NSURLErrorCannotConnectToHost                  // 7 → -1004
+    case CURLE_WEIRD_SERVER_REPLY: return NSURLErrorBadServerResponse                 // 8 → -1011
+    case CURLE_HTTP2: return NSURLErrorBadServerResponse                              // 16 → -1011
+    case CURLE_PARTIAL_FILE: return NSURLErrorNetworkConnectionLost                   // 18 → -1005
+    case CURLE_OPERATION_TIMEDOUT: return NSURLErrorTimedOut                          // 28 → -1001
+    case CURLE_SSL_CONNECT_ERROR: return NSURLErrorSecureConnectionFailed             // 35 → -1200
+    case CURLE_ABORTED_BY_CALLBACK: return NSURLErrorCancelled                        // 42 → -999
+    case CURLE_TOO_MANY_REDIRECTS: return NSURLErrorHTTPTooManyRedirects              // 47 → -1007
+    case CURLE_GOT_NOTHING: return NSURLErrorZeroByteResource                         // 52 → -1014
+    case CURLE_SEND_ERROR: return NSURLErrorNetworkConnectionLost                     // 55 → -1005
+    case CURLE_RECV_ERROR: return NSURLErrorNetworkConnectionLost                     // 56 → -1005
+    case CURLE_SSL_CERTPROBLEM: return NSURLErrorClientCertificateRejected            // 58 → -1205
+    case CURLE_PEER_FAILED_VERIFICATION: return NSURLErrorServerCertificateUntrusted  // 60 → -1202
+    case CURLE_BAD_CONTENT_ENCODING: return NSURLErrorCannotDecodeContentData         // 61 → -1016
+    case CURLE_FILESIZE_EXCEEDED: return NSURLErrorDataLengthExceedsMaximum           // 63 → -1103
+    case CURLE_LOGIN_DENIED: return NSURLErrorUserAuthenticationRequired              // 67 → -1013
+    case CURLE_SSL_PINNEDPUBKEYNOTMATCH: return NSURLErrorServerCertificateUntrusted  // 90 → -1202
+    case CURLE_SSL_INVALIDCERTSTATUS: return NSURLErrorServerCertificateUntrusted     // 91 → -1202
+    case CURLE_HTTP2_STREAM: return NSURLErrorBadServerResponse                       // 92 → -1011
+    case CURLE_HTTP3: return NSURLErrorBadServerResponse                              // 95 → -1011
+    default: return nil
+    }
+}
+
+// MARK: - CYLCurlRequest
+
+private final class CYLCurlRequest {
+    let easy: UnsafeMutableRawPointer
+    let completion: CYLCurlManager.Completion
+
+    init(easy: UnsafeMutableRawPointer, completion: @escaping CYLCurlManager.Completion) {
+        self.easy = easy
+        self.completion = completion
+    }
+}
+
+final class CYLCurlManager: @unchecked Sendable {
+
+    typealias Completion = (Bool, NSError?, CYLCurlMetricsData?) -> Void
+
+    /// nil 表示 libcurl 初始化失败
+    static let shared: CYLCurlManager? = CYLCurlManager()
+
+    private let multiHandle: UnsafeMutableRawPointer
+    private let shareHandle: UnsafeMutableRawPointer
+    private let condition = NSCondition()
+    private var requestsByHandle: [UnsafeMutableRawPointer: CYLCurlRequest] = [:]
+    private var pendingAddQueue: [CYLCurlRequest] = []
+
+    private init?() {
+        cylLogInfo("EC-Manager", "Initializing CYLCurlManager")
+
+        curl_global_init(Int(CURL_GLOBAL_ALL))
+
+        guard let multi = curl_multi_init() else {
+            cylLogError("EC-Manager", "Failed to initialize curl multi handle")
+            return nil
+        }
+        multiHandle = multi
+
+        // 限制单连接的最大并发 stream 数
+        cylcurl_multi_setopt_long(multi, CURLMOPT_MAX_CONCURRENT_STREAMS, 32)
+
+        // cookie手动管理，所以这里不共享
+        // 如果有需求，需要做实例隔离，整个架构要重新设计
+        guard let share = curl_share_init() else {
+            cylLogError("EC-Manager", "Failed to initialize curl share handle")
+            curl_multi_cleanup(multi)
+            return nil
+        }
+        shareHandle = share
+
+        // 配置 share handle 的锁回调，确保多线程安全访问共享数据
+        _ = shareMutexes
+        cylcurl_share_setopt_lock_function(share, CURLSHOPT_LOCKFUNC, shareLockCallback)
+        cylcurl_share_setopt_unlock_function(share, CURLSHOPT_UNLOCKFUNC, shareUnlockCallback)
+
+        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS)
+        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION)
+        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT)
+
+        cylLogDebug("EC-Manager", "Configured share handle for DNS, SSL sessions, and connections")
+
+        let networkThread = Thread { self.networkThreadEntry() }
+        networkThread.qualityOfService = .userInitiated
+        networkThread.start()
+
+        cylLogInfo("EC-Manager", "CYLCurlManager initialized successfully with network thread started")
+    }
+
+    func enqueue(easyHandle: UnsafeMutableRawPointer, completion: @escaping Completion) {
+        cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SHARE, shareHandle)
+
+        let request = CYLCurlRequest(easy: easyHandle, completion: completion)
+
+        condition.lock()
+        pendingAddQueue.append(request)
+        cylLogDebug("EC-Manager", "Enqueueing new easy handle (pending queue: \(pendingAddQueue.count))")
+        condition.signal()
+        condition.unlock()
+
+        curl_multi_wakeup(multiHandle)
+    }
+
+    // MARK: - Thread Entry and Main Loop
+
+    private func networkThreadEntry() {
+        cylLogInfo("EC-Manager", "Network thread started")
+
+        condition.lock()
+
+        // 全局复用同一个manager，不会释放，因此不会退出循环
+        while true {
+            // 单轮循环创建独立的 autorelease 池，避免常驻线程的自动释放对象累积
+            autoreleasepool {
+                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty {
+                    cylLogDebug("EC-Manager", "No pending requests, waiting for new work")
+                    // 为避免"高QoS线程等待低QoS线程"导致的优先级反转告警，这里在进入阻塞等待前临时降低QoS；
+                    // 被唤醒后立刻恢复到较高QoS以尽快处理请求。
+                    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)
+                    condition.wait()
+                    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0)
+                }
+
+                drainPendingAddQueueLocked()
+
+                processCurlMessages()
+
+                if !requestsByHandle.isEmpty {
+                    var timeoutMs = -1
+                    let timeoutCode = curl_multi_timeout(multiHandle, &timeoutMs)
+                    if timeoutCode != CURLM_OK {
+                        cylLogError("EC-Manager", "curl_multi_timeout failed: \(String(cString: curl_multi_strerror(timeoutCode)))")
+                        timeoutMs = 1000
+                    }
+
+                    let waitMs: Int32
+                    if timeoutMs < 0 {
+                        waitMs = 1000
+                    } else if timeoutMs == 0 {
+                        waitMs = 0
+                    } else {
+                        waitMs = Int32(min(timeoutMs, 1000))
+                    }
+
+                    condition.unlock()
+
+                    var numfds: Int32 = 0
+                    let result = curl_multi_poll(multiHandle, nil, 0, waitMs, &numfds)
+                    if result != CURLM_OK {
+                        cylLogError("EC-Manager", "curl_multi_poll failed: \(String(cString: curl_multi_strerror(result)))")
+                    }
+
+                    condition.lock()
+                }
+            }
+        }
+    }
+
+    private func drainPendingAddQueueLocked() {
+        while !pendingAddQueue.isEmpty {
+            let request = pendingAddQueue.removeFirst()
+
+            let addResult = curl_multi_add_handle(multiHandle, request.easy)
+            if addResult != CURLM_OK {
+                let message = String(cString: curl_multi_strerror(addResult))
+                cylLogError("EC-Manager", "Failed to add easy handle: \(message)")
+
+                let error = NSError(domain: "CYLCurlManager", code: Int(addResult.rawValue),
+                                    userInfo: [NSLocalizedDescriptionKey: message])
+
+                curl_easy_cleanup(request.easy)
+
+                let completion = request.completion
+                DispatchQueue.global(qos: .default).async {
+                    completion(false, error, nil)
+                }
+                continue
+            }
+
+            requestsByHandle[request.easy] = request
+            cylLogDebug("EC-Manager", "Easy handle added to multi handle successfully (total running: \(requestsByHandle.count))")
+        }
+    }
+
+    private func processCurlMessages() {
+        var stillRunning: Int32 = 0
+        var msgsLeft: Int32 = 0
+
+        var result = CURLM_OK
+        repeat {
+            result = curl_multi_perform(multiHandle, &stillRunning)
+        } while result == CURLM_CALL_MULTI_PERFORM
+
+        if result != CURLM_OK {
+            cylLogError("EC-Manager", "curl_multi_perform failed: \(String(cString: curl_multi_strerror(result)))")
+            return
+        }
+
+        while let msg = curl_multi_info_read(multiHandle, &msgsLeft) {
+            guard msg.pointee.msg == CURLMSG_DONE, let easy = msg.pointee.easy_handle else { continue }
+
+            // msg 在移除 handle 后失效，先取出结果
+            let code = msg.pointee.data.result
+            let request = requestsByHandle.removeValue(forKey: easy)
+
+            let succeeded = (code == CURLE_OK)
+            var error: NSError?
+
+            // 获取请求的URL以便记录日志
+            var urlp: UnsafeMutablePointer<CChar>?
+            cylcurl_easy_getinfo_string(easy, CURLINFO_EFFECTIVE_URL, &urlp)
+            let url = urlp.flatMap { String(validatingUTF8: $0) } ?? "unknown URL"
+
+            // 获取响应状态码
+            var responseCode = 0
+            cylcurl_easy_getinfo_long(easy, CURLINFO_RESPONSE_CODE, &responseCode)
+
+            if succeeded {
+                cylLogDebug("EC-Manager", "Transfer completed successfully for URL: \(url) (HTTP \(responseCode))")
+            } else {
+                let message = String(cString: curl_easy_strerror(code))
+                cylLogError("EC-Manager", "Transfer failed for URL: \(url) - \(message)")
+
+                let userInfo: [String: Any] = [
+                    NSLocalizedDescriptionKey: message,
+                    NSURLErrorFailingURLStringErrorKey: url,
+                    CYLCurlErrorCodeKey: Int(code.rawValue),
+                ]
+                if let nsErrorCode = convertCurlCodeToNSURLErrorCode(code) {
+                    error = NSError(domain: NSURLErrorDomain, code: nsErrorCode, userInfo: userInfo)
+                } else {
+                    error = NSError(domain: "CYLCurlManager", code: Int(code.rawValue), userInfo: userInfo)
+                }
+            }
+
+            let metrics = extractMetrics(easy)
+
+            curl_multi_remove_handle(multiHandle, easy)
+            // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁
+            curl_easy_cleanup(easy)
+            cylLogDebug("EC-Manager", "Removed easy handle from multi handle (remaining: \(requestsByHandle.count))")
+
+            if let completion = request?.completion {
+                let failure = error
+                DispatchQueue.global(qos: .default).async {
+                    completion(succeeded, failure, metrics)
+                }
+            }
+        }
+    }
+
+    // cleanup 前必须调用，避免访问已释放的 easy 句柄
+    private func extractMetrics(_ easy: UnsafeMutableRawPointer) -> CYLCurlMetricsData {
+        let metrics = CYLCurlMetricsData()
+
+        var usedProxy = 0
+        var uploadBytes: curl_off_t = 0
+        var downloadBytes: curl_off_t = 0
+        var primaryIP: UnsafeMutablePointer<CChar>?
+        var localIP: UnsafeMutablePointer<CChar>?
+
+        cylcurl_easy_getinfo_double(easy, CURLINFO_NAMELOOKUP_TIME, &metrics.nameLookupTime)
+        cylcurl_easy_getinfo_double(easy, CURLINFO_CONNECT_TIME, &metrics.connectTime)
+        cylcurl_easy_getinfo_double(easy, CURLINFO_APPCONNECT_TIME, &metrics.appConnectTime)
+        cylcurl_easy_getinfo_double(easy, CURLINFO_PRETRANSFER_TIME, &metrics.preTransferTime)
+        cylcurl_easy_getinfo_double(easy, CURLINFO_STARTTRANSFER_TIME, &metrics.startTransferTime)
+        cylcurl_easy_getinfo_double(easy, CURLINFO_TOTAL_TIME, &metrics.totalTime)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_HTTP_VERSION, &metrics.httpVersion)
+        cylcurl_easy_getinfo_string(easy, CURLINFO_PRIMARY_IP, &primaryIP)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_PRIMARY_PORT, &metrics.primaryPort)
+        cylcurl_easy_getinfo_string(easy, CURLINFO_LOCAL_IP, &localIP)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_LOCAL_PORT, &metrics.localPort)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_NUM_CONNECTS, &metrics.numConnects)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_REQUEST_SIZE, &metrics.requestSize)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_HEADER_SIZE, &metrics.headerSize)
+        cylcurl_easy_getinfo_off_t(easy, CURLINFO_SIZE_UPLOAD_T, &uploadBytes)
+        cylcurl_easy_getinfo_off_t(easy, CURLINFO_SIZE_DOWNLOAD_T, &downloadBytes)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_USED_PROXY, &usedProxy)
+
+        // 重定向信息 - 必须在 curl_easy_cleanup 之前提取
+        var effectiveURL: UnsafeMutablePointer<CChar>?
+        cylcurl_easy_getinfo_long(easy, CURLINFO_REDIRECT_COUNT, &metrics.redirectCount)
+        cylcurl_easy_getinfo_string(easy, CURLINFO_EFFECTIVE_URL, &effectiveURL)
+
+        metrics.primaryIP = primaryIP.flatMap { String(validatingUTF8: $0) }
+        metrics.localIP = localIP.flatMap { String(validatingUTF8: $0) }
+        metrics.usedProxy = (usedProxy != 0)
+        metrics.uploadBytes = Int64(uploadBytes)
+        metrics.downloadBytes = Int64(downloadBytes)
+        metrics.effectiveURL = effectiveURL.flatMap { String(validatingUTF8: $0) }
+
+        return metrics
+    }
+
+    /// 唤醒 multi 事件循环，常用于取消请求后尽快进入回调
+    func wakeup() {
+        // 唤醒等待，促使尽快进入 perform/回调。无需持锁即可安全调用。
+        curl_multi_wakeup(multiHandle)
+        // 同时signal条件量，确保线程从 wait 中返回
+        condition.lock()
+        condition.signal()
+        condition.unlock()
+    }
+
+    /// 设置单连接最大并发流数，默认 32
+    func setMaxConcurrentStreamsPerConnection(_ maxStreams: Int) {
+        let maxStreams = maxStreams < 1 ? 32 : maxStreams
+        cylcurl_multi_setopt_long(multiHandle, CURLMOPT_MAX_CONCURRENT_STREAMS, maxStreams)
+        cylLogInfo("EC-Manager", "Set max concurrent streams per connection to \(maxStreams)")
+    }
+}

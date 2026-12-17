@@ -27,9 +27,10 @@ let package = Package(
             .target(name: "CYLCronet", condition: .when(traits: ["Cronet"])),
         ], path: "ios/Sources/CYLNetworkEngine"),
         .binaryTarget(name: "libcurl", path: "Binaries/ios/libcurl-HTTP2.xcframework"),
-        .target(name: "CYLCurl", dependencies: ["libcurl"], path: "ios/Sources/CYLCurl",
+        // Non-variadic wrappers for libcurl's variadic C functions, which Swift cannot call.
+        .target(name: "CYLCurlShim", dependencies: ["libcurl"], path: "ios/Sources/CYLCurlShim"),
+        .target(name: "CYLCurl", dependencies: ["libcurl", "CYLCurlShim"], path: "ios/Sources/CYLCurl",
                 exclude: ["LICENSE-EMASCurl"], resources: [.copy("Resources/cacert.pem")],
-                cSettings: [.headerSearchPath("include/CYLCurl"), .headerSearchPath(".")],
                 linkerSettings: [.linkedLibrary("z"), .linkedFramework("Security"),
                                  .linkedFramework("CoreTelephony"), .linkedFramework("NetworkExtension")]),
         .target(name: "CYLCURLNetworking", dependencies: ["CYLCronet"], path: "ios/Sources/CYLCURLNetworking"),

@@ -22,10 +22,21 @@ CYLNetworkEngine.data(for: request) { data, status, error in }
 ## Origin and licenses / 来源与许可证
 
 [EN] `ios/Sources/CYLCurl` is modified from EMASCurl (Alibaba Cloud, Apache-2.0): files and symbols renamed from EMAS to CYL,
-the CA file is read from the SwiftPM resource bundle. License: `ios/Sources/CYLCurl/LICENSE-EMASCurl`. The prebuilt
+the CA file is read from the SwiftPM resource bundle, and the Objective-C sources are ported to Swift. License: `ios/Sources/CYLCurl/LICENSE-EMASCurl`. The prebuilt
 `libcurl-HTTP2.xcframework` contains curl and nghttp2 (`third-party-licenses/`).
-[CN] `ios/Sources/CYLCurl` 修改自阿里云 EMASCurl（Apache-2.0）：文件与符号由 EMAS 改名为 CYL，CA 文件改为从 SwiftPM 资源包读取。
+[CN] `ios/Sources/CYLCurl` 修改自阿里云 EMASCurl（Apache-2.0）：文件与符号由 EMAS 改名为 CYL，CA 文件改为从 SwiftPM 资源包读取，Objective-C 源码已移植为 Swift。
 预编译的 `libcurl-HTTP2.xcframework` 含 curl 与 nghttp2。
+
+## Swift port / Swift 移植
+
+[EN] `CYLCurl` is Swift. `CYLCurlShim` (plain C) holds typed wrappers for `curl_easy_setopt`, `curl_easy_getinfo`, `curl_multi_setopt`,
+`curl_share_setopt` and `CURLVERSION_NOW`, which Swift cannot use directly. Objective-C callers use `@import CYLCurl;`
+(`#import <CYLCurl/...h>` is gone); class names and selectors are unchanged. Not available to Objective-C any more:
+`CYLCURL_SDK_VERSION`, `CYLCurlLog` and the `CYL_LOG_*` macros, and the block typedef names (the block types are the same).
+[CN] `CYLCurl` 已用 Swift 实现。`CYLCurlShim`（纯 C）只封装 Swift 无法直接使用的 `curl_easy_setopt`、`curl_easy_getinfo`、
+`curl_multi_setopt`、`curl_share_setopt` 与 `CURLVERSION_NOW`。Objective-C 调用方使用 `@import CYLCurl;`
+（原 `#import <CYLCurl/...h>` 头文件已删除），类名与方法选择子不变。Objective-C 中不再可用：
+`CYLCURL_SDK_VERSION`、`CYLCurlLog` 与 `CYL_LOG_*` 宏、block 的 typedef 名称（block 类型本身不变）。
 
 ## Not done / 未完成
 
