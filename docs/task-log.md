@@ -1,6 +1,6 @@
 # Task log
 
-## TODO (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
+## DONE (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
 
 - **Context:** open PRs #18 to #21, all draft. Written after the work started, not before.
 - **Prompts (verbatim) / 原文:** "阅读所有open pr的评论区， 提取todo，完成todo项"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154049716098"; "fix https://github.com/ChenYilong/CYLCURLNetworking/runs/154064145003".
