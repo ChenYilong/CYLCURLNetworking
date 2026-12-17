@@ -11,7 +11,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 - `README.md` lists platforms and their state; `docs/README.md` is the document index.
 - Cronet (current): `Package.swift`, `ios/`, `android/`, `packages/`, prebuilt artifacts in `Binaries/`.
-- `CYLCURLNetworkingDemo/`: the iOS demo app, Swift, on the local Swift package.
+- `CYLCURLNetworkingDemo/`: the iOS demo app, Swift, on the released Swift package from GitHub (pinned in its project; bump it with a release).
 - The 2017 libcurl layer was removed on 2026-12-15; it is readable at tag `0.2.0`. The current libcurl engine is
   `ios/Sources/CYLCurl` (from EMASCurl, `docs/Network-Engines.md`), chosen by the `libcurl` trait.
 - When code and `docs/` disagree, code wins. Fix the document in the same change.

@@ -3,7 +3,8 @@
 用 Alamofire 的接口名写的网络库，底层直接调用 Cronet，不使用 `URLSession`，也不依赖 Alamofire。
 An HTTP library with Alamofire's names that calls Cronet directly: no `URLSession`, no Alamofire dependency.
 
-它与仓库根目录的旧 Objective-C 目录 `CYLCURLNetworking/`（libcurl）同名但无关。
+仓库根目录曾有同名的旧 Objective-C 目录 `CYLCURLNetworking/`（libcurl），已于 2026-12-15 删除，可在 [0.2.0 标签](https://github.com/ChenYilong/CYLCURLNetworking/tree/0.2.0/CYLCURLNetworking) 读到，与本库无关。
+The repository root once had an unrelated Objective-C directory of the same name (libcurl); it was removed on 2026-12-15 and is readable at [tag 0.2.0](https://github.com/ChenYilong/CYLCURLNetworking/tree/0.2.0/CYLCURLNetworking).
 
 ## 接入 / Install
 
