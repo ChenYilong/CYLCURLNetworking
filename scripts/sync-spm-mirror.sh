@@ -48,7 +48,7 @@ fi
 if [[ -n "$TAG" ]]; then
     # A mirror tag names a release: the same tag must exist here and point at the commit being copied.
     "${GIT[@]}" fetch -q origin --tags
-    if [[ "$TAG" != "$CODE" ]] || [ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" != "$SHA" ]; then
+    if [[ "$TAG" != "$CODE" ]] || [[ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" != "$SHA" ]]; then
         echo "error: tag $TAG is not the release of $SHA (code version $CODE); nothing pushed" >&2
         exit 1
     fi
