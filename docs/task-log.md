@@ -11,8 +11,11 @@
 - **Rubric:** 100 = review posted on PR #19, `docs/Network-Engine-Protocols.md` maps every interface of the note to a
   protocol requirement, the protocols are implemented for both engines with a test per row. 60 = the review is posted and
   the document covers every interface.
-- **Status:** 60. Review and document done (21 rows, checked against `feat/libcurl-engine` at `f11ca6e`). Missing: the
-  protocol code, the tests, and `setBuiltInCookieStorageEnabled` in CYLCurl.
+- **Follow-up (verbatim):** 根据你刚创建的review以及文档，开始进一步编写代码
+- **Follow-up (English):** Following the review and document just created, start writing the code.
+- **Status:** 80. Review and document done (21 rows); protocols, both engines, the CYLCurl cookie switch and the tests
+  written; the wrapper and tests type-check on Linux against stub modules. Missing: an iOS build and a simulator run of
+  `CYLNetworkEngineProtocolTests` (libcurl and Cronet); the CYLCurl changes were not compiled.
 
 ## DONE (2026-12-15): add an agent skill for third-party integration
 

@@ -99,6 +99,10 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
 
     /// 自定义DNS解析器类，默认值: nil (使用系统DNS)
     @objc open var dnsResolver: CYLCurlProtocolDNSResolver.Type?
+    /// [EN] A resolver as a closure, for callers that hold an instance (the `CYLNetworkEngine` wrapper). Used when `dnsResolver` is nil.
+    /// Same result format as `resolveDomain(_:)`: IPs joined by ','; nil uses the system DNS. Default: nil.
+    /// [CN] 闭包形式的解析器，供持有实例的调用方（`CYLNetworkEngine` 封装层）使用；`dnsResolver` 为 nil 时生效。返回格式同 `resolveDomain(_:)`。
+    @objc open var dnsResolveHandler: ((String) -> String?)?
     /// 代理服务器URL，格式: [protocol://]user:password@host[:port]，默认值: nil
     @objc open var proxyServer: String?
     /// 检测到系统代理时禁用CYLCurl，仅对系统代理生效，手动配置proxyServer时忽略此配置，默认值: NO
@@ -167,6 +171,7 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
         copy.enableBuiltInRedirection = enableBuiltInRedirection
 
         copy.dnsResolver = dnsResolver
+        copy.dnsResolveHandler = dnsResolveHandler
         copy.proxyServer = proxyServer
         copy.disabledWhenUsingSystemProxy = disabledWhenUsingSystemProxy
 
@@ -222,7 +227,7 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
         if cacheEnabled != configuration.cacheEnabled { return false }
         if maximumCacheableBodyBytes != configuration.maximumCacheableBodyBytes { return false }
 
-        // 注意：不比较block (transactionMetricsObserver)
+        // 注意：不比较block (transactionMetricsObserver, dnsResolveHandler)
 
         return true
     }
