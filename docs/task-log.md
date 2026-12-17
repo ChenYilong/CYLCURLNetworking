@@ -1,5 +1,16 @@
 # Task log
 
+## TODO (2026-12-18): check the npm job, push the mirror, fix CI errors and the conflict
+
+- **Prompt (verbatim) / 原文:** "check the npm job again. push mirror fix ci error and conflict"
+- **中文:** 再查 npm job；推送镜像；修复 CI 错误和冲突。
+- **Done:** run 49693608748 was still queued, npm already had 0.3.0, the run was cancelled. No check was failing; 6 of 15
+  SonarCloud hints on #22 cleared, 9 `swift:S1075` in test fixtures remain. `fix/sonar-pr19` (#23, cbf9d7b) merged into this
+  branch. iOS CYLCurlTests 21/21 (libcurl) and 4/4 (Cronet) on iOS 27.2, `curl-host.sh` 11/11, `verify-android/run.sh`
+  passed on an API 35 emulator (NDK 28.2 in the scratch copy). Mirror `master` at b8deaa9.
+- **Rubric:** 100 = the above, merged by the owner and the mirror synced from `master`. 60 = pushed and checked in pull requests.
+- **Status / 状态:** TODO (80).
+
 ## TODO (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
 
 - **Context:** branch `chore/owner-tasks-4`. No other session was seen editing this repository.
@@ -13,7 +24,8 @@
   > ci cd tag 更新， 追加以下规则， 更新发布脚本时候， 要求 版本规则同时 应用到 .claude-plugin/plugin.json 里的版本号， 让 该版本号也与 CYLTabBar 的版本号关联。 同时更新skills 的时候也需要更新，skills内版本号， 让代码库， 代码镜像库， 代码镜像库skills 版本， 都保持一致， 的前提下与CYLTabBar 版本号保持一致。
 - **English:** read the git rules before any git operation; label the platform where known; one version for the code, the mirror, the skills and `plugin.json`, tied to the CYLTabBarController floor.
 - **Rubric:** 100 = rules written and scripts enforce them, checked, merged, mirror synced. 60 = in a pull request, checked.
-- **Status / 状态:** TODO (60). Scratch checks passed; waiting for merge and the mirror sync.
+- **Status / 状态:** TODO (80). Rules and checks pushed in PR #22; mirror `master` synced from this branch (b8deaa9). Waiting: merge,
+  then a sync from `master`.
 
 ## TODO (2026-12-17): run learn-codebase on the current code, update skills and READMEs, detailed integrator steps
 

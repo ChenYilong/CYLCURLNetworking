@@ -25,3 +25,8 @@
 - skills/README.md and the mirror README: "Switchable engines", Swift tools 6.1.
 - Mirror: `CYLCURLNetworking-Swift` master synced on 2026-12-17 to 4b12977 from source 54dfbff (`chore/owner-tasks-4`, PR #22 not yet merged, on the owner's request) with `CYL_MIRROR_BRANCH=master`. Sync again from `master` after the merge.
 - Notes committed with the owner's approval.
+
+## 2026-12-18 mirror sync
+
+- `CYLCURLNetworking-Swift` master is at b8deaa9 from source efd1edb (`chore/owner-tasks-4`, not yet merged), on the owner's request.
+- The notes predate the merge of #23 into that branch; they were not re-read.
