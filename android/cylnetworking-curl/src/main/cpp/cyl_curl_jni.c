@@ -128,7 +128,6 @@ static struct curl_slist *cyl_header_list(JNIEnv *env, jobjectArray headers) {
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -206,6 +205,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     struct curl_slist *header_list = cyl_header_list(env, headers);
 
     curl_easy_setopt(curl, CURLOPT_URL, url_chars);
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     cyl_set_options(curl, handle);

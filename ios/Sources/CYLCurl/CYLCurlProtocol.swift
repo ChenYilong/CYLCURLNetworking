@@ -9,9 +9,6 @@
 import Foundation
 import CYLCurlShim
 
-// Logged when a URL has no path.
-private let kCYLRootPath = "/"
-
 private let kCYLHTTPMethodGet = "GET"
 private let kCYLHTTPMethodPut = "PUT"
 private let kCYLHTTPMethodPost = "POST"
@@ -865,7 +862,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         let host = (frozenRequest.url as NSURL?)?.host ?? "unknown"
         var path = (frozenRequest.url as NSURL?)?.path ?? ""
-        if path.isEmpty { path = kCYLRootPath }
+        if path.isEmpty { path = "/" }
         let remoteAddress = primaryIP.isEmpty ? "unknown" : primaryIP
         let localIP = metricsData.localIP ?? ""
         let localAddress = localIP.isEmpty ? "unknown" : localIP
