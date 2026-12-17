@@ -23,3 +23,7 @@ dependencyResolutionManagement {
 rootProject.name = "CYLCURLNetworking-android"
 include(":cylcronet")
 include(":cyllocalproxy")
+// An OkHttp-style client (OkHttp engine by default) and its optional libcurl and Cronet engines.
+include(":cylnetworking")
+include(":cylnetworking-curl")
+include(":cylnetworking-cronet")

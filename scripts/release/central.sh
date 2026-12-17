@@ -7,7 +7,8 @@ set -euo pipefail
 version=${1:?version}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d /tmp/cylcentral.XXXXXX)
-for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy; do
+for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy cyl-curl-networking \
+    cyl-curl-networking-engine-curl cyl-curl-networking-engine-cronet; do
   path=io/github/chenyilong/$artifact/$version
   mkdir -p "$work/bundle/$path"
   for file in "$root/Binaries/android/maven/$path/$artifact-$version"{.aar,.pom,.module,-sources.jar,-javadoc.jar}; do

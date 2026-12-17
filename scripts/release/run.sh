@@ -2,7 +2,7 @@
 # Releases one version of every package.
 # Usage: scripts/release/run.sh prepare <version>   bump every manifest and publish the Android AARs into Binaries/
 #        scripts/release/run.sh publish <version>   tag master and create the GitHub release (--yes to really do it)
-# prepare needs JAVA_HOME (17), ANDROID_HOME and GRADLE (8.14). publish needs gh, Node and DevEco Studio.
+# prepare needs JAVA_HOME (17), ANDROID_HOME (with NDK 27.2.12479018 for the libcurl engine) and GRADLE (8.14). publish needs gh, Node and DevEco Studio.
 # Both steps refuse a version below the CYLTabBarController master podspec version (check-version-floor.py).
 # Package registries (npm, pub.dev, ohpm, Maven Central) are not touched.
 set -euo pipefail
@@ -24,10 +24,13 @@ prepare)
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
   rsync -a --exclude '._*' --exclude build --exclude .gradle android Binaries "$work/"
   (cd "$work/android" && "$GRADLE" --no-daemon -q \
-    :cylcronet:publishReleasePublicationToRepoRepository :cyllocalproxy:publishReleasePublicationToRepoRepository)
+    :cylcronet:publishReleasePublicationToRepoRepository :cyllocalproxy:publishReleasePublicationToRepoRepository \
+    :cylnetworking:publishReleasePublicationToRepoRepository :cylnetworking-curl:publishReleasePublicationToRepoRepository \
+    :cylnetworking-cronet:publishReleasePublicationToRepoRepository)
   mkdir -p "$maven"
   rsync -a "$work/$maven/" "$maven/"
-  for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy; do
+  for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy cyl-curl-networking \
+      cyl-curl-networking-engine-curl cyl-curl-networking-engine-cronet; do
     grep -q "<release>$version</release>" "$maven/$artifact/maven-metadata.xml"
   done
   manifest=$(unzip -p "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" AndroidManifest.xml)

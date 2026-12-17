@@ -32,6 +32,9 @@ try engine.configure(configuration)
 CYLNetworkEngine.data(for: request) { data, status, error in }
 ```
 
+[EN] Android: an OkHttp-style client over OkHttp (default), libcurl or Cronet, see [Network-Engines-Android.md](Network-Engines-Android.md).
+[CN] Android 端：OkHttp 风格接口，引擎可选 OkHttp（默认）、libcurl、Cronet，见 [Network-Engines-Android.md](Network-Engines-Android.md)。
+
 ## Origin and licenses / 来源与许可证
 
 [EN] `ios/Sources/CYLCurl` is modified from EMASCurl (Alibaba Cloud, Apache-2.0): files and symbols renamed from EMAS to CYL,
