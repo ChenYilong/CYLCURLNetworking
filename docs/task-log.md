@@ -6,7 +6,10 @@
 - **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
 - **中文:** CI 通过后合并所有打开的 PR 并解决冲突；把待办移到唯一的新跟踪分支，建草稿 PR，然后开始做待办。
 - **Rubric:** 100 = all four merged, one draft PR lists every pending item, every item an agent can do is done with evidence. 60 = merged and listed.
-- **Status / 状态:** TODO (60).
+- **Status / 状态:** TODO (90). All four merged. Done on this branch, on 2026-12-17: `scripts/verify-android/run.sh` passed on an
+  API 35 emulator with tests for the two new engines; `curl-host.sh` runs on macOS (11 of 11, JDK 17); the libcurl iOS
+  tests passed 21 of 21 with a longer connect timeout; scripts are executable; documents updated. Android was built with
+  NDK 28.2 because the pinned 27.2 is not installed. Left: the items in PR #22 that need code work or the owner.
 
 ## DONE (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
 

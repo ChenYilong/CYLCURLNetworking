@@ -24,6 +24,19 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
     }
 
+    /// [EN] The network tests reach public hosts; the 2.5 s default connect timeout is too short on a slow link.
+    /// [CN] 网络测试访问公网，链路慢时默认 2.5 秒连接超时不够。
+    func patientConfiguration() -> any CYLNetworkEngineConfiguration {
+        let c = engine.makeConfiguration()
+        c.connectTimeoutInterval = 20
+        return c
+    }
+
+    override func setUp() {
+        super.setUp()
+        try? engine.configure(patientConfiguration())
+    }
+
     override func tearDown() {
         try? engine.configure(engine.makeConfiguration())
         try? engine.setInterceptEnabled(true)
@@ -110,7 +123,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
     /// Row 1.
     func testInstall() throws {
         let s = URLSessionConfiguration.ephemeral
-        try engine.install(into: s, configuration: engine.makeConfiguration())
+        try engine.install(into: s, configuration: patientConfiguration())
         XCTAssertTrue(s.protocolClasses?.first == CYLCurlProtocol.self)
         XCTAssertNotNil(s.httpAdditionalHeaders?["X-CYLCurl-Config-ID"])
     }
@@ -139,7 +152,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
 
     /// Rows 2, 11 (network): `URLSession.shared` goes through the engine with the configured metrics observer.
     func testSharedSessionAndMetrics() throws {
-        let c = engine.makeConfiguration()
+        let c = patientConfiguration()
         let observed = Log()
         c.transactionMetricsObserver = { request, success, _, metrics in
             observed.add("\(request.url?.host ?? "") \(success) \(metrics.networkProtocolName ?? "")")
@@ -155,7 +168,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
     /// Row 3 (network): `data(for:)` asks the configured resolver.
     func testDNSResolver() throws {
         let resolver = Resolver(answer: nil)
-        let c = engine.makeConfiguration()
+        let c = patientConfiguration()
         c.dnsResolver = resolver
         try engine.configure(c)
         XCTAssertEqual(send(URLRequest(url: URL(string: "https://example.com")!)).1, 200)
@@ -185,7 +198,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
     /// Row 10 (network).
     func testUploadProgress() throws {
         let s = URLSessionConfiguration.ephemeral
-        try engine.install(into: s, configuration: engine.makeConfiguration())
+        try engine.install(into: s, configuration: patientConfiguration())
         let request = NSMutableURLRequest(url: URL(string: "https://httpbin.org/post")!)
         request.httpMethod = "POST"
         request.httpBody = Data(repeating: 65, count: 100_000)

@@ -12,8 +12,15 @@ out=$(mktemp -d /tmp/cylverify.XXXXXX)
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 ext=so; [[ "$os" = darwin ]] && ext=dylib
 
+# Apple's curl-config prints unexpanded @...@ placeholders for the flags.
+cflags=$(curl-config --cflags)
+libs=$(curl-config --libs)
+case "$cflags $libs" in *@*) cflags="" libs="-lcurl" ;; esac
+
+# The flags are several words on purpose.
+# shellcheck disable=SC2086
 cc -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$os" \
-  "$android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c" $(curl-config --cflags) $(curl-config --libs) \
+  "$android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c" $cflags $libs \
   -o "$out/libcylcurljni.$ext"
 
 status=0

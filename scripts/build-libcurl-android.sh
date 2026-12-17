@@ -51,7 +51,7 @@ for abi in $ABIS; do
     ssl="$work/openssl-install-$abi/cyl-openssl"
 
     common=(-DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$abi"
-        -DANDROID_PLATFORM=android-$API -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX="$out"
+        -DANDROID_PLATFORM="android-$API" -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX="$out"
         -DCMAKE_C_FLAGS="$flags")
     cmake -S "$work/nghttp2" -B "$out/build-nghttp2" "${common[@]}" \
         -DENABLE_LIB_ONLY=ON -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF >> "$log"

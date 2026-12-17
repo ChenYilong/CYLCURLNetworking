@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verifies cylcronet and cyllocalproxy on an Android emulator against a local TLS server.
+# Verifies cylcronet, cyllocalproxy and the libcurl and Cronet engines on an Android emulator against a local TLS server.
 # Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
 set -euo pipefail
 export ANDROID_SERIAL=${1:?emulator serial}
@@ -10,7 +10,7 @@ rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
 
-for module in cylcronet cyllocalproxy; do
+for module in cylcronet cyllocalproxy cylnetworking-curl cylnetworking-cronet; do
   dir="android/$module/src/androidTest"
   mkdir -p "$dir/java" "$dir/res/raw" "$dir/res/xml"
   cp ca.pem "$dir/res/raw/cylca.pem"
@@ -42,6 +42,8 @@ KTS
 done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
 cp "$here/ProxyVerifyTest.kt" android/cyllocalproxy/src/androidTest/java/
+cp "$here/CurlEngineVerifyTest.kt" android/cylnetworking-curl/src/androidTest/java/
+cp "$here/CronetEngineVerifyTest.kt" android/cylnetworking-cronet/src/androidTest/java/
 
 python3 "$here/../verify-ios/server.py" 18443 leaf.pem leaf.key server.log &
 server=$!
