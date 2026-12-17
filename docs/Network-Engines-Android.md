@@ -101,7 +101,7 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
   [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过（验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制）。
 - [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its three ABIs.
   [CN] 所有模块与 release AAR 编译通过。
-- [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the Android `libcylcurl.so` and the
+- [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the build used NDK 28.2 in a scratch copy (the pinned 27.2 was not installed). The Android `libcylcurl.so` and the
   Cronet engine each got a response from a local TLS server, and libcurl refused a certificate no system CA signed.
   [CN] API 35 arm64 模拟器上通过：Android 版 libcurl 与 Cronet 引擎均收到本地 TLS 服务器响应，libcurl 拒绝了非系统 CA 证书。
 - [ ] [EN] Not run: a real device, and a successful request that relies on the system CAs.

@@ -138,8 +138,8 @@ Ask the agent to read `cylcurlnetworking/references/troubleshooting.md` first. I
 | File | Covers |
 | --- | --- |
 | `cylcurlnetworking/SKILL.md` | Which product to use, the steps, rules for every platform, verification |
-| `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet` |
-| `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size |
+| `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet`, the unreleased `CYLNetworkEngine` |
+| `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size, the unreleased OkHttp-style client |
 | `references/webview-proxy.md` | `CYLLocalProxy` for WKWebView (iOS 17+) and Android WebView |
 | `references/flutter.md` | `cyl_curl_networking` plugin |
 | `references/react-native.md` | `cyl-curl-networking-react-native` |

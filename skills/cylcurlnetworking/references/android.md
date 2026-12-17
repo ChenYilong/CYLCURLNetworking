@@ -70,7 +70,7 @@ Each ABI adds roughly 4 to 8 MB of native code. Suggest an App Bundle or ABI spl
 
 ### Include the modules as Gradle subprojects
 
-These steps follow from the build files; they have not been built inside a separate app.
+These steps were built once in a separate app (AGP 8.13.2, Kotlin 2.2.0, JDK 17, Gradle 8.14.3; NDK 28.2 in place of the pinned 27.2), 2026-12-17. The app was not run.
 
 1. Get a **full** checkout of the repository, for example as a git submodule at `CYLCURLNetworking/` (ask before adding one), checked out at an exact `master` commit, never a moving branch. The commit checked for these steps is `4135ac90ac1588adfa9f76ff8c928808e69ba032`. Copying `android/` alone is not enough: the curl module reads `Binaries/android/libcurl`.
 2. In the app's `settings.gradle.kts`, keep the project paths exactly as below, because the modules depend on each other with `project(":...")`. Leave out the engines the app does not use.
@@ -90,7 +90,17 @@ dependencyResolutionManagement {
 }
 ```
 
-3. In the app module:
+3. **Required:** switch off the modules' dependency locks in the app's root `build.gradle.kts`. Without this the build fails with "Cannot find a version of ... that satisfies the version constraints" when the app uses other tool versions.
+
+```kotlin
+subprojects {
+    if (name.startsWith("cyl")) afterEvaluate {
+        configurations.configureEach { resolutionStrategy.deactivateDependencyLocking() }
+    }
+}
+```
+
+4. In the app module:
 
 ```kotlin
 dependencies {
