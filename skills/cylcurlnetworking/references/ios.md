@@ -1,10 +1,12 @@
 # iOS (Swift Package Manager)
 
+**Two generations.** The releases (newest: 0.3.0) have `CYLCURLNetworking`, `CYLCronet`, `Cronet` and `CYLLocalProxy`. The engine switch, `CYLNetworkEngine` over libcurl or Cronet, is **only on the `master` branch**, in no release: see [Network engines](#network-engines-master-branch-only) below. Use it only when the user asks for switchable engines or libcurl, tell them it is unreleased, and pin an exact commit, never the moving branch (see SKILL.md).
+
 Full documents: [CYLCURLNetworking.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/CYLCURLNetworking.md) (Alamofire-style API), [cronet-ios.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/cronet-ios.md) (`CYLCronet`, the binary).
 
 ## Add the package
 
-Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Minor Version" from 0.2.0 (see SKILL.md for the newest; while the version is 0.x, a minor release may break the API). In a `Package.swift`:
+Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Minor Version" from 0.3.0 (see SKILL.md for the newest; while the version is 0.x, a minor release may break the API). In a `Package.swift`:
 
 ```swift
 dependencies: [
@@ -19,6 +21,7 @@ targets: [
 ]
 ```
 
+- Swift tools: the manifest on `master` declares `swift-tools-version:6.1`, so older toolchains cannot use it; the 0.3.0 manifest declares 5.6.
 - iOS 15 or later. `Cronet.xcframework` is dynamic (about 20 MB in the repository); SPM embeds it. It has only `ios-arm64` and `ios-arm64_x86_64-simulator` slices: `Package.swift` also lists macOS 10.15, but there is no macOS build of Cronet, so `CYLCURLNetworking` and `CYLCronet` are for iOS. `CYLLocalProxy` has no Cronet dependency.
 - The package clone includes the committed binaries; the first resolve takes a while.
 - CocoaPods-only apps: there is no podspec for the native library. Add the Swift package in Xcode next to CocoaPods.
@@ -95,7 +98,68 @@ Behaviour to know:
 - Cookies go to `HTTPCookieStorage.shared` and are sent back, redirects included. Redirects are followed. There is no HTTP cache.
 - All-lower-case response header names (HTTP/2) are rewritten to the usual case (`Content-Type`).
 
+## Network engines (`master` branch only)
+
+Documents: [Network-Engines.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Network-Engines.md), [Network-Engine-Protocols.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Network-Engine-Protocols.md). Needs Swift tools 6.1. The libcurl binary has iOS and iOS simulator slices only.
+
+1. Pick the engine with a package trait, in the `dependencies` of a `Package.swift`:
+
+```swift
+// libcurl (the default trait)
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "4135ac90ac1588adfa9f76ff8c928808e69ba032"),
+// or Cronet
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "4135ac90ac1588adfa9f76ff8c928808e69ba032", traits: ["Cronet"]),
+```
+
+2. Add the product `CYLNetworkEngine` to the target (`.product(name: "CYLNetworkEngine", package: "CYLCURLNetworking")`). Add `CYLCurl` as well only to call libcurl-specific API. This skill has not verified how to select a trait for a dependency added in an Xcode project without a `Package.swift`.
+
+3. Set up once at launch, then send. This example was checked against the signatures, not compiled; it uses only settings both engines accept:
+
+```swift
+import CYLNetworkEngine
+import Foundation
+
+final class HTTPDNS: CYLNetworkDNSResolving {
+    // IPv4 and IPv6 literals for the host, or nil for the system DNS. Read a cache; do not block.
+    func resolve(domain: String) -> [String]? { domain == "api.example.com" ? ["203.0.113.10"] : nil }
+}
+
+func setUpNetworking() throws {
+    let engine = CYLNetworkEngine.current              // CYLCurlEngine or CYLCronetEngine
+    let configuration = engine.makeConfiguration()     // start here: the engine's own defaults
+    configuration.dnsResolver = HTTPDNS()
+    try engine.configure(configuration)
+}
+
+// after setUpNetworking():
+CYLNetworkEngine.data(for: URLRequest(url: URL(string: "https://api.example.com/user")!)) { data, status, error in
+    // status is 0 when there is no response
+}
+```
+
+With libcurl only, the app can also keep its own `URLSession` code: `try engine.install(into: sessionConfiguration, configuration: configuration)` before creating the session, or `try engine.registerSharedSession()` for `URLSession.shared` (it uses the configuration of `configure`).
+
+**HTTPDNS.** The app supplies the answers through `dnsResolver`; TLS keeps the host name of the URL.
+- libcurl: the addresses go to `CURLOPT_RESOLVE`. The resolver is **not used when the request goes through a proxy** (`proxyServer`, or the system proxy). Only the request URL's host and port get a `CURLOPT_RESOLVE` entry.
+- Cronet: `data(for:)` turns the answer into a `resolve` header for the URL's host (a `resolve` header the request already has is kept). The header has one entry per address, in the resolver's order, and the first matching rule wins, so put the preferred address first. Each new set of answers starts another Cronet engine (8 cached). Calls to `CYLCronet.request` or `AF` do not ask this resolver.
+
+**libcurl defaults:** HTTP/2 (`.http3` falls back: the bundled libcurl is built without HTTP/3), connect timeout 2.5 s, gzip, redirects, HTTP cache (`URLCache.shared`), cookies in `HTTPCookieStorage.shared`, system proxy followed, errors logged with `NSLog`. Every request carries an `x-cylcurl-version` header. `domainAllowList` / `domainBlockList` match host suffixes (`example.com` also matches `badexample.com`), so check the list.
+
+**Cronet through the wrapper:**
+- `configure(_:)` works once. A second call, or a call after Cronet already started (also by an `AF` request), throws `CYLNetworkEngineError.alreadyStarted`. Call it (or `CYLCronet.start(options:)`) before `data(for:)`.
+- Default `httpVersion` is `.http2`, which turns QUIC off; set `.http3` for QUIC.
+- `data(for:)` sends the URL, method, headers and `httpBody` only: `httpBodyStream`, `timeoutInterval` (the idle timeout stays 60 s) and `httpShouldHandleCookies` are ignored.
+
+**What throws `CYLNetworkEngineError.unsupported` with Cronet:**
+- `install(into:configuration:)`, `registerSharedSession()`, `setInterceptEnabled` (global and per request, `true` too), `setUploadProgress`;
+- `setBuiltInCookieStorageEnabled(false)` (`true` is accepted), `setLogLevel` other than `.off`, `setLogHandler` with a handler (`nil` is accepted);
+- `configure(_:)` with any of: a non-nil `connectTimeoutInterval`, `proxyServer`, `caFilePath`, `publicKeyPinningKeyPath`, `domainAllowList`, `domainBlockList`, `urlPathBlockList` or `transactionMetricsObserver`; gzip, redirects, certificate or domain-name verification switched off; `isDisabledWhenUsingSystemProxy` or `isCacheEnabled` switched on. A plain `CYLNetworkConfiguration()` therefore fails: use `makeConfiguration()`.
+
+`CYLCURLNetworking` (the `AF` API) always uses Cronet, whatever the trait; settings made through `CYLNetworkEngine` with libcurl do not apply to it.
+
 ## Not available
+
+These apply to the Cronet APIs (`CYLCURLNetworking`, `CYLCronet`), which are all the releases have; the libcurl engine on `master` has `URLSession` integration, public key pinning and a cache.
 
 - There is no `URLSession` integration (`install(into:)` was removed with Cronet 107). An app's existing `URLSession` code, and CYLWebViewController's `sessionConfigurationHandler`, cannot be switched to Cronet. Use the APIs above, or `CYLLocalProxy` for traffic that must stay on the system network stack.
 - No certificate pinning.

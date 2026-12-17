@@ -23,3 +23,24 @@ Known library issues: [Issues.md](https://github.com/ChenYilong/CYLCURLNetworkin
 | The proxy answers `502 Bad Gateway` | No mapped IP connected and the system DNS failed, or `fallbackToSystemDns` is off | Check the HTTPDNS answer and that the port is reachable |
 | macOS build of `CYLCURLNetworking` or `CYLCronet` fails to link Cronet | `Cronet.xcframework` has iOS device and iOS simulator slices only (no macOS slice), although `Package.swift` lists macOS 10.15 | Build for iOS or the iOS simulator; only `CYLLocalProxy` (no Cronet) is usable on macOS |
 | Android app size grows a lot | Cronet native code for four ABIs | App Bundle or ABI splits |
+
+## Switchable engines (`master` branch only, in no release)
+
+`CYLNetworkEngine` (iOS) and the `cylnetworking` modules (Android) exist only on the `master` branch. Pin an exact commit (see SKILL.md). These rows come from reading the source; the failures were not reproduced.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| SwiftPM has no product `CYLNetworkEngine` | The app depends on a release | Only with the user's agreement, depend on a pinned `master` commit (see ios.md) |
+| SwiftPM rejects the package because of its tools version | The `master` manifest declares `swift-tools-version:6.1` | Use a toolchain with Swift tools 6.1 or newer, or stay on a release |
+| `configure(_:)` throws `CYLNetworkEngineError.unsupported` with the `Cronet` trait, even for a plain `CYLNetworkConfiguration()` | Its defaults (2.5 s connect timeout, cache on) are ones Cronet cannot honour; the error lists the property names | Start from `CYLNetworkEngine.current.makeConfiguration()` and remove the settings it names |
+| `configure(_:)` throws `alreadyStarted` (`Cronet` trait) | Cronet already runs, for example after an `AF` request or `CYLCronet.start`; its `dnsResolver` is then not stored | Call `configure(_:)` before any other Cronet use |
+| `install(into:)`, `registerSharedSession()`, intercept switches, upload progress or logging throw `unsupported` | The `Cronet` engine only sends requests | Use the `libcurl` trait if the app needs them |
+| iOS libcurl requests fail to connect on a slow network | `connectTimeoutInterval` defaults to 2.5 s | Set a longer `connectTimeoutInterval` |
+| iOS libcurl ignores `dnsResolver` | A proxy is in use (`proxyServer` or the system proxy): the resolver is only used for direct connections | Test without the proxy; do not expect HTTPDNS through a proxy |
+| Gradle cannot find `cyl-curl-networking` or `cyl-curl-networking-engine-*` | They are on no Maven repository, whatever a document's example says | Include the `android/` modules as Gradle subprojects from a full checkout (see android.md) |
+| The `cylnetworking-curl` native build cannot find the NDK, CMake or `libcylcurl.so` | It pins NDK 27.2.12479018 and CMake 3.22.1, and reads `Binaries/android/libcurl` by a relative path | Install both versions; keep `android/` and `Binaries/` in their repository layout |
+| Android libcurl fails with a certificate error although the app trusts the CA (a test CA or a debugging proxy) | libcurl ignores the network security config and user-added CAs | Pass the CA certificates to trust as PEM: `CYLCurlEngine(pemBytes)` (this replaces the system CAs) |
+| Android libcurl ignores the HTTPDNS mapping | The libcurl engine has no host mapping yet | Use the Cronet engine (`CYLCronetOptions.hostMappings`) or the OkHttp engine with your own `Dns` |
+| Android libcurl has no native library on a 32-bit `x86` device or emulator | `libcylcurl.so` is built for `arm64-v8a`, `armeabi-v7a` and `x86_64` | Use an `x86_64` emulator, or another engine |
+| Android crash `IllegalStateException: CYLCronet.start(context) has not been called`, also from `enqueue` | `CYLCronetEngine` was used before `CYLCronet.start`; `enqueue` passes only `IOException` to `onFailure` | Call `CYLCronet.start(context, options)` first |
+| Android `connectTimeout` has no effect with the Cronet engine | Cronet has no connect timeout | Set `callTimeout` |

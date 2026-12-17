@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[EN] BREAKING:** the Swift package needs Swift tools 6.1.
+  **[CN]** 破坏性变更：Swift 包需要 Swift tools 6.1。
+- **[EN]** iOS: `CYLNetworkEngine`, one protocol-based API over libcurl (default, product `CYLCurl`) or Cronet, chosen
+  by a package trait ([docs](docs/Network-Engines.md)).
+  **[CN]** iOS：`CYLNetworkEngine`，由 package trait 选择 libcurl（默认）或 Cronet。
 - **[EN]** Android: `cyl-curl-networking`, an OkHttp-style client whose engine is OkHttp (default), libcurl
   (`cyl-curl-networking-engine-curl`) or Cronet (`cyl-curl-networking-engine-cronet`) ([docs](docs/Network-Engines-Android.md)).
   **[CN]** Android：OkHttp 风格客户端，引擎可选 OkHttp（默认）、libcurl、Cronet。

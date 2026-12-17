@@ -6,7 +6,16 @@ description: Integrate CYLCURLNetworking (github.com/ChenYilong/CYLCURLNetworkin
 # Integrating CYLCURLNetworking
 
 Repository: https://github.com/ChenYilong/CYLCURLNetworking. Prebuilt binaries are committed in `Binaries/`.
-This skill describes version 0.3.0. Integrate by version number, never by the `master` branch.
+This skill describes version 0.3.0, plus the unreleased engines below. Integrate by version number, never by the `master` branch.
+
+## Not released yet: switchable engines
+
+`master` has a second networking layer that **no release contains** (the newest release is 0.3.0):
+
+- iOS product `CYLNetworkEngine`: one API over libcurl (default) or Cronet, chosen by a SwiftPM trait. It needs Swift tools 6.1. See [references/ios.md](references/ios.md).
+- Android modules `cylnetworking` (OkHttp-style client), `cylnetworking-curl`, `cylnetworking-cronet`: not on any Maven repository; include them as Gradle subprojects. See [references/android.md](references/android.md).
+
+Use them only when the user asks for switchable engines or libcurl, and tell the user first that they are unreleased. Then pin an exact commit, never a moving branch. The commit checked for this skill is `4135ac90ac1588adfa9f76ff8c928808e69ba032`.
 
 ## 0. Find the newest version
 
