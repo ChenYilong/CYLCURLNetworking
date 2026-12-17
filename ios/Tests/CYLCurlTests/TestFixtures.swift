@@ -4,17 +4,17 @@
 import Foundation
 
 enum Fixtures {
-    static let example = host("CYL_TEST_EXAMPLE", or: "https://example.com") // NOSONAR: test fixture
-    static let httpbin = host("CYL_TEST_HTTPBIN", or: "https://httpbin.org") // NOSONAR: test fixture
-    static let pinnable = URL(string: "https://www.iana.org/")! // NOSONAR: test fixture
-    static let unresolvable = URL(string: "https://nonexistent.invalid/")! // NOSONAR: test fixture
-    static let expiredCertificate = URL(string: "https://expired.badssl.com/")! // NOSONAR: test fixture
+    static let example = host("CYL_TEST_EXAMPLE", or: "https://example.com")
+    static let httpbin = host("CYL_TEST_HTTPBIN", or: "https://httpbin.org")
+    static let pinnable = URL(string: "https://www.iana.org/")!
+    static let unresolvable = URL(string: "https://nonexistent.invalid/")!
+    static let expiredCertificate = URL(string: "https://expired.badssl.com/")!
     /// Never contacted: only compared or parsed.
-    static let unused = URL(string: "https://a.example")! // NOSONAR: test fixture
+    static let unused = URL(string: "https://a.example")!
 
-    static let caFile = "/ca.pem" // NOSONAR: test fixture
-    static let pinnedKeyFile = "/key.pem" // NOSONAR: test fixture
-    static let blockedPattern = "/x/**" // NOSONAR: test fixture
+    static let caFile = "/ca.pem"
+    static let pinnedKeyFile = "/key.pem"
+    static let blockedPattern = "/x/**"
 
     /// A URL on the httpbin host; `path` has no leading slash.
     static func httpbin(_ path: String) -> URL { URL(string: path, relativeTo: httpbin)!.absoluteURL }
