@@ -12,6 +12,13 @@
   **[CN]** iOS：`CYLNetworkEngine`，由 package trait 选择 libcurl（默认）或 Cronet。
 - **[EN]** Android libcurl engine: a redirect from http to https is now verified with the CA (it failed with curl error 60).
   **[CN]** Android libcurl 引擎：http 跳转到 https 现在会用 CA 校验（此前报 curl 错误 60）。
+- **[EN] BREAKING (iOS `CYLCurl`, never released):** `CYLCurlConfiguration.default()` is now
+  `defaultConfiguration()` (the Objective-C name is unchanged), and `CYLCURL_SDK_VERSION` is now `kCYLCurlSDKVersion`.
+  **[CN]** 破坏性变更（iOS `CYLCurl`，未发布过）：`default()` 改名为 `defaultConfiguration()`，`CYLCURL_SDK_VERSION` 改名为 `kCYLCurlSDKVersion`。
+- **[EN]** Android libcurl engine: `hostMappings` (HTTPDNS), for every port and redirect.
+  **[CN]** Android libcurl 引擎：支持 `hostMappings`（HTTPDNS）。
+- **[EN]** Android: `enqueue` reports a `RuntimeException` from an engine to `onFailure` instead of losing the callback.
+  **[CN]** Android：`enqueue` 中引擎抛出的运行时异常会回调 `onFailure`，不再丢失回调。
 - **[EN]** Android: `cyl-curl-networking`, an OkHttp-style client whose engine is OkHttp (default), libcurl
   (`cyl-curl-networking-engine-curl`) or Cronet (`cyl-curl-networking-engine-cronet`) ([docs](docs/Network-Engines-Android.md)).
   **[CN]** Android：OkHttp 风格客户端，引擎可选 OkHttp（默认）、libcurl、Cronet。

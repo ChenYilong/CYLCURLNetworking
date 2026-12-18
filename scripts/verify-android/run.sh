@@ -1,8 +1,10 @@
 #!/bin/bash
-# Verifies cylcronet, cyllocalproxy and the libcurl and Cronet engines on an Android emulator against a local TLS server.
+# Verifies cylcronet, cyllocalproxy and the OkHttp, libcurl and Cronet engines on an Android emulator against a local TLS server.
 # Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
+#        ... scripts/verify-android/run.sh --compile-only   (no emulator: builds the unit and instrumented tests only)
 set -euo pipefail
-export ANDROID_SERIAL=${1:?emulator serial}
+compile_only=false
+if [[ "${1:-}" = --compile-only ]]; then compile_only=true; else export ANDROID_SERIAL=${1:?emulator serial}; fi
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GRADLE:?}"
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
@@ -10,7 +12,7 @@ rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
 
-for module in cylcronet cyllocalproxy cylnetworking-curl cylnetworking-cronet; do
+for module in cylcronet cyllocalproxy cylnetworking cylnetworking-curl cylnetworking-cronet; do
   dir="android/$module/src/androidTest"
   mkdir -p "$dir/java" "$dir/res/raw" "$dir/res/xml"
   cp ca.pem "$dir/res/raw/cylca.pem"
@@ -42,8 +44,20 @@ KTS
 done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
 cp "$here/ProxyVerifyTest.kt" android/cyllocalproxy/src/androidTest/java/
+cp "$here/OkHttpEngineVerifyTest.kt" android/cylnetworking/src/androidTest/java/
 cp "$here/CurlEngineVerifyTest.kt" android/cylnetworking-curl/src/androidTest/java/
+for module in cylnetworking cylnetworking-curl cylnetworking-cronet; do
+  cp "$here/EngineVerifyCases.kt" "android/$module/src/androidTest/java/"
+done
 cp "$here/CronetEngineVerifyTest.kt" android/cylnetworking-cronet/src/androidTest/java/
+
+if [[ "$compile_only" = true ]]; then
+  status=0
+  (cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest assembleDebugAndroidTest) > "$work/test.log" 2>&1 || status=$?
+  grep -E "FAILED|^e: |BUILD " "$work/test.log" || true
+  echo "work folder: $work (gradle exit $status, compile only: nothing ran on a device)"
+  exit $status
+fi
 
 python3 "$here/../verify-ios/server.py" 18443 leaf.pem leaf.key server.log &
 server=$!

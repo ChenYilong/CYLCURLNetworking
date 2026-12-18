@@ -164,6 +164,23 @@ class CYLHttpClientTest {
     }
 
     @Test
+    fun enqueueReportsARuntimeExceptionFromTheEngine() {
+        val failing = object : CYLNetworkEngine {
+            override val name = "failing"
+            override fun newExchange(request: CYLRequest, options: CYLEngineOptions): CYLExchange =
+                throw IllegalStateException("engine bug")
+        }
+        val client = CYLHttpClient.Builder().engine(failing).build()
+        val result = CompletableFuture<IOException>()
+        client.newCall(CYLRequest.Builder().url(url("/never")).build()).enqueue(object : CYLCallback {
+            override fun onFailure(call: CYLCall, e: IOException) { result.complete(e) }
+            override fun onResponse(call: CYLCall, response: CYLResponse) { result.completeExceptionally(AssertionError("response")) }
+        })
+        val e = result.get(5, TimeUnit.SECONDS)
+        assertTrue(e.cause is IllegalStateException)
+    }
+
+    @Test
     fun requestBuilderChecksItsInput() {
         val request = CYLRequest.Builder().url("https://example.com/a").addHeader("Accept", "a").addHeader("accept", "b")
             .delete().build()

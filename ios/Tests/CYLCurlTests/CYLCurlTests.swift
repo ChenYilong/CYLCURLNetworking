@@ -11,11 +11,18 @@ final class CYLCurlTests: XCTestCase {
         configuration.connectTimeoutInterval = 20
         return configuration
     }
-    override func setUp() {
-        super.setUp()
+    // [EN] A failed configure fails the test; tearDown restores the shared engine for the classes that run later.
+    // [CN] configure 失败即测试失败；tearDown 恢复共享引擎，不影响之后的测试类。
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         let configuration = CYLNetworkEngine.current.makeConfiguration()
         configuration.connectTimeoutInterval = 20
-        try? CYLNetworkEngine.current.configure(configuration)
+        try CYLNetworkEngine.current.configure(configuration)
+    }
+
+    override func tearDownWithError() throws {
+        try CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+        try super.tearDownWithError()
     }
     func send(_ request: URLRequest, tag: String) -> (Data?, Int, Error?) {
         let done = expectation(description: tag)
