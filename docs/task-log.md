@@ -406,3 +406,11 @@
 - **Score:** 100. Left, with reasons: `c:S995` on the JNI `jclass` parameter (6: the type is fixed by jni.h; 1 reported on the new pull request, 5 on unchanged lines); `swift:S1075` in `TestFixtures.swift` (9: test values in one file, live hosts overridable) and on the `"/"` log fallback in `CYLCurlProtocol` (1); `swift:S1133` (1: a reminder on a public Objective-C selector kept for EMASCurl parity).
 - **Tests:** iOS libcurl 21/21 and Cronet 4/4 (some libcurl runs failed with `-1001` connect timeouts to public hosts first; #22 raises the test timeout); Android libcurl engine 11/11 on the host's libcurl; no device or emulator run.
 - **Merge order with #22:** it adds `CYLCurlConfiguration.default()` calls and edits the same two test files; the second to merge uses `defaultConfiguration()`.
+
+## TODO (2026-12-18): merge PRs #23 and #22, track what is left on one branch, do it
+
+- **Context:** branch `claude/open-items-1797633417`, from `master` after merging #23 (fae86b7) and #22 (dc8117b). SonarCloud, the only check, was green on both; no conflicts.
+- **Prompt (verbatim) / 原文:** "continue, then Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
+- **中文:** CI 通过后合并所有打开的 PR 并解决冲突；把未解决的评论、遗漏点和待办移到一个新分支的 PR 评论里（只建一个跟踪分支）；之后按新 PR 描述做待办，PR 保持草稿。
+- **Rubric:** 100 = both PRs merged, every open item listed on the new PR, every item an agent can do on Linux done with evidence, the rest marked owner-only or Mac-only with exact commands. 60 = merged, items listed, draft PR open.
+- **Status:** TODO (60).
