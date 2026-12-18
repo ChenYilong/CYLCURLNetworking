@@ -92,6 +92,8 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
 
 ## Verification / 验证
 
+- [x] [EN] The libcurl engine passes the CA also on an http to https redirect; `configure` frees an earlier CA copy; the host test `httpRedirectToHttpsUsesTheGivenCa` covers the redirect.
+  [CN] libcurl 引擎在 http 跳转 https 时也传入 CA；重复调用 `configure` 会释放旧的 CA 副本。
 - [x] [EN] `:cylnetworking` unit tests on OkHttp against a local MockWebServer: 10 pass (GET, POST, redirects on and off,
   gzip, enqueue, cancel, call timeout, run once, engine switch, request checks).
   [CN] OkHttp 引擎 10 个本地单元测试通过。

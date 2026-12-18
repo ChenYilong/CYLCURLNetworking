@@ -35,13 +35,22 @@ class CYLCurlEngine @JvmOverloads constructor(
         private var canceled = false
 
         override fun execute(): CYLResponse {
-            val ca = if (request.url.startsWith("https", ignoreCase = true)) caBundle else null
+            // A redirect can lead from http to https, so a client that follows redirects always has the CA.
+            // If the CA store cannot be read, a plain http request still works; only a redirect to https then fails.
+            val https = request.url.startsWith("https", ignoreCase = true)
+            val ca = when {
+                https -> caBundle
+                options.followRedirects -> runCatching { caBundle }.getOrNull()
+                else -> null
+            }
             val handle = synchronized(lock) {
                 if (canceled) throw IOException("Canceled")
-                CYLCurlNative.create().also { handle = it }
+                CYLCurlNative.create().also {
+                    handle = it
+                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca)
+                }
             }
             val result = try {
-                CYLCurlNative.configure(handle, options.connectTimeoutMillis, options.followRedirects, ca)
                 CYLCurlNative.perform(handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes)
             } finally {
                 synchronized(lock) {

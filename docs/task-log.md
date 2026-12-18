@@ -46,6 +46,17 @@
   API 35 emulator with tests for the two new engines; `curl-host.sh` runs on macOS (11 of 11, JDK 17); the libcurl iOS
   tests passed 21 of 21 with a longer connect timeout; scripts are executable; documents updated. Android was built with
   NDK 28.2 because the pinned 27.2 is not installed. Left: the items in PR #22 that need code work or the owner.
+## DONE (2026-12-18): fix the two Android libcurl bugs found in the review of #23
+
+- **Prompt (verbatim) / 原文:** "fix  android  bugs" (then "a": the two bugs in #23's review).
+- **Done:** the engine passes the CA also on an http to https redirect (if the CA store cannot be read, a plain http request
+  still works); `configure` frees an earlier CA copy; `CURL_BLOB_NOCOPY` (the copy lives until `destroy`, after
+  `curl_easy_cleanup`); the body size is read once. New host test `httpRedirectToHttpsUsesTheGivenCa` fails without the
+  fix.
+- **Evidence:** `curl-host.sh` 12/12; `:cylnetworking` unit tests and `:cylnetworking-curl:assembleRelease` pass;
+  `verify-android/run.sh` (4 instrumented tests) passed on an API 35 emulator. NDK 28.2 in a scratch copy, scripts from #22.
+- **Rubric:** 100 = fixed, test fails without the fix, device run. 60 = fixed and host tests.
+- **Status / 状态:** 100.
 
 ## DONE (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
 

@@ -10,6 +10,8 @@
 - **[EN]** iOS: `CYLNetworkEngine`, one protocol-based API over libcurl (default, product `CYLCurl`) or Cronet, chosen
   by a package trait ([docs](docs/Network-Engines.md)).
   **[CN]** iOS：`CYLNetworkEngine`，由 package trait 选择 libcurl（默认）或 Cronet。
+- **[EN]** Android libcurl engine: a redirect from http to https is now verified with the CA (it failed with curl error 60).
+  **[CN]** Android libcurl 引擎：http 跳转到 https 现在会用 CA 校验（此前报 curl 错误 60）。
 - **[EN]** Android: `cyl-curl-networking`, an OkHttp-style client whose engine is OkHttp (default), libcurl
   (`cyl-curl-networking-engine-curl`) or Cronet (`cyl-curl-networking-engine-cronet`) ([docs](docs/Network-Engines-Android.md)).
   **[CN]** Android：OkHttp 风格客户端，引擎可选 OkHttp（默认）、libcurl、Cronet。
