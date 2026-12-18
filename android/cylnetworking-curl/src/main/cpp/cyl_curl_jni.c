@@ -95,6 +95,10 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     state->connect_timeout_ms = (long) connect_timeout_ms;
     state->follow_redirects = follow_redirects;
+    // A second call replaces the first one.
+    free(state->ca_pem);
+    state->ca_pem = NULL;
+    state->ca_size = 0;
     if (ca_pem == NULL) return;
     jsize size = (*env)->GetArrayLength(env, ca_pem);
     state->ca_pem = malloc((size_t) size);
@@ -137,7 +141,7 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     }
     if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
     if (handle->ca_pem != NULL) {
-        struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_COPY};
+        struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_NOCOPY}; // ca_pem lives until destroy, which runs after curl_easy_cleanup
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
     }
 }
@@ -202,6 +206,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     const char *url_chars = (*env)->GetStringUTFChars(env, url, NULL);
     const char *method_chars = (*env)->GetStringUTFChars(env, method, NULL);
     jbyte *body_bytes = body != NULL ? (*env)->GetByteArrayElements(env, body, NULL) : NULL;
+    jsize body_size = body != NULL ? (*env)->GetArrayLength(env, body) : 0;
     struct curl_slist *header_list = cyl_header_list(env, headers);
 
     curl_easy_setopt(curl, CURLOPT_URL, url_chars);
@@ -209,7 +214,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     cyl_set_options(curl, handle);
-    cyl_set_method(curl, method_chars, body_bytes, body != NULL ? (*env)->GetArrayLength(env, body) : 0);
+    cyl_set_method(curl, method_chars, body_bytes, body_size);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, cyl_append);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &received_body);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_append);
