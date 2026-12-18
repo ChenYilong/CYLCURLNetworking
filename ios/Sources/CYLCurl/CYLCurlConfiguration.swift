@@ -154,14 +154,14 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
 
     /// 创建具有标准设置的默认配置
     @objc(defaultConfiguration)
-    open class func `default`() -> CYLCurlConfiguration {
+    open class func defaultConfiguration() -> CYLCurlConfiguration {
         return CYLCurlConfiguration()
     }
 
     // MARK: - NSCopying协议
 
     @objc(copyWithZone:)
-    open func copy(with zone: NSZone? = nil) -> Any {
+    open func copy(with _: NSZone? = nil) -> Any {
         let copy = type(of: self).init()
 
         // 复制所有属性

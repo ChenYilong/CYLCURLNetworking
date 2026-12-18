@@ -11,6 +11,25 @@ This page is the step-by-step guide for **integrators**: how to install the skil
 - Native API traffic goes through Cronet (the Chromium network stack). WebView traffic cannot, so `CYLLocalProxy` is a local proxy that relays WebView connections to the mapped IP.
 - Mini programs cannot connect to an IP at all; their wrapper only gives the same API over `wx.request`.
 
+## Switchable engines (on `master`, not released)
+
+Releases up to 0.3.0 do not have these. They are on `master` only, so pin a commit (`4135ac90ac1588adfa9f76ff8c928808e69ba032` is the one checked here) and expect changes.
+
+| Platform | What you get | How to take it |
+| --- | --- | --- |
+| iOS | `CYLNetworkEngine`: libcurl (default) or Cronet behind one protocol | SwiftPM with `revision:`; add `traits: ["Cronet"]` for Cronet. Needs Swift tools 6.1 |
+| Android | `CYLHttpClient`, OkHttp-style, with OkHttp, libcurl or Cronet engines | Copy or submodule the repository and include the `android/` modules as Gradle subprojects |
+
+```swift
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git",
+         revision: "4135ac90ac1588adfa9f76ff8c928808e69ba032",
+         traits: ["Cronet"])   // leave out for libcurl
+```
+
+1. Ask the agent: "Add CYLNetworkEngine from CYLCURLNetworking at commit `<sha>`, using the libcurl engine (or Cronet). Tell me what that engine does not support before you change code."
+2. Read its list of unsupported settings. Cronet throws `unsupported` for connect timeout, proxy, pinning, custom CA, cache, metrics and request interception.
+3. Limits: no HTTPDNS in the Android libcurl engine; libcurl on iOS has a 2.5 s default connect timeout; no real device has been tested. Tested on an iOS 26.1 simulator and an API 35 emulator.
+
 ## Step 0: what you need first
 
 | You have | Needs | Notes |
@@ -25,7 +44,7 @@ This page is the step-by-step guide for **integrators**: how to install the skil
 
 ## Step 1: pick the version
 
-Use a release tag, never the `master` branch. The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app.
+Use a release tag, never the `master` branch (the unreleased engines above are the exception, pinned to a commit). The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app. The library, its mirror, this skill and the plugin are released under that same version.
 
 ## Step 2: install the skill
 
@@ -119,8 +138,8 @@ Ask the agent to read `cylcurlnetworking/references/troubleshooting.md` first. I
 | File | Covers |
 | --- | --- |
 | `cylcurlnetworking/SKILL.md` | Which product to use, the steps, rules for every platform, verification |
-| `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet` |
-| `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size |
+| `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet`, the unreleased `CYLNetworkEngine` |
+| `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size, the unreleased OkHttp-style client |
 | `references/webview-proxy.md` | `CYLLocalProxy` for WKWebView (iOS 17+) and Android WebView |
 | `references/flutter.md` | `cyl_curl_networking` plugin |
 | `references/react-native.md` | `cyl-curl-networking-react-native` |

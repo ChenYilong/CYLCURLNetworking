@@ -13,8 +13,14 @@ scripts/release/run.sh publish X.Y.Z --yes  # 打 tag、建 GitHub Release / tag
 版本号必须不低于 CYLTabBarController `master` 分支 `CYLTabBarController.podspec` 的 `s.version`（目前 1.101.2）；`run.sh` 和工作流会检查。
 The version must be at least `s.version` of `CYLTabBarController.podspec` on that project's `master` (1.101.2 today); `run.sh` and the workflow check it.
 
-标签不能移动：出错就发下一个版本。pub.dev 已发布 0.3.0；npm、ohpm、Maven Central 尚未发布。
-A tag never moves; release a newer version instead. pub.dev has 0.3.0; nothing is on npm, ohpm or Maven Central yet.
+代码库、镜像库、两处的 skills 与 `.claude-plugin/plugin.json` 使用同一个版本号，只由 `run.sh prepare` 写入；镜像标签必须与之相同。
+The code repository, the mirror, the skills in both and `.claude-plugin/plugin.json` share one version, written only by `run.sh prepare`; a mirror tag must equal it.
+
+标签不能移动：出错就发下一个版本。pub.dev 与 npm 已发布 0.3.0；Maven Central 已上传、待在网站点 Publish；ohpm 尚未发布。
+A tag never moves; release a newer version instead. pub.dev and npm have 0.3.0; Maven Central has the upload, waiting for Publish on the portal; ohpm has nothing yet.
+
+下一版发布说明需写明：Swift 包要求 Swift tools 6.1（旧版工具链的使用者会受影响）。
+The next release notes must say that the Swift package now needs Swift tools 6.1, which breaks consumers on older tools.
 
 ## GitHub Actions
 

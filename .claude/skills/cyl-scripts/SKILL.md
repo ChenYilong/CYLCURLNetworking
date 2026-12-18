@@ -5,6 +5,8 @@ description: Use before running, writing, changing or deleting any script in CYL
 
 # Scripts in CYLCURLNetworking
 
+Before any git operation, read [`docs/instructions/git.md`](../../../docs/instructions/git.md) in full.
+
 1. Read [`docs/instructions/scripts.md`](../../../docs/instructions/scripts.md) in full. It holds the rules and the
    catalog of scripts; this skill only points to it.
 2. Reuse or extend a catalogued script under `scripts/` before writing a new one.

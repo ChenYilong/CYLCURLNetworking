@@ -24,6 +24,19 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
     }
 
+    /// [EN] The network tests reach public hosts; the 2.5 s default connect timeout is too short on a slow link.
+    /// [CN] 网络测试访问公网，链路慢时默认 2.5 秒连接超时不够。
+    func patientConfiguration() -> any CYLNetworkEngineConfiguration {
+        let c = engine.makeConfiguration()
+        c.connectTimeoutInterval = 20
+        return c
+    }
+
+    override func setUp() {
+        super.setUp()
+        try? engine.configure(patientConfiguration())
+    }
+
     override func tearDown() {
         try? engine.configure(engine.makeConfiguration())
         try? engine.setInterceptEnabled(true)
@@ -64,13 +77,13 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         c.dnsResolver = Resolver(answer: ["203.0.113.7", "2001:db8::7"])
         c.proxyServer = "socks5://127.0.0.1:1080"
         c.isDisabledWhenUsingSystemProxy = true
-        c.caFilePath = "/ca.pem"
-        c.publicKeyPinningKeyPath = "/key.pem"
+        c.caFilePath = Fixtures.caFile
+        c.publicKeyPinningKeyPath = Fixtures.pinnedKeyFile
         c.isCertificateValidationEnabled = false
         c.isDomainNameVerificationEnabled = false
         c.domainAllowList = ["a.example"]
         c.domainBlockList = ["b.example"]
-        c.urlPathBlockList = ["/x/**"]
+        c.urlPathBlockList = [Fixtures.blockedPattern]
         c.isCacheEnabled = false
         let observed = Log()
         c.transactionMetricsObserver = { request, success, _, metrics in
@@ -85,17 +98,17 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         XCTAssertEqual(curl.dnsResolveHandler?("a.example"), "203.0.113.7,2001:db8::7")
         XCTAssertEqual(curl.proxyServer, "socks5://127.0.0.1:1080")
         XCTAssertTrue(curl.disabledWhenUsingSystemProxy)
-        XCTAssertEqual(curl.caFilePath, "/ca.pem")
-        XCTAssertEqual(curl.publicKeyPinningKeyPath, "/key.pem")
+        XCTAssertEqual(curl.caFilePath, Fixtures.caFile)
+        XCTAssertEqual(curl.publicKeyPinningKeyPath, Fixtures.pinnedKeyFile)
         XCTAssertFalse(curl.certificateValidationEnabled)
         XCTAssertFalse(curl.domainNameVerificationEnabled)
         XCTAssertEqual(curl.domainWhiteList, ["a.example"])
         XCTAssertEqual(curl.domainBlackList, ["b.example"])
-        XCTAssertEqual(curl.urlPathBlackList, ["/x/**"])
+        XCTAssertEqual(curl.urlPathBlackList, [Fixtures.blockedPattern])
         XCTAssertFalse(curl.cacheEnabled)
         let metrics = CYLCurlTransactionMetrics()
         metrics.remotePort = 443
-        curl.transactionMetricsObserver?(URLRequest(url: URL(string: "https://a.example")!), true, nil, metrics)
+        curl.transactionMetricsObserver?(URLRequest(url: Fixtures.unused), true, nil, metrics)
         XCTAssertEqual(observed.all, ["a.example true 443"])
 
         c.httpVersion = .http3
@@ -110,7 +123,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
     /// Row 1.
     func testInstall() throws {
         let s = URLSessionConfiguration.ephemeral
-        try engine.install(into: s, configuration: engine.makeConfiguration())
+        try engine.install(into: s, configuration: patientConfiguration())
         XCTAssertTrue(s.protocolClasses?.first == CYLCurlProtocol.self)
         XCTAssertNotNil(s.httpAdditionalHeaders?["X-CYLCurl-Config-ID"])
     }
@@ -123,7 +136,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         try engine.setInterceptEnabled(true)
         XCTAssertTrue(engine.isInterceptEnabled)
 
-        let request = NSMutableURLRequest(url: URL(string: "https://example.com")!)
+        let request = NSMutableURLRequest(url: Fixtures.example)
         XCTAssertTrue(engine.isInterceptEnabled(for: request as URLRequest))
         try engine.setInterceptEnabled(false, for: request)
         XCTAssertFalse(engine.isInterceptEnabled(for: request as URLRequest))
@@ -139,7 +152,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
 
     /// Rows 2, 11 (network): `URLSession.shared` goes through the engine with the configured metrics observer.
     func testSharedSessionAndMetrics() throws {
-        let c = engine.makeConfiguration()
+        let c = patientConfiguration()
         let observed = Log()
         c.transactionMetricsObserver = { request, success, _, metrics in
             observed.add("\(request.url?.host ?? "") \(success) \(metrics.networkProtocolName ?? "")")
@@ -147,37 +160,37 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         try engine.configure(c)
         try engine.registerSharedSession()
         defer { engine.unregisterSharedSession() }
-        XCTAssertEqual(send(URLRequest(url: URL(string: "https://example.com")!), session: .shared).1, 200)
+        XCTAssertEqual(send(URLRequest(url: Fixtures.example), session: .shared).1, 200)
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(observed.all.contains { $0.hasPrefix("example.com true") }, "\(observed.all)")
+        XCTAssertTrue(observed.all.contains { $0.hasPrefix("\(Fixtures.example.host!) true") }, "\(observed.all)")
     }
 
     /// Row 3 (network): `data(for:)` asks the configured resolver.
     func testDNSResolver() throws {
         let resolver = Resolver(answer: nil)
-        let c = engine.makeConfiguration()
+        let c = patientConfiguration()
         c.dnsResolver = resolver
         try engine.configure(c)
-        XCTAssertEqual(send(URLRequest(url: URL(string: "https://example.com")!)).1, 200)
+        XCTAssertEqual(send(URLRequest(url: Fixtures.example)).1, 200)
         resolver.lock.lock(); defer { resolver.lock.unlock() }
-        XCTAssertEqual(resolver.asked, ["example.com"])
+        XCTAssertEqual(resolver.asked, [Fixtures.example.host!])
     }
 
     /// Row 8 (network): with built-in cookie storage off, a `Set-Cookie` is not stored.
     func testBuiltInCookieStorage() throws {
-        let url = URL(string: "https://httpbin.org")!
+        let url = Fixtures.httpbin
         let name = "cylnocookie"
         func stored() -> Bool { HTTPCookieStorage.shared.cookies(for: url)?.contains { $0.name == name } ?? false }
         HTTPCookieStorage.shared.cookies(for: url)?.filter { $0.name == name }.forEach(HTTPCookieStorage.shared.deleteCookie)
 
         try engine.setBuiltInCookieStorageEnabled(false)
         XCTAssertFalse(engine.isBuiltInCookieStorageEnabled)
-        _ = send(URLRequest(url: URL(string: "https://httpbin.org/cookies/set/\(name)/v")!))
+        _ = send(URLRequest(url: Fixtures.httpbin("cookies/set/\(name)/v")))
         XCTAssertFalse(stored())
 
         try engine.setBuiltInCookieStorageEnabled(true)
         XCTAssertTrue(engine.isBuiltInCookieStorageEnabled)
-        _ = send(URLRequest(url: URL(string: "https://httpbin.org/cookies/set/\(name)/v")!))
+        _ = send(URLRequest(url: Fixtures.httpbin("cookies/set/\(name)/v")))
         XCTAssertTrue(stored())
         HTTPCookieStorage.shared.cookies(for: url)?.filter { $0.name == name }.forEach(HTTPCookieStorage.shared.deleteCookie)
     }
@@ -185,8 +198,8 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
     /// Row 10 (network).
     func testUploadProgress() throws {
         let s = URLSessionConfiguration.ephemeral
-        try engine.install(into: s, configuration: engine.makeConfiguration())
-        let request = NSMutableURLRequest(url: URL(string: "https://httpbin.org/post")!)
+        try engine.install(into: s, configuration: patientConfiguration())
+        let request = NSMutableURLRequest(url: Fixtures.httpbin("post"))
         request.httpMethod = "POST"
         request.httpBody = Data(repeating: 65, count: 100_000)
         nonisolated(unsafe) var progress: (Int64, Int64) = (0, 0)
@@ -200,7 +213,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         let log = Log()
         try engine.setLogLevel(.debug)
         try engine.setLogHandler { level, component, _ in log.add("\(level.rawValue) \(component)") }
-        XCTAssertEqual(send(URLRequest(url: URL(string: "https://example.com")!)).1, 200)
+        XCTAssertEqual(send(URLRequest(url: Fixtures.example)).1, 200)
         XCTAssertTrue(log.all.contains { $0.contains("EC-") }, "\(log.all.prefix(5))")
     }
 }
@@ -210,7 +223,7 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
 /// The Cronet engine refuses what it cannot do (no network needed).
 final class CYLCronetEngineProtocolTests: XCTestCase {
     final class Resolver: CYLNetworkDNSResolving {
-        func resolve(domain: String) -> [String]? { ["203.0.113.7", "2001:db8::7"] }
+        func resolve(domain _: String) -> [String]? { ["203.0.113.7", "2001:db8::7"] }
     }
 
     func testDefaultsAreSupported() {
@@ -221,7 +234,7 @@ final class CYLCronetEngineProtocolTests: XCTestCase {
     func testUnsupportedConfiguration() {
         let c = CYLCronetEngine.makeConfiguration()
         c.isBuiltInGzipEnabled = false
-        c.caFilePath = "/ca.pem"
+        c.caFilePath = Fixtures.caFile
         XCTAssertThrowsError(try CYLCronetEngine.configure(c)) { error in
             XCTAssertEqual(error as? CYLNetworkEngineError,
                            .unsupported(engine: "Cronet", features: ["isBuiltInGzipEnabled", "caFilePath"]))
@@ -229,24 +242,28 @@ final class CYLCronetEngineProtocolTests: XCTestCase {
     }
 
     func testUnsupportedRequirements() {
-        let request = NSMutableURLRequest(url: URL(string: "https://example.com")!)
+        let request = NSMutableURLRequest(url: Fixtures.example)
         XCTAssertThrowsError(try CYLCronetEngine.install(into: .ephemeral, configuration: CYLCronetEngine.makeConfiguration()))
         XCTAssertThrowsError(try CYLCronetEngine.registerSharedSession())
         XCTAssertThrowsError(try CYLCronetEngine.setInterceptEnabled(false))
         XCTAssertThrowsError(try CYLCronetEngine.setInterceptEnabled(false, for: request))
         XCTAssertThrowsError(try CYLCronetEngine.setBuiltInCookieStorageEnabled(false))
         XCTAssertNoThrow(try CYLCronetEngine.setBuiltInCookieStorageEnabled(true))
-        XCTAssertThrowsError(try CYLCronetEngine.setUploadProgress({ _, _, _, _ in }, for: request))
+        XCTAssertThrowsError(try CYLCronetEngine.setUploadProgress({ _, _, _, _ in /* never called: the engine refuses it */ }, for: request))
         XCTAssertThrowsError(try CYLCronetEngine.setLogLevel(.debug))
-        XCTAssertThrowsError(try CYLCronetEngine.setLogHandler { _, _, _ in })
+        XCTAssertThrowsError(try CYLCronetEngine.setLogHandler { _, _, _ in /* never called: the engine refuses it */ })
     }
 
     func testResolverBecomesResolveHeader() {
-        XCTAssertEqual(CYLCronetEngine.resolveHeader(for: URL(string: "https://a.example/x"), resolver: Resolver()),
+        var parts = URLComponents(url: Fixtures.unused, resolvingAgainstBaseURL: false)!
+        parts.scheme = "http"
+        parts.port = 8080
+        let plainHTTP = parts.url!
+        XCTAssertEqual(CYLCronetEngine.resolveHeader(for: Fixtures.unused.appendingPathComponent("x"), resolver: Resolver()),
                        "a.example:443:203.0.113.7,a.example:443:[2001:db8::7]")
-        XCTAssertEqual(CYLCronetEngine.resolveHeader(for: URL(string: "http://a.example:8080"), resolver: Resolver()),
+        XCTAssertEqual(CYLCronetEngine.resolveHeader(for: plainHTTP, resolver: Resolver()),
                        "a.example:8080:203.0.113.7,a.example:8080:[2001:db8::7]")
-        XCTAssertNil(CYLCronetEngine.resolveHeader(for: URL(string: "https://a.example"), resolver: nil))
+        XCTAssertNil(CYLCronetEngine.resolveHeader(for: Fixtures.unused, resolver: nil))
     }
 }
 #endif

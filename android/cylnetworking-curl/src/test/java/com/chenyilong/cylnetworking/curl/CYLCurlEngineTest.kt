@@ -154,6 +154,25 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun httpRedirectToHttpsUsesTheGivenCa() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").signedBy(root).build()
+        MockWebServer().use { secure ->
+            secure.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+            secure.start()
+            secure.enqueue(MockResponse.Builder().body("secure").build())
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", secure.url("/tls").toString()).build())
+            val https = CYLHttpClient.Builder().engine(CYLCurlEngine(root.certificatePem().toByteArray())).build()
+
+            val response = https.newCall(CYLRequest.Builder().url(url("/start")).build()).execute()
+
+            assertEquals("secure", response.body.string())
+            assertTrue(response.url.startsWith("https://"))
+        }
+    }
+
+    @Test
     fun untrustedCertificateFails() {
         requireNative()
         val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()

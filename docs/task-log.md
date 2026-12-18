@@ -1,5 +1,81 @@
 # Task log
 
+## TODO (2026-12-18): HarmonyOS parity with the switchable-engine API (static code, owner verifies)
+
+- **Context:** branch `claude/harmonyos-parity-179755311026327` from `master` (4135ac9). No HarmonyOS pull request existed; the owner asked to open one. Linux machine: no DevEco Studio, no HarmonyOS SDK or emulator, so every line is written statically and marked unverified.
+- **Prompt (verbatim) / 原文:** "go ahead and open the HarmonyOS parity PR 静态编写代码，等符合测试条件时一次性测试。一次性交付合适session进行测试任务。无须等待ci结果，无须等待其他session处理。代码编写优先，测试 CI放最后统一 dry-run the release script for 处理。请advisor制定测试条件满足的标准，并请sonnet执行代码编写与测试任务。继续:能做的是把这些平台的代码也静态写出来,但全是标记未验证 静态编写代码完成我手动验证"
+- **Prompt (English):** Open the HarmonyOS parity PR. Write the code statically; test once, in one go, when the test conditions are met, handed to a suitable session. Do not wait for CI or other sessions; code first, tests and CI last. Dry-run the release script. The advisor sets the criteria for "ready to test"; Sonnet writes the code and runs the tests that can run. Mark everything unverified; the owner verifies by hand.
+- **Rubric:** 100 = HarmonyOS has the OkHttp-style client with switchable engines matching Android and iOS, built and run on a HarmonyOS emulator or device, documents and release scripts updated, release dry run passes. 90 = all code and tests written to the advisor's readiness criteria, static checks that can run here pass, every unverified item listed with the exact command for the owner, release dry run done as far as this machine allows, draft PR open. 60 = API and the default engine written, PR open.
+- **Done:** OkHttp-style ArkTS client in `cyl_cronet` (`CylHttpClient`, `CylHttpClientBuilder`, `CylRequest*`, `CylHeaders*`, `CylResponse*`, `CylCall`, `CylCallback`, `CylIOException`) with the RCP engine (`CylRcpEngine`); `CylCronet.dnsRules(map, port = 443)`; new HAR `cyl_curl` (`CylCurlEngine`, Node-API bridge `cyl_curl_napi.cpp`, CMake, types package); `scripts/build-libcurl-harmonyos.sh`; shared tests `EngineTests.ets` (15 engine cases + builder checks), `RcpList.test.ets`, `CurlList.test.ets`; `verify-harmonyos/run.sh <hdc target>`; `server.py` bind argument (and no crash without IPv6); `bump.py` rule for `cyl_curl`; bilingual [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) and cross-links; every new source file is marked unverified. Linux static checks (`scripts/verify-harmonyos/host-check.sh`) all pass: tsc strict against shims, ArkTS rule grep, `cyl_curl_napi.cpp` built with `-Werror` and run on Node.js through 10 cases against `server.py` (10/10), JSON5, `bash -n`, shellcheck. Release dry run in a scratch copy: `bump.py 0.3.1` writes both HAR versions and nothing unexpected; `check-version-floor.py` refuses 0.3.0 (floor 1.101.2); `release/run.sh publish 1.101.2` stops at "publish from master" with no side effects.
+- **Missing for 100 (all need the owner's Mac, nothing ran):** (1) ArkTS compile of both HARs, `scripts/verify-harmonyos/run.sh` (the `rcp.*` names, `util.TextEncoder/TextDecoder`, the builder method `delete`, `import curl from 'libcylcurlnapi.so'` are from memory); (2) engine tests on an emulator, `scripts/verify-harmonyos/run.sh "$(hdc list targets | head -1)"`, including whether per-request `configuration.dns` works, whether the loopback mapping works through `rport`, and whether the `ohosTest` scaffold and `aa test` runner work (else DevEco's Run button); (3) build and commit `Binaries/harmonyos/libcurl`: `OHOS_NDK_HOME=$DEVECO/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh /tmp/cylcurl-ohos`; (4) the release asset of the curl HAR and `scripts/release/run.sh publish <version>` listing it (the main HAR path is unchanged); (5) the system CA file path libcurl needs on HarmonyOS (`/etc/ssl/certs/cacert.pem` is a guess); (6) whether the `.so` is packaged from the `IMPORTED` CMake target alone; (7) a real device.
+- **Status:** TODO (90). Draft pull request open; the Linux checks and the release dry run are done; nothing else can run here. `master` (dc8117b, with #22 and #23) merged in on 2026-12-18.
+
+## DONE (2026-12-18): example and ci-cd read-first rules, simulator dry run with simslim
+
+- **Prompt (verbatim) / 原文:** "执行example 操作前，必须全文阅读example 对应的tag文件。执行ci cd 操作前，必须全文阅读ci cd 对应的tag文件。再进行ci cd操作。 进行dry run local ci的时候，优先使用mobai 进行模拟器操作，如果本地机器没有安装就安装并优先使用以此完成模拟器调试截图等行为：brew install mobai-app/tap/simslim" (with: put it in the instruction and skill files, in English, and run it once in this task)
+- **Done:** new tag `example` (`docs/instructions/example.md`), `ci-cd.md` read-first line and the simulator dry-run rule, `AGENTS.md` tags, maintainer skills `cyl-ci-cd` and `cyl-example`. Read `ci-cd.md` and `example.md` in full, then ran one local iOS dry run: `simslim` 0.18.0 installed with the native Homebrew (`/opt/homebrew/bin/brew`; the Rosetta `brew` in `/usr/local` refuses it), my own simulator slimmed (173 services off), `scripts/verify-ios/run.sh` 21/21 and `CYLDEMO HTTP 200` on iOS 27.2, screenshot with `xcrun simctl io`. The simulator was deleted afterwards.
+- **Note:** `simslim` slims simulators; it takes no screenshots and the "MobAI" app itself was not installed.
+- **Rubric:** 100 = rules in the instruction and skill files, run once. 60 = rules written.
+- **Status / 状态:** 100.
+
+## TODO (2026-12-18): check the npm job, push the mirror, fix CI errors and the conflict
+
+- **Prompt (verbatim) / 原文:** "check the npm job again. push mirror fix ci error and conflict"
+- **中文:** 再查 npm job；推送镜像；修复 CI 错误和冲突。
+- **Done:** run 49693608748 was still queued, npm already had 0.3.0, the run was cancelled. No check was failing; 6 of 15
+  SonarCloud hints on #22 cleared, 9 `swift:S1075` in test fixtures remain. `fix/sonar-pr19` (#23, cbf9d7b) merged into this
+  branch. iOS CYLCurlTests 21/21 (libcurl) and 4/4 (Cronet) on iOS 27.2, `curl-host.sh` 11/11, `verify-android/run.sh`
+  passed on an API 35 emulator (NDK 28.2 in the scratch copy). Mirror `master` at b8deaa9.
+- **Rubric:** 100 = the above, merged by the owner and the mirror synced from `master`. 60 = pushed and checked in pull requests.
+- **Status / 状态:** TODO (80).
+
+## TODO (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
+
+- **Context:** branch `chore/owner-tasks-4`. No other session was seen editing this repository.
+- **Prompt (verbatim, as resent; the resend left out the earlier example / WebView / CYL* rules) / 原文:**
+  > 到本项目instructions 相关文件（可能包含根目录的agent Claude文件instructions 文件， 首先确认下面内容的归类。如果agent Claude文件文件超出每个文件200行限制，则优先放入docs 里的instructions文件夹合适文件，）以及skills相关文件，以及 learn-codebase相关文件， (docs/learn-codebase/README.md 如果没有就新增文件保证写入成功，全英文写入，并且在本次任务中就执行一次下面的指令：
+  >
+  > 执行git 操作前，必须全文阅读git 对应的tag文件。再进行git操作。
+  >
+  > 尽可能 ， 标注下平台比如iOSAndroid等信息， 你需要更具本任务的信息匹配， 如果匹配不了 ，就不标注。
+  >
+  > ci cd tag 更新， 追加以下规则， 更新发布脚本时候， 要求 版本规则同时 应用到 .claude-plugin/plugin.json 里的版本号， 让 该版本号也与 CYLTabBar 的版本号关联。 同时更新skills 的时候也需要更新，skills内版本号， 让代码库， 代码镜像库， 代码镜像库skills 版本， 都保持一致， 的前提下与CYLTabBar 版本号保持一致。
+- **English:** read the git rules before any git operation; label the platform where known; one version for the code, the mirror, the skills and `plugin.json`, tied to the CYLTabBarController floor.
+- **Rubric:** 100 = rules written and scripts enforce them, checked, merged, mirror synced. 60 = in a pull request, checked.
+- **Status / 状态:** TODO (80). Rules and checks pushed in PR #22; mirror `master` synced from this branch (b8deaa9). Waiting: merge,
+  then a sync from `master`.
+
+## TODO (2026-12-17): run learn-codebase on the current code, update skills and READMEs, detailed integrator steps
+
+- **Context:** branch `chore/owner-tasks-4` (master plus its fixes). Guide: `docs/learn-codebase/README.md`. "Image repository" is read as the mirror `CYLCURLNetworking-Swift`.
+- **Prompt (verbatim) / 原文:** "Keep on master / main branch.  Keep on current branch. Follow the instructions in the project documentation (docs/learn-codebase/README.md) to run the `learn-codebase` command on current branch. read code of current branch.. In accordance with this documentation, generate the learning outputs in the specified directory. Once generation is complete, update the files relating to ‘skills’ in the image repository, update the repository’s README, and provide detailed steps for integrators on how to use the ‘skills’ to integrate this project; the more detailed, the better."
+- **中文:** 按文档对当前代码运行 learn-codebase，输出到指定目录；完成后更新镜像仓库中与 skills 相关的文件和 README，给出尽量详细的集成步骤。
+- **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and checked. 60 = notes written, skills and READMEs updated in a pull request.
+- **Status / 状态:** TODO (90). Notes committed with approval; mirror `master` synced from this branch on the owner's request
+  (4b12977). Waiting: merge of PR #22, then one more sync from `master`.
+
+## TODO (2026-12-17): merge PRs #18 to #21, track what is left on one branch, do it
+
+- **Context:** branch `chore/owner-tasks-4`. #20 and #21 were merged into `feat/libcurl-engine`, then #19 was squash-merged, so the commit with the old prebuilt binary is not in `master`.
+- **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
+- **中文:** CI 通过后合并所有打开的 PR 并解决冲突；把待办移到唯一的新跟踪分支，建草稿 PR，然后开始做待办。
+- **Rubric:** 100 = all four merged, one draft PR lists every pending item, every item an agent can do is done with evidence. 60 = merged and listed.
+- **Status / 状态:** TODO (90). All four merged. Done on this branch, on 2026-12-17: `scripts/verify-android/run.sh` passed on an
+  API 35 emulator with tests for the two new engines; `curl-host.sh` runs on macOS (11 of 11, JDK 17); the libcurl iOS
+  tests passed 21 of 21 with a longer connect timeout; scripts are executable; documents updated. Android was built with
+  NDK 28.2 because the pinned 27.2 is not installed. Left: the items in PR #22 that need code work or the owner.
+## DONE (2026-12-18): fix the two Android libcurl bugs found in the review of #23
+
+- **Prompt (verbatim) / 原文:** "fix  android  bugs" (then "a": the two bugs in #23's review).
+- **Done:** the engine passes the CA also on an http to https redirect (if the CA store cannot be read, a plain http request
+  still works); `configure` frees an earlier CA copy; `CURL_BLOB_NOCOPY` (the copy lives until `destroy`, after
+  `curl_easy_cleanup`); the body size is read once. New host test `httpRedirectToHttpsUsesTheGivenCa` fails without the
+  fix.
+- **Evidence:** `curl-host.sh` 12/12; `:cylnetworking` unit tests and `:cylnetworking-curl:assembleRelease` pass;
+  `verify-android/run.sh` (4 instrumented tests) passed on an API 35 emulator. NDK 28.2 in a scratch copy, scripts from #22.
+- **Rubric:** 100 = fixed, test fails without the fix, device run. 60 = fixed and host tests.
+- **Status / 状态:** 100.
+
 ## DONE (2026-12-17): complete the TODOs in the open pull requests and fix their failing checks
 
 - **Context:** open PRs #18 to #21, all draft. Written after the work started, not before.
@@ -330,12 +406,13 @@
 - **Missing for 100:** (1) no device or emulator run (no KVM on this machine): the Android `libcylcurl.so`, the `AndroidCAStore` CA loading and the Cronet engine have not sent a request; (2) `scripts/verify-android/run.sh` has no instrumented tests for the new engines; (3) HTTPDNS for libcurl.
 - **Status:** TODO (60).
 
-## TODO (2026-12-18): HarmonyOS parity with the switchable-engine API (static code, owner verifies)
+## Fix the SonarCloud findings of pull request 19 (2026-12-17)
 
-- **Context:** branch `claude/harmonyos-parity-179755311026327` from `master` (4135ac9). No HarmonyOS pull request existed; the owner asked to open one. Linux machine: no DevEco Studio, no HarmonyOS SDK or emulator, so every line is written statically and marked unverified.
-- **Prompt (verbatim) / 原文:** "go ahead and open the HarmonyOS parity PR 静态编写代码，等符合测试条件时一次性测试。一次性交付合适session进行测试任务。无须等待ci结果，无须等待其他session处理。代码编写优先，测试 CI放最后统一 dry-run the release script for 处理。请advisor制定测试条件满足的标准，并请sonnet执行代码编写与测试任务。继续:能做的是把这些平台的代码也静态写出来,但全是标记未验证 静态编写代码完成我手动验证"
-- **Prompt (English):** Open the HarmonyOS parity PR. Write the code statically; test once, in one go, when the test conditions are met, handed to a suitable session. Do not wait for CI or other sessions; code first, tests and CI last. Dry-run the release script. The advisor sets the criteria for "ready to test"; Sonnet writes the code and runs the tests that can run. Mark everything unverified; the owner verifies by hand.
-- **Rubric:** 100 = HarmonyOS has the OkHttp-style client with switchable engines matching Android and iOS, built and run on a HarmonyOS emulator or device, documents and release scripts updated, release dry run passes. 90 = all code and tests written to the advisor's readiness criteria, static checks that can run here pass, every unverified item listed with the exact command for the owner, release dry run done as far as this machine allows, draft PR open. 60 = API and the default engine written, PR open.
-- **Done:** OkHttp-style ArkTS client in `cyl_cronet` (`CylHttpClient`, `CylHttpClientBuilder`, `CylRequest*`, `CylHeaders*`, `CylResponse*`, `CylCall`, `CylCallback`, `CylIOException`) with the RCP engine (`CylRcpEngine`); `CylCronet.dnsRules(map, port = 443)`; new HAR `cyl_curl` (`CylCurlEngine`, Node-API bridge `cyl_curl_napi.cpp`, CMake, types package); `scripts/build-libcurl-harmonyos.sh`; shared tests `EngineTests.ets` (15 engine cases + builder checks), `RcpList.test.ets`, `CurlList.test.ets`; `verify-harmonyos/run.sh <hdc target>`; `server.py` bind argument (and no crash without IPv6); `bump.py` rule for `cyl_curl`; bilingual [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) and cross-links; every new source file is marked unverified. Linux static checks (`scripts/verify-harmonyos/host-check.sh`) all pass: tsc strict against shims, ArkTS rule grep, `cyl_curl_napi.cpp` built with `-Werror` and run on Node.js through 10 cases against `server.py` (10/10), JSON5, `bash -n`, shellcheck. Release dry run in a scratch copy: `bump.py 0.3.1` writes both HAR versions and nothing unexpected; `check-version-floor.py` refuses 0.3.0 (floor 1.101.2); `release/run.sh publish 1.101.2` stops at "publish from master" with no side effects.
-- **Missing for 100 (all need the owner's Mac, nothing ran):** (1) ArkTS compile of both HARs, `scripts/verify-harmonyos/run.sh` (the `rcp.*` names, `util.TextEncoder/TextDecoder`, the builder method `delete`, `import curl from 'libcylcurlnapi.so'` are from memory); (2) engine tests on an emulator, `scripts/verify-harmonyos/run.sh "$(hdc list targets | head -1)"`, including whether per-request `configuration.dns` works, whether the loopback mapping works through `rport`, and whether the `ohosTest` scaffold and `aa test` runner work (else DevEco's Run button); (3) build and commit `Binaries/harmonyos/libcurl`: `OHOS_NDK_HOME=$DEVECO/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh /tmp/cylcurl-ohos`; (4) the release asset of the curl HAR and `scripts/release/run.sh publish <version>` listing it (the main HAR path is unchanged); (5) the system CA file path libcurl needs on HarmonyOS (`/etc/ssl/certs/cacert.pem` is a guess); (6) whether the `.so` is packaged from the `IMPORTED` CMake target alone; (7) a real device.
-- **Status:** TODO (90 once the draft pull request is open; the Linux checks and the release dry run are done, nothing else can run here).
+- **Prompt (verbatim) / 原文:** "Fix the SonarCloud static-analysis issues of pull request 19 in ChenYilong/CYLCURLNetworking (branch feat/libcurl-engine)."
+- **中文:** 修复 PR #19 的 SonarCloud 静态分析问题，保持行为不变；不加 NOSONAR，不改 SonarCloud 与仓库设置。
+- **Rubric:** 100 = every finding fixed or justified, both trait variants and the libcurl JNI tests pass, pushed, SonarCloud reanalysed. 60 = the mechanical findings fixed and tests pass.
+- **Renames (`CYLCurl`, unreleased):** `CYLCurlConfiguration.default()` → `defaultConfiguration()` (Objective-C name unchanged); public `CYLCURL_SDK_VERSION` → `kCYLCurlSDKVersion`; internal constants and `cyl_` methods to lowerCamelCase.
+- **Status / 状态:** pull request 19 was merged while this work ran, so the change is in a new pull request from `fix/sonar-pr19`; its SonarCloud analysis lists what is left.
+- **Score:** 100. Left, with reasons: `c:S995` on the JNI `jclass` parameter (6: the type is fixed by jni.h; 1 reported on the new pull request, 5 on unchanged lines); `swift:S1075` in `TestFixtures.swift` (9: test values in one file, live hosts overridable) and on the `"/"` log fallback in `CYLCurlProtocol` (1); `swift:S1133` (1: a reminder on a public Objective-C selector kept for EMASCurl parity).
+- **Tests:** iOS libcurl 21/21 and Cronet 4/4 (some libcurl runs failed with `-1001` connect timeouts to public hosts first; #22 raises the test timeout); Android libcurl engine 11/11 on the host's libcurl; no device or emulator run.
+- **Merge order with #22:** it adds `CYLCurlConfiguration.default()` calls and edits the same two test files; the second to merge uses `defaultConfiguration()`.

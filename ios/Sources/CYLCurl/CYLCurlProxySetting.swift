@@ -88,10 +88,8 @@ enum CYLCurlProxySetting {
             return nil
         }
         // IPv6字面量需要使用方括号包裹，避免与端口分隔符":"冲突
-        if host.contains(":") {
-            if !host.hasPrefix("[") && !host.hasSuffix("]") {
-                host = "[\(host)]"
-            }
+        if host.contains(":"), !host.hasPrefix("["), !host.hasSuffix("]") {
+            host = "[\(host)]"
         }
 
         // 非显式支持的类型不返回
@@ -122,23 +120,27 @@ enum CYLCurlProxySetting {
             let status = notify_register_dispatch("com.apple.system.config.network_change",
                                                   &token,
                                                   DispatchQueue.main) { _ in
-                // 蜂窝/网络切换可能在短时间触发多次；
-                // 使用可取消的 pending block 去抖：新事件到来时取消旧计划并重排队。
-                proxyQueue.async {
-                    if manualProxyEnabled {
-                        return
-                    }
-                    // 取消上一轮未执行的更新
-                    pendingUpdate?.cancel()
-                    // 创建新的可取消任务并按延迟入队
-                    let block = DispatchWorkItem { updateProxySettingsLocked() }
-                    pendingUpdate = block
-                    proxyQueue.asyncAfter(deadline: .now() + debounceInterval, execute: block)
-                }
+                scheduleProxyUpdate()
             }
             proxyQueue.sync {
                 proxyNotifyToken = (status == NOTIFY_STATUS_OK) ? token : 0
             }
+        }
+    }
+
+    // 蜂窝/网络切换可能在短时间触发多次；
+    // 使用可取消的 pending block 去抖：新事件到来时取消旧计划并重排队。
+    private static func scheduleProxyUpdate() {
+        proxyQueue.async {
+            if manualProxyEnabled {
+                return
+            }
+            // 取消上一轮未执行的更新
+            pendingUpdate?.cancel()
+            // 创建新的可取消任务并按延迟入队
+            let block = DispatchWorkItem { updateProxySettingsLocked() }
+            pendingUpdate = block
+            proxyQueue.asyncAfter(deadline: .now() + debounceInterval, execute: block)
         }
     }
 

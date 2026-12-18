@@ -15,7 +15,7 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
     static let shared = CYLCurlConfigurationManager()
 
     private var configurations: [String: CYLCurlConfiguration] = [:]
-    private var _defaultConfiguration = CYLCurlConfiguration.default()
+    private var storedDefaultConfiguration = CYLCurlConfiguration.defaultConfiguration()
     private let queue = DispatchQueue(label: "com.emas.curl.config.manager", attributes: .concurrent)
 
     private init() {
@@ -61,10 +61,10 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
 
     /// 当找不到特定配置时使用的默认配置
     var defaultConfiguration: CYLCurlConfiguration {
-        get { queue.sync { _defaultConfiguration } }
+        get { queue.sync { storedDefaultConfiguration } }
         set {
             queue.async(flags: .barrier) {
-                self._defaultConfiguration = newValue
+                self.storedDefaultConfiguration = newValue
                 cylLogInfo("EC-ConfigManager", "Updated default configuration")
             }
         }

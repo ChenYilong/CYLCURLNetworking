@@ -49,19 +49,19 @@ the CA file is read from the SwiftPM resource bundle, and the Objective-C source
 [EN] `CYLCurl` is Swift. `CYLCurlShim` (plain C) holds typed wrappers for `curl_easy_setopt`, `curl_easy_getinfo`, `curl_multi_setopt`,
 `curl_share_setopt` and `CURLVERSION_NOW`, which Swift cannot use directly. Objective-C callers use `@import CYLCurl;`
 (`#import <CYLCurl/...h>` is gone); class names and selectors are unchanged. Not available to Objective-C any more:
-`CYLCURL_SDK_VERSION`, `CYLCurlLog` and the `CYL_LOG_*` macros, and the block typedef names (the block types are the same).
+`CYLCURL_SDK_VERSION` (now `kCYLCurlSDKVersion`), `CYLCurlLog` and the `CYL_LOG_*` macros, and the block typedef names (the block types are the same).
 [CN] `CYLCurl` 已用 Swift 实现。`CYLCurlShim`（纯 C）只封装 Swift 无法直接使用的 `curl_easy_setopt`、`curl_easy_getinfo`、
 `curl_multi_setopt`、`curl_share_setopt` 与 `CURLVERSION_NOW`。Objective-C 调用方使用 `@import CYLCurl;`
 （原 `#import <CYLCurl/...h>` 头文件已删除），类名与方法选择子不变。Objective-C 中不再可用：
-`CYLCURL_SDK_VERSION`、`CYLCurlLog` 与 `CYL_LOG_*` 宏、block 的 typedef 名称（block 类型本身不变）。
+`CYLCURL_SDK_VERSION`（现为 `kCYLCurlSDKVersion`）、`CYLCurlLog` 与 `CYL_LOG_*` 宏、block 的 typedef 名称（block 类型本身不变）。
 
 ## Not done / 未完成
 
 - [x] libcurl: one GET to `https://example.com` returned status 200 on an iOS 27.2 simulator (2026-12-17). / libcurl 在模拟器上请求返回 200。
 - [x] Cronet through `CYLNetworkEngine`: one request with a `dnsResolver` returned 200 from a local TLS server on an iOS 26.1 simulator (2026-12-17). / Cronet 经统一入口请求返回 200。
 - [x] `libcurl.a` rebuilt from source with `scripts/build-libcurl.sh` (curl 8.17.0, nghttp2, Secure Transport): no local paths, same symbols as the old file. / 已从源码重新编译，不含本地路径。
-- [ ] Squash-merge this branch so the old binary leaves the history. / 请用 squash 合并，使旧二进制不进入历史。
+- [x] Squash-merged (#19), so the old binary is not in `master`. / 已 squash 合并，旧二进制不在 `master` 中。
 - [ ] `CYLCURLNetworking` (the Alamofire-like API) still always uses Cronet. / 上层 API 仍固定使用 Cronet。
 - [x] Host mapping (HTTPDNS) in `CYLNetworkEngine`: `CYLNetworkEngineConfiguration.dnsResolver` (libcurl: `CURLOPT_RESOLVE`; Cronet: a `resolve` header per request). / 统一入口已支持 HTTPDNS。
 - [ ] HTTP/3 build of libcurl. / libcurl 的 HTTP/3 版本。
-- [ ] Release note: the package now needs Swift tools 6.1. / 需要 Swift tools 6.1。
+- [x] Release note in `Release.md`: the package needs Swift tools 6.1. / `Release.md` 已注明需要 Swift tools 6.1。

@@ -4,11 +4,11 @@ This repository is a **source mirror** of [ChenYilong/CYLCURLNetworking](https:/
 
 This copy: branch `@BRANCH@`, source commit `@SHA@`.
 
-## Add the package (iOS 15+, Swift tools 5.6+)
+## Add the package (iOS 15+, Swift tools 6.1+)
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking-Swift.git", from: "<a tag of this mirror>"),
+    .package(url: "https://github.com/ChenYilong/CYLCURLNetworking-Swift.git", from: "<a tag of this mirror>"),   // for Cronet in CYLNetworkEngine add: traits: ["Cronet"]
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -17,13 +17,15 @@ targets: [
 ]
 ```
 
-Products: `CYLCURLNetworking` (Alamofire-style API on Cronet), `CYLCronet` (small API), `Cronet` (raw C API), `CYLLocalProxy` (WKWebView HTTPDNS proxy, iOS 17+). The Cronet binary has iOS and iOS simulator slices only.
+Products: `CYLNetworkEngine` (one API over libcurl, the default, or Cronet by package trait; not in any release yet), `CYLCurl` (libcurl behind `NSURLProtocol`), `CYLCURLNetworking` (Alamofire-style API on Cronet), `CYLCronet` (small API), `Cronet` (raw C API), `CYLLocalProxy` (WKWebView HTTPDNS proxy, iOS 17+). The Cronet and libcurl binaries have iOS and iOS simulator slices only; their licenses are in `third-party-licenses/`.
+
+`CYLNetworkEngine` is on the source repository's `master` only. Until a tag of this mirror has it, depend on a commit with `revision:`. Steps: "Switchable engines" in [`skills/README.md`](skills/README.md).
 
 ## Integrate with the agent skills, step by step
 
 The skill in `skills/cylcurlnetworking` tells your coding agent how to add CYLCURLNetworking to an app: iOS, Android, Flutter, React Native, WeChat mini programs, HarmonyOS, and the WebView proxy. Use the **same tag** for the library and the skill.
 
-1. **Prepare.** You need an HTTPDNS service or SDK whose answers (`host -> IP`) your app can read; the library does not query HTTPDNS. Use the platform's tools: Xcode (iOS 15+), Gradle with `minSdk` 24 and Java 17 (Android), Flutter with Dart 3.13+, React Native 0.75+, DevEco Studio (HarmonyOS NEXT). Mini programs cannot connect to an IP.
+1. **Prepare.** You need an HTTPDNS service or SDK whose answers (`host -> IP`) your app can read; the library does not query HTTPDNS. Use the platform's tools: Xcode with Swift tools 6.1 (iOS 15+), Gradle with `minSdk` 24 and Java 17 (Android), Flutter with Dart 3.13+, React Native 0.75+, DevEco Studio (HarmonyOS NEXT). Mini programs cannot connect to an IP.
 2. **Install the skill in Claude Code.**
 
    ```sh
