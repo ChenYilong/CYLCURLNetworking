@@ -1,4 +1,4 @@
-"""Writes one version into every manifest, iOS pin and skill file. Usage: python3 -I bump.py <version>."""
+"""Writes one version into every manifest, iOS pin, skill file and the Claude plugin. Usage: python3 -I bump.py <version>."""
 import pathlib
 import re
 import sys
@@ -10,6 +10,10 @@ SKILL = "skills/cylcurlnetworking/"
 
 # (file, pattern whose group 1 is kept in front of the version and group 2 after it)
 RULES = [
+    # The plugin and the skill carry the same version as the packages (docs/instructions/ci-cd.md).
+    (".claude-plugin/plugin.json", rf'(?m)^(\s*"version": "){ANY}(")'),
+    (SKILL + "SKILL.md", rf"(This skill describes version ){ANY}()"),
+    (SKILL + "SKILL.md", rf"(shows a version \(){ANY}( in this copy\))"),
     ("android/cylcronet/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("android/cyllocalproxy/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("android/cylnetworking/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
@@ -39,6 +43,9 @@ PINS = [
     rf"(releases/download/){ANY}(/)",
     rf"((?:cyl-curl-networking-react-native|cyl-curl-networking-miniprogram|cyl-curl-networking)-){ANY}(\.(?:tgz|har))",
     rf"(This skill describes version ){ANY}()",
+    rf"(shows a version \(){ANY}( in this copy\))",
+    rf"(The plugin pins the same version \(){ANY}(\))",
+    rf"(\"Up to Next Minor Version\" from ){ANY}()",
 ]
 DOCUMENTS = [str(p.relative_to(ROOT)) for p in (ROOT / SKILL).rglob("*.md") if not p.name.startswith("._")]
 DOCUMENTS += ["skills/README.md", "README.md", "docs/Usage-Android.md", "docs/cyllocalproxy.md",

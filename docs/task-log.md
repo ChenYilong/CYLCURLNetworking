@@ -1,5 +1,59 @@
 # Task log
 
+## DONE (2026-12-18): example and ci-cd read-first rules, simulator dry run with simslim
+
+- **Prompt (verbatim) / 原文:** "执行example 操作前，必须全文阅读example 对应的tag文件。执行ci cd 操作前，必须全文阅读ci cd 对应的tag文件。再进行ci cd操作。 进行dry run local ci的时候，优先使用mobai 进行模拟器操作，如果本地机器没有安装就安装并优先使用以此完成模拟器调试截图等行为：brew install mobai-app/tap/simslim" (with: put it in the instruction and skill files, in English, and run it once in this task)
+- **Done:** new tag `example` (`docs/instructions/example.md`), `ci-cd.md` read-first line and the simulator dry-run rule, `AGENTS.md` tags, maintainer skills `cyl-ci-cd` and `cyl-example`. Read `ci-cd.md` and `example.md` in full, then ran one local iOS dry run: `simslim` 0.18.0 installed with the native Homebrew (`/opt/homebrew/bin/brew`; the Rosetta `brew` in `/usr/local` refuses it), my own simulator slimmed (173 services off), `scripts/verify-ios/run.sh` 21/21 and `CYLDEMO HTTP 200` on iOS 27.2, screenshot with `xcrun simctl io`. The simulator was deleted afterwards.
+- **Note:** `simslim` slims simulators; it takes no screenshots and the "MobAI" app itself was not installed.
+- **Rubric:** 100 = rules in the instruction and skill files, run once. 60 = rules written.
+- **Status / 状态:** 100.
+
+## TODO (2026-12-18): check the npm job, push the mirror, fix CI errors and the conflict
+
+- **Prompt (verbatim) / 原文:** "check the npm job again. push mirror fix ci error and conflict"
+- **中文:** 再查 npm job；推送镜像；修复 CI 错误和冲突。
+- **Done:** run 49693608748 was still queued, npm already had 0.3.0, the run was cancelled. No check was failing; 6 of 15
+  SonarCloud hints on #22 cleared, 9 `swift:S1075` in test fixtures remain. `fix/sonar-pr19` (#23, cbf9d7b) merged into this
+  branch. iOS CYLCurlTests 21/21 (libcurl) and 4/4 (Cronet) on iOS 27.2, `curl-host.sh` 11/11, `verify-android/run.sh`
+  passed on an API 35 emulator (NDK 28.2 in the scratch copy). Mirror `master` at b8deaa9.
+- **Rubric:** 100 = the above, merged by the owner and the mirror synced from `master`. 60 = pushed and checked in pull requests.
+- **Status / 状态:** TODO (80).
+
+## TODO (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
+
+- **Context:** branch `chore/owner-tasks-4`. No other session was seen editing this repository.
+- **Prompt (verbatim, as resent; the resend left out the earlier example / WebView / CYL* rules) / 原文:**
+  > 到本项目instructions 相关文件（可能包含根目录的agent Claude文件instructions 文件， 首先确认下面内容的归类。如果agent Claude文件文件超出每个文件200行限制，则优先放入docs 里的instructions文件夹合适文件，）以及skills相关文件，以及 learn-codebase相关文件， (docs/learn-codebase/README.md 如果没有就新增文件保证写入成功，全英文写入，并且在本次任务中就执行一次下面的指令：
+  >
+  > 执行git 操作前，必须全文阅读git 对应的tag文件。再进行git操作。
+  >
+  > 尽可能 ， 标注下平台比如iOSAndroid等信息， 你需要更具本任务的信息匹配， 如果匹配不了 ，就不标注。
+  >
+  > ci cd tag 更新， 追加以下规则， 更新发布脚本时候， 要求 版本规则同时 应用到 .claude-plugin/plugin.json 里的版本号， 让 该版本号也与 CYLTabBar 的版本号关联。 同时更新skills 的时候也需要更新，skills内版本号， 让代码库， 代码镜像库， 代码镜像库skills 版本， 都保持一致， 的前提下与CYLTabBar 版本号保持一致。
+- **English:** read the git rules before any git operation; label the platform where known; one version for the code, the mirror, the skills and `plugin.json`, tied to the CYLTabBarController floor.
+- **Rubric:** 100 = rules written and scripts enforce them, checked, merged, mirror synced. 60 = in a pull request, checked.
+- **Status / 状态:** TODO (80). Rules and checks pushed in PR #22; mirror `master` synced from this branch (b8deaa9). Waiting: merge,
+  then a sync from `master`.
+
+## TODO (2026-12-17): run learn-codebase on the current code, update skills and READMEs, detailed integrator steps
+
+- **Context:** branch `chore/owner-tasks-4` (master plus its fixes). Guide: `docs/learn-codebase/README.md`. "Image repository" is read as the mirror `CYLCURLNetworking-Swift`.
+- **Prompt (verbatim) / 原文:** "Keep on master / main branch.  Keep on current branch. Follow the instructions in the project documentation (docs/learn-codebase/README.md) to run the `learn-codebase` command on current branch. read code of current branch.. In accordance with this documentation, generate the learning outputs in the specified directory. Once generation is complete, update the files relating to ‘skills’ in the image repository, update the repository’s README, and provide detailed steps for integrators on how to use the ‘skills’ to integrate this project; the more detailed, the better."
+- **中文:** 按文档对当前代码运行 learn-codebase，输出到指定目录；完成后更新镜像仓库中与 skills 相关的文件和 README，给出尽量详细的集成步骤。
+- **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and checked. 60 = notes written, skills and READMEs updated in a pull request.
+- **Status / 状态:** TODO (90). Notes committed with approval; mirror `master` synced from this branch on the owner's request
+  (4b12977). Waiting: merge of PR #22, then one more sync from `master`.
+
+## TODO (2026-12-17): merge PRs #18 to #21, track what is left on one branch, do it
+
+- **Context:** branch `chore/owner-tasks-4`. #20 and #21 were merged into `feat/libcurl-engine`, then #19 was squash-merged, so the commit with the old prebuilt binary is not in `master`.
+- **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
+- **中文:** CI 通过后合并所有打开的 PR 并解决冲突；把待办移到唯一的新跟踪分支，建草稿 PR，然后开始做待办。
+- **Rubric:** 100 = all four merged, one draft PR lists every pending item, every item an agent can do is done with evidence. 60 = merged and listed.
+- **Status / 状态:** TODO (90). All four merged. Done on this branch, on 2026-12-17: `scripts/verify-android/run.sh` passed on an
+  API 35 emulator with tests for the two new engines; `curl-host.sh` runs on macOS (11 of 11, JDK 17); the libcurl iOS
+  tests passed 21 of 21 with a longer connect timeout; scripts are executable; documents updated. Android was built with
+  NDK 28.2 because the pinned 27.2 is not installed. Left: the items in PR #22 that need code work or the owner.
 ## DONE (2026-12-18): fix the two Android libcurl bugs found in the review of #23
 
 - **Prompt (verbatim) / 原文:** "fix  android  bugs" (then "a": the two bugs in #23's review).

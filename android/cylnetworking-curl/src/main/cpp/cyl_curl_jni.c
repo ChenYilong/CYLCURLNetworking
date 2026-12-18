@@ -90,7 +90,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_destroy(JNIEnv *env, jclass
 // The options of one request, kept in the handle for perform.
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
-        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem) {
+        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem) { // NOSONAR: c:S995, JNI fixes the parameter types
     (void) type;
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     state->connect_timeout_ms = (long) connect_timeout_ms;

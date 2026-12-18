@@ -40,8 +40,14 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 ## CI and CD (tag: `ci-cd`)
 
+- **Read [`docs/instructions/ci-cd.md`](docs/instructions/ci-cd.md) in full before any CI or CD operation.** A local CI dry run on a simulator prefers `simslim` (installed with `brew install mobai-app/tap/simslim`).
 - A release version must be >= the CYLTabBarController `master` podspec version ([ci-cd.md](docs/instructions/ci-cd.md)); the release script and workflow enforce it.
+- One version for the code, the mirror, `.claude-plugin/plugin.json` and the skills ([ci-cd.md](docs/instructions/ci-cd.md)).
 - The only workflow publishes a release (`publish-registries.yml`); no build or test CI. Verify on this machine first, then ask a related session, wait for remote results last.
+
+## Examples (tag: `example`)
+
+- **Read [`docs/instructions/example.md`](docs/instructions/example.md) in full before any operation on an example or demo.**
 
 ## Memory (tag: `memory`)
 
@@ -74,7 +80,8 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 | `code` | [code.md](docs/instructions/code.md) | Editing code |
 | `macos` | [macos.md](docs/instructions/macos.md) | Building or running |
 | `testing` | [testing.md](docs/instructions/testing.md) | Verifying |
-| `ci-cd` | [ci-cd.md](docs/instructions/ci-cd.md) | A task needs build or CI results |
+| `ci-cd` | [ci-cd.md](docs/instructions/ci-cd.md) | Before any CI or CD operation, in full |
+| `example` | [example.md](docs/instructions/example.md) | Before any example or demo operation, in full |
 | `memory` | [README.md](docs/learn-codebase/README.md) | Before learn-codebase |
 | `scripts` | [scripts.md](docs/instructions/scripts.md) | Before any script operation, in full |
 | `git` | [git.md](docs/instructions/git.md) | Before any git operation, in full |

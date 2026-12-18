@@ -2,9 +2,11 @@
 
 Full document: [cyllocalproxy.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/cyllocalproxy.md). Why a proxy and not a local web server: [webview-local-server-research.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/webview-local-server-research.md).
 
-`CYLLocalProxy` is a local HTTP proxy on `127.0.0.1`. For `https://` and `wss://` the WebView sends `CONNECT host:443`; the proxy connects to the mapped IP and only relays bytes, so the WebView's own TLS keeps the host name for SNI and the certificate check, and no certificate is installed. Plain `http://` is forwarded with `Connection: close`. Without a mapping, and by default when every mapped IP fails, it uses the system DNS. It does not use Cronet; if the app also uses Cronet, pass the same HTTPDNS answers to both.
+`CYLLocalProxy` is a local HTTP proxy on `127.0.0.1`. For `https://` and `wss://` the WebView sends `CONNECT host:443`; the proxy connects to the mapped IP and only relays bytes, so the WebView's own TLS keeps the host name for SNI and the certificate check, and no certificate is installed. Plain `http://` is forwarded with `Connection: close`. Without a mapping, and by default when every mapped IP fails, it uses the system DNS. It does not use Cronet or libcurl; if the app also uses either for its own requests, pass the same HTTPDNS answers to both.
 
 ## iOS 17+ (SPM product `CYLLocalProxy`)
+
+The product has no engine dependency: the `libcurl` / `Cronet` trait on `master` does not change it, and it does not read a `CYLNetworkEngine` configuration ([ios.md](ios.md)). A dependency on a `master` commit needs Swift tools 6.1.
 
 ```swift
 import CYLLocalProxy

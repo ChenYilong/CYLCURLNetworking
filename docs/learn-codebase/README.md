@@ -278,6 +278,8 @@ In findings tables, spell out the evidence for each row, for example "read only,
 
 ### 4.5 Stage, check, commit and push
 
+Before any git operation in a run, read [`../instructions/git.md`](../instructions/git.md) in full.
+
 1. Stage exact paths only, for example `git add docs/learn-codebase docs/task-log.md`. Do not use `git add .`.
 2. Check the list with `git diff --cached --name-status`. It must not contain `._*` files, settings files or backups.
 3. Run the scans of 4.2 and 4.3 again on the staged additions: `git diff --cached | grep '^+' | grep -niE -f <pattern file>`.
@@ -333,7 +335,7 @@ There is one skill, `cylcurlnetworking`, with one reference file per platform.
 | `scripts/verify-*`, known build or runtime problems | `references/troubleshooting.md` |
 | Release version, registries, which product to use | `SKILL.md` (version line, section 0) and `skills/README.md` |
 
-A skill states the version it was last checked against. Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
+A skill states the version of `.claude-plugin/plugin.json`, the same as the code and the mirror ([ci-cd.md](../instructions/ci-cd.md)): a run that edits a skill keeps it equal; a release changes it (`scripts/release/bump.py`), and the mirror sync refuses a mismatch. Prefer fixing a stale skill over adding one; link to code and `docs/` instead of copying them. The skill edits of a run go in the same pull request as its notes; the notes are committed only after the owner approves (section 4).
 
 ## 9. Sync to the mirror repository
 
@@ -347,9 +349,9 @@ The mirror is **`ChenYilong/CYLCURLNetworking-Swift`** (created 2026-12-16, same
   3. Verify: `gh api repos/ChenYilong/CYLCURLNetworking-Swift/contents/skills --jq '.[].name'` lists `cylcurlnetworking`, and the latest mirror commit names the source commit.
   4. Record the mirror commit in `CHANGES.md`.
 - **Dry run before changing the script:** `git init --bare <tmp>/mirror.git`, push the branch to `origin`, run `CYL_MIRROR_URL=<tmp>/mirror.git scripts/sync-spm-mirror.sh <branch>` (set inline, so it can never fall back to the real mirror), clone the result, check that `skills/` and `.claude-plugin/` sit next to `Package.swift`, and run `claude plugin validate .` in the clone.
-- **The mirror's README** is generated at each sync from `scripts/spm-mirror-README.md`; never edit it in the mirror. Its "Integrate with the agent skills" section is refreshed in every run from the verified skills, with four rules: the table equals `plugin.json` `skills`; versions (iOS 15, Swift tools 5.6, from `Package.swift`) match the manifests read in this run; no unverified leads; same pull request as the skill edits. After the sync, open the mirror front page and check it.
+- **The mirror's README** is generated at each sync from `scripts/spm-mirror-README.md`; never edit it in the mirror. Its "Integrate with the agent skills" section is refreshed in every run from the verified skills, with four rules: the table equals `plugin.json` `skills`; versions (iOS 15, Swift tools 6.1, from `Package.swift`) match the manifests read in this run; no unverified leads; same pull request as the skill edits. After the sync, open the mirror front page and check it.
 - **Pushing to the mirror is outside this repository and cannot be undone cleanly.** Do it only when the owner asks and the pull request is merged. If the token is missing, stop and tell the owner.
-- **Status 2026-12-16:** the mirror exists and is empty (initial commit only); no real sync has run. The release workflow does not call the script yet (owner item).
+- **Status 2026-12-17:** the mirror is synced by hand with the script; it has no tags yet. The release workflow does not call the script yet (owner item).
 
 ## 10. Use the skills with `claude plugin` (for integrators)
 

@@ -5,6 +5,18 @@ import CYLNetworkEngine
 import CYLCurl
 final class Box: @unchecked Sendable { var value: (Data?, Int, Error?) = (nil, 0, nil) }
 final class CYLCurlTests: XCTestCase {
+    /// [EN] Public hosts on a slow link need more than the 2.5 s default. / [CN] 链路慢时默认 2.5 秒连接超时不够。
+    static func patient() -> CYLCurlConfiguration {
+        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        configuration.connectTimeoutInterval = 20
+        return configuration
+    }
+    override func setUp() {
+        super.setUp()
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.connectTimeoutInterval = 20
+        try? CYLNetworkEngine.current.configure(configuration)
+    }
     func send(_ request: URLRequest, tag: String) -> (Data?, Int, Error?) {
         let done = expectation(description: tag)
         let box = Box()
@@ -60,7 +72,7 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertTrue(body(o.0).contains("Example Domain"))
     }
     func testNoRedirect() {
-        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        let configuration = Self.patient()
         configuration.enableBuiltInRedirection = false
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: configuration)
@@ -116,7 +128,7 @@ final class CYLCurlTests: XCTestCase {
         CYLCurlProtocol.setLogLevel(.debug)
         CYLCurlProtocol.setLogHandler { _, component, message in lock.lock(); logs.append("\(component) \(message)"); lock.unlock() }
         defer { CYLCurlProtocol.setLogHandler(nil); CYLCurlProtocol.setLogLevel(.error) }
-        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        let configuration = Self.patient()
         configuration.dnsResolver = Resolver.self
         nonisolated(unsafe) var observed = 0
         configuration.transactionMetricsObserver = { _, _, _, m in observed += 1; print("RESULT inst-metrics dns=\(m.usedCustomDNSResolverResult) body=\(m.requestBodyBytesSent)") }
@@ -143,7 +155,7 @@ final class CYLCurlTests: XCTestCase {
     }
     func testResolverPinsAddress() {
         final class Bad: NSObject, CYLCurlProtocolDNSResolver { static func resolveDomain(_: String) -> String? { "127.0.0.1" } }
-        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        let configuration = Self.patient()
         configuration.dnsResolver = Bad.self
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: configuration)
@@ -156,7 +168,7 @@ final class CYLCurlTests: XCTestCase {
     }
     func testCancel() {
         let s = URLSessionConfiguration.ephemeral
-        CYLCurlProtocol.install(into: s, with: CYLCurlConfiguration.defaultConfiguration())
+        CYLCurlProtocol.install(into: s, with: Self.patient())
         let done = expectation(description: "cancel")
         let task = URLSession(configuration: s).dataTask(with: Fixtures.httpbin("delay/8")) { _, _, error in
             print("RESULT cancel code=\((error as NSError?)?.code ?? 0)")

@@ -59,8 +59,8 @@ the CA file is read from the SwiftPM resource bundle, and the Objective-C source
 - [x] libcurl: one GET to `https://example.com` returned status 200 on an iOS 27.2 simulator (2026-12-17). / libcurl 在模拟器上请求返回 200。
 - [x] Cronet through `CYLNetworkEngine`: one request with a `dnsResolver` returned 200 from a local TLS server on an iOS 26.1 simulator (2026-12-17). / Cronet 经统一入口请求返回 200。
 - [x] `libcurl.a` rebuilt from source with `scripts/build-libcurl.sh` (curl 8.17.0, nghttp2, Secure Transport): no local paths, same symbols as the old file. / 已从源码重新编译，不含本地路径。
-- [ ] Squash-merge this branch so the old binary leaves the history. / 请用 squash 合并，使旧二进制不进入历史。
+- [x] Squash-merged (#19), so the old binary is not in `master`. / 已 squash 合并，旧二进制不在 `master` 中。
 - [ ] `CYLCURLNetworking` (the Alamofire-like API) still always uses Cronet. / 上层 API 仍固定使用 Cronet。
 - [x] Host mapping (HTTPDNS) in `CYLNetworkEngine`: `CYLNetworkEngineConfiguration.dnsResolver` (libcurl: `CURLOPT_RESOLVE`; Cronet: a `resolve` header per request). / 统一入口已支持 HTTPDNS。
 - [ ] HTTP/3 build of libcurl. / libcurl 的 HTTP/3 版本。
-- [ ] Release note: the package now needs Swift tools 6.1. / 需要 Swift tools 6.1。
+- [x] Release note in `Release.md`: the package needs Swift tools 6.1. / `Release.md` 已注明需要 Swift tools 6.1。
