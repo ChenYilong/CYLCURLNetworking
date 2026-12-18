@@ -22,6 +22,7 @@ RULES = [
     ("packages/react-native/android/build.gradle", rf'(io\.github\.chenyilong:cyl-curl-networking-cronet:){ANY}(")'),
     ("packages/miniprogram/package.json", rf'("version": "){ANY}(")'),
     ("packages/harmonyos/cyl_cronet/oh-package.json5", rf'("version": "){ANY}(")'),
+    ("packages/harmonyos/cyl_curl/oh-package.json5", rf'("version": "){ANY}(")'),
     ("packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift",
      rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("packages/react-native/ios/Package.swift", rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),

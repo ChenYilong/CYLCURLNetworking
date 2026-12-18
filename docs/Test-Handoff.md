@@ -11,7 +11,9 @@ scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测
 ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
 scripts/verify-flutter/run.sh <your booted simulator UDID>
 scripts/verify-react-native/run.sh <your booted simulator UDID>
-scripts/verify-harmonyos/run.sh                          # DevEco Studio
+scripts/verify-harmonyos/run.sh                          # DevEco Studio: compile and package
+scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (unverified, docs/Network-Engines-HarmonyOS.md)
+scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
 
 ## Demo

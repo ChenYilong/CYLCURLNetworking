@@ -1,0 +1,183 @@
+// Unverified: written without DevEco Studio (2026-12-18).
+// Every `rcp.*` name below is written from memory of the Remote Communication Kit d.ts; the owner's compile confirms it.
+import { rcp } from '@kit.RemoteCommunicationKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { CylCronet } from './CylCronet';
+import { CylHeaders, CylHeadersBuilder } from './CylHeaders';
+import { CylEngineOptions, CylExchange, CylIOException, CylNetworkEngine } from './CylNetworkEngine';
+import { CylRequest } from './CylRequest';
+import { CylResponse, CylResponseBody } from './CylResponse';
+
+export interface CylRcpEngineOptions {
+  /** Host name to IP address, for any port: the rule is built per request from the URL's port. */
+  hostMappings?: Record<string, string>;
+  /** CA certificates to trust, in PEM. Absent: the system's CAs. */
+  caCertificatesPem?: string;
+}
+
+/**
+ * [EN] The default engine: Remote Communication Kit. One `rcp.Session` per engine, created on first use (an app can
+ * hold only about 16 sessions), so share one engine; `shared()` is the default client's.
+ * [CN] 默认引擎：系统 RCP。每个引擎只持有一个会话，请复用引擎。
+ */
+export class CylRcpEngine implements CylNetworkEngine {
+  readonly name: string = 'RCP';
+  private static sharedEngine: CylRcpEngine | undefined = undefined;
+  private readonly hostMappings: Record<string, string>;
+  private readonly caCertificatesPem: string | undefined;
+  private session: rcp.Session | undefined = undefined;
+
+  constructor(options?: CylRcpEngineOptions) {
+    this.hostMappings = options?.hostMappings ?? {};
+    this.caCertificatesPem = options?.caCertificatesPem;
+  }
+
+  /** The default engine of `CylHttpClient`: no options, created on first use. */
+  static shared(): CylRcpEngine {
+    if (CylRcpEngine.sharedEngine === undefined) {
+      CylRcpEngine.sharedEngine = new CylRcpEngine();
+    }
+    return CylRcpEngine.sharedEngine;
+  }
+
+  newExchange(request: CylRequest, options: CylEngineOptions): CylExchange {
+    return new RcpExchange(this, request, options);
+  }
+
+  /** Closes the session. A later request creates a new one. */
+  close(): void {
+    if (this.session !== undefined) {
+      this.session.close();
+      this.session = undefined;
+    }
+  }
+
+  /** @internal Used by `RcpExchange`. */
+  getSession(): rcp.Session {
+    if (this.session === undefined) {
+      this.session = rcp.createSession();
+    }
+    return this.session;
+  }
+
+  /** @internal Used by `RcpExchange`. */
+  getHostMappings(): Record<string, string> {
+    return this.hostMappings;
+  }
+
+  /** @internal Used by `RcpExchange`. */
+  getCaCertificatesPem(): string | undefined {
+    return this.caCertificatesPem;
+  }
+}
+
+class RcpExchange implements CylExchange {
+  private readonly engine: CylRcpEngine;
+  private readonly request: CylRequest;
+  private readonly options: CylEngineOptions;
+  private rcpRequest: rcp.Request | undefined = undefined;
+  private canceled: boolean = false;
+
+  constructor(engine: CylRcpEngine, request: CylRequest, options: CylEngineOptions) {
+    this.engine = engine;
+    this.request = request;
+    this.options = options;
+  }
+
+  async execute(): Promise<CylResponse> {
+    if (this.canceled) {
+      throw new CylIOException('Canceled');
+    }
+    const session = this.engine.getSession();
+    const req = this.buildRequest();
+    this.rcpRequest = req;
+    try {
+      const res = await session.fetch(req);
+      return this.toResponse(res);
+    } catch (e) {
+      if (this.canceled) {
+        throw new CylIOException('Canceled');
+      }
+      const error = e as BusinessError;
+      const code: number = error.code === undefined ? 0 : error.code;
+      throw new CylIOException('rcp error ' + code + ': ' + error.message, code);
+    }
+  }
+
+  cancel(): void {
+    this.canceled = true;
+    if (this.rcpRequest !== undefined) {
+      this.engine.getSession().cancel(this.rcpRequest);
+    }
+  }
+
+  private buildRequest(): rcp.Request {
+    // Multi-value headers are sent joined with ', '.
+    const headers: rcp.RequestHeaders = {};
+    this.request.headers.names().forEach((name: string) => {
+      headers[name] = this.request.headers.values(name).join(', ');
+    });
+    const body = this.request.body;
+    const req = new rcp.Request(this.request.url, this.request.method, headers, body === undefined ? undefined : body.bytes);
+    const configuration: rcp.Configuration = {
+      transfer: {
+        autoRedirect: this.options.followRedirects,
+        timeout: this.options.connectTimeoutMillis > 0 ? { connectMs: this.options.connectTimeoutMillis } : undefined,
+      },
+      dns: { dnsRules: CylCronet.dnsRules(this.engine.getHostMappings(), urlPort(this.request.url)) },
+    };
+    const pem = this.engine.getCaCertificatesPem();
+    if (pem !== undefined) {
+      configuration.security = { remoteValidation: { content: pem } };
+    }
+    req.configuration = configuration;
+    return req;
+  }
+
+  private toResponse(res: rcp.Response): CylResponse {
+    const builder = new CylHeadersBuilder();
+    const raw = res.headers ?? {};
+    Object.keys(raw).forEach((name: string) => {
+      const value = raw[name];
+      if (value === undefined) {
+        return;
+      }
+      if (Array.isArray(value)) {
+        (value as string[]).forEach((line: string) => {
+          builder.add(name, line);
+        });
+      } else {
+        builder.add(name, String(value));
+      }
+    });
+    let headers: CylHeaders = builder.build();
+    // RCP returns the gzip body already decoded; the headers must not describe the encoded form (as on Android).
+    if (headers.get('Content-Encoding') !== undefined) {
+      headers = headers.newBuilder().removeAll('Content-Encoding').removeAll('Content-Length').build();
+    }
+    const url = res.effectiveUrl === undefined ? this.request.url : res.effectiveUrl.toString();
+    const body = new CylResponseBody(headers.get('Content-Type'), res.body ?? new ArrayBuffer(0));
+    // The reason phrase and the HTTP version are left empty unless the d.ts exposes them.
+    return new CylResponse(this.request, res.statusCode, '', headers, body, url, '', this.engine.name);
+  }
+}
+
+/** The explicit port of a URL, else 443 for https or 80 for http. */
+function urlPort(url: string): number {
+  const schemeEnd = url.indexOf('://');
+  const secure = schemeEnd >= 0 && url.substring(0, schemeEnd).toLowerCase() === 'https';
+  let authority = url.substring(schemeEnd + 3);
+  const end = authority.search(/[/?#]/);
+  if (end >= 0) {
+    authority = authority.substring(0, end);
+  }
+  authority = authority.substring(authority.lastIndexOf('@') + 1);
+  const colon = authority.lastIndexOf(':');
+  if (colon > authority.lastIndexOf(']') && colon >= 0) {
+    const port = parseInt(authority.substring(colon + 1), 10);
+    if (!isNaN(port)) {
+      return port;
+    }
+  }
+  return secure ? 443 : 80;
+}

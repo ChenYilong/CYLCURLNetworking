@@ -2,6 +2,7 @@
 
 [EN] `CYLNetworkEngine` sends a request through one of two engines, chosen by a SwiftPM package trait. libcurl is the default.
 [CN] `CYLNetworkEngine` 通过两个引擎之一发送请求，由 SwiftPM package trait 选择，默认 libcurl。
+Android: [Network-Engines-Android.md](Network-Engines-Android.md); HarmonyOS: [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md).
 
 ```swift
 .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")                       // libcurl

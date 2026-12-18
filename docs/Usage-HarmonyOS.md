@@ -16,7 +16,7 @@ const r = await CylCronet.request('https://api.example.com/ping');
 ```
 
 - `start`、`setHostMappings` 是同步的。 / Both are synchronous.
-- 映射规则固定端口 443。 / Mapping rules are fixed to port 443.
+- `CylCronet` 的映射规则固定端口 443（`dnsRules(map, port = 443)` 可指定端口）；OkHttp 风格的 `CylHttpClient` 引擎的 `hostMappings` 支持任意端口，见 [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md)（未验证）。 / `CylCronet` mapping rules are fixed to port 443 (`dnsRules(map, port = 443)` takes a port); the `hostMappings` of the OkHttp-style `CylHttpClient` engines work on any port, see [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) (unverified).
 - `setHostMappings` 立即关闭旧会话，进行中的请求可能被取消。 / The old session closes at once and may cancel requests.
 - `enableQuic`、`enableHttp2`、`enableBrotli` 不生效。 / Those three options have no effect.
 - 错误是普通 `Error`，没有 `network` 错误码。 / Errors are plain `Error` without a code.

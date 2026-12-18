@@ -9,6 +9,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, CERT, KEY, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+BIND = sys.argv[5] if len(sys.argv) > 5 else "127.0.0.1"  # IPv4 address of server "A"; a LAN address for a device that cannot reach loopback
 
 
 COOKIE_PAGE = "/get-cookie"
@@ -100,7 +101,10 @@ def serve(address, family, name):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-serve("127.0.0.1", socket.AF_INET, "A")
-serve("::1", socket.AF_INET6, "B")
+serve(BIND, socket.AF_INET, "A")
+try:
+    serve("::1", socket.AF_INET6, "B")
+except OSError as error:  # a computer without IPv6 (a container): only the IPv6 checks need B
+    log(f"B unavailable: {error}")
 log("ready")
 threading.Event().wait()

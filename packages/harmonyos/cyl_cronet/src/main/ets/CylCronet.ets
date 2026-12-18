@@ -76,11 +76,11 @@ export class CylCronet {
     };
   }
 
-  /** RCP static DNS rules for a host map: one rule per host, IPv4 or IPv6. */
-  static dnsRules(hostMappings: Record<string, string>): rcp.StaticDnsRules {
+  /** RCP static DNS rules for a host map: one rule per host, IPv4 or IPv6, for `port` (default 443). */
+  static dnsRules(hostMappings: Record<string, string>, port: number = 443): rcp.StaticDnsRules {
     return Object.keys(hostMappings).sort().map((host: string): rcp.StaticDnsRule => ({
       host: host,
-      port: 443,
+      port: port,
       ipAddresses: [hostMappings[host]],
     }));
   }
