@@ -35,16 +35,23 @@ class CYLCurlEngine @JvmOverloads constructor(
         private var canceled = false
 
         override fun execute(): CYLResponse {
-            val ca = if (request.url.startsWith("https", ignoreCase = true)) caBundle else null
+            // A redirect can lead from http to https, so a client that follows redirects always has the CA.
+            // If the CA store cannot be read, a plain http request still works; only a redirect to https then fails.
+            val https = request.url.startsWith("https", ignoreCase = true)
+            val ca = when {
+                https -> caBundle
+                options.followRedirects -> runCatching { caBundle }.getOrNull()
+                else -> null
+            }
             val handle = synchronized(lock) {
                 if (canceled) throw IOException("Canceled")
-                CYLCurlNative.create().also { handle = it }
+                CYLCurlNative.create().also {
+                    handle = it
+                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca)
+                }
             }
             val result = try {
-                CYLCurlNative.perform(
-                    handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes,
-                    options.connectTimeoutMillis, options.followRedirects, ca,
-                )
+                CYLCurlNative.perform(handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes)
             } finally {
                 synchronized(lock) {
                     CYLCurlNative.destroy(handle)
@@ -146,8 +153,10 @@ internal object CYLCurlNative {
     /** curl's version line, for example `libcurl/8.17.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
     @JvmStatic external fun version(): String
 
+    /** The options of the handle's request; call before [perform]. */
+    @JvmStatic external fun configure(handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?)
+
     @JvmStatic external fun perform(
         handle: Long, url: String, method: String, headers: Array<String>, body: ByteArray?,
-        connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?,
     ): Array<Any?>
 }

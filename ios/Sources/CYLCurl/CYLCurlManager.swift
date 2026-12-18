@@ -21,13 +21,13 @@ private let shareMutexes: UnsafeMutablePointer<pthread_mutex_t> = {
     return mutexes
 }()
 
-private func shareLockCallback(handle: UnsafeMutableRawPointer?, data: curl_lock_data,
-                               access: curl_lock_access, userptr: UnsafeMutableRawPointer?) {
+private func shareLockCallback(handle _: UnsafeMutableRawPointer?, data: curl_lock_data,
+                               access _: curl_lock_access, userptr _: UnsafeMutableRawPointer?) {
     pthread_mutex_lock(shareMutexes + Int(data.rawValue))
 }
 
-private func shareUnlockCallback(handle: UnsafeMutableRawPointer?, data: curl_lock_data,
-                                 userptr: UnsafeMutableRawPointer?) {
+private func shareUnlockCallback(handle _: UnsafeMutableRawPointer?, data: curl_lock_data,
+                                 userptr _: UnsafeMutableRawPointer?) {
     pthread_mutex_unlock(shareMutexes + Int(data.rawValue))
 }
 
@@ -62,7 +62,7 @@ final class CYLCurlMetricsData: @unchecked Sendable {
     var effectiveURL: String?
 }
 
-private let CYLCurlErrorCodeKey = "CYLCurlErrorCodeKey"
+private let kCYLCurlErrorCodeKey = "CYLCurlErrorCodeKey"
 
 // MARK: - CURLcode to NSURLError Conversion
 
@@ -301,7 +301,7 @@ final class CYLCurlManager: @unchecked Sendable {
                 let userInfo: [String: Any] = [
                     NSLocalizedDescriptionKey: message,
                     NSURLErrorFailingURLStringErrorKey: url,
-                    CYLCurlErrorCodeKey: Int(code.rawValue),
+                    kCYLCurlErrorCodeKey: Int(code.rawValue),
                 ]
                 if let nsErrorCode = convertCurlCodeToNSURLErrorCode(code) {
                     error = NSError(domain: NSURLErrorDomain, code: nsErrorCode, userInfo: userInfo)

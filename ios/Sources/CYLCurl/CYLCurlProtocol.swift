@@ -9,12 +9,12 @@
 import Foundation
 import CYLCurlShim
 
-private let HTTP_METHOD_GET = "GET"
-private let HTTP_METHOD_PUT = "PUT"
-private let HTTP_METHOD_POST = "POST"
-private let HTTP_METHOD_HEAD = "HEAD"
-private let HTTP_METHOD_DELETE = "DELETE"
-private let HTTP_METHOD_PATCH = "PATCH"
+private let kCYLHTTPMethodGet = "GET"
+private let kCYLHTTPMethodPut = "PUT"
+private let kCYLHTTPMethodPost = "POST"
+private let kCYLHTTPMethodHead = "HEAD"
+private let kCYLHTTPMethodDelete = "DELETE"
+private let kCYLHTTPMethodPatch = "PATCH"
 
 private let kCYLCurlUploadProgressUpdateBlockKey = "kCYLCurlUploadProgressUpdateBlockKey"
 private let kCYLCurlMetricsObserverBlockKey = "kCYLCurlMetricsObserverBlockKey"
@@ -34,7 +34,7 @@ private let kCYLCurlMaxConnectionIdleAgeSeconds = 30
 // 换算成毫秒，秒数过大会让该乘法溢出成负值，导致任意等待时长都满足超时条件。
 private let kCYLCurlMaxIdleTimeoutSeconds = 86400
 
-// RFC 7234 可能可缓存的状态码（实际可缓存性由 cyl_cachedResponse 决定）
+// RFC 7234 可能可缓存的状态码（实际可缓存性由 cylCachedResponse 决定）
 private func isPotentiallyCacheableStatusCode(_ statusCode: Int) -> Bool {
     switch statusCode {
     case 200, 203, 204, 206, 300, 301, 404, 405, 410, 414, 501:
@@ -514,11 +514,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             ?? defaultConfig
 
         // 域名黑名单检查
-        if let blackList = config.domainBlackList, !blackList.isEmpty {
-            if blackList.contains(where: { (host as NSString).hasSuffix($0) }) {
-                cylLogDebug("EC-Request", "Request rejected by domain blacklist: \(host)")
-                return false
-            }
+        if let blackList = config.domainBlackList, !blackList.isEmpty,
+           blackList.contains(where: { (host as NSString).hasSuffix($0) }) {
+            cylLogDebug("EC-Request", "Request rejected by domain blacklist: \(host)")
+            return false
         }
 
         // 域名白名单检查
@@ -546,11 +545,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 检查是否在系统代理时禁用CYLCurl（手动配置代理时不生效）
-        if config.disabledWhenUsingSystemProxy && (config.proxyServer ?? "").isEmpty {
-            if let systemProxy = CYLCurlProxySetting.proxyServer(for: request.url), !systemProxy.isEmpty {
-                cylLogInfo("EC-Request", "Skipping CYLCurl due to system proxy detected: \(systemProxy)")
-                return false
-            }
+        if config.disabledWhenUsingSystemProxy && (config.proxyServer ?? "").isEmpty,
+           let systemProxy = CYLCurlProxySetting.proxyServer(for: request.url), !systemProxy.isEmpty {
+            cylLogInfo("EC-Request", "Skipping CYLCurl due to system proxy detected: \(systemProxy)")
+            return false
         }
 
         cylLogDebug("EC-Request", "Request accepted for processing: \(url.absoluteString ?? "(null)")")
@@ -587,7 +585,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private var isFrozenGET: Bool {
-        return frozenRequest.httpMethod?.uppercased() == HTTP_METHOD_GET
+        return frozenRequest.httpMethod?.uppercased() == kCYLHTTPMethodGet
     }
 
     open override func startLoading() {
@@ -606,19 +604,18 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 检查是否启用缓存以及是否是可缓存的请求
         var hitCachedResponse: CachedURLResponse?
 
-        if resolvedConfiguration.cacheEnabled && isFrozenGET {
-            if let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
-                let isFresh = cachedResponse.cyl_isResponseStillFresh(for: frozenRequest)
-                let requiresRevalidation = cachedResponse.cyl_requiresRevalidation()
+        if resolvedConfiguration.cacheEnabled && isFrozenGET,
+           let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
+            let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
+            let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
 
-                if isFresh && !requiresRevalidation {
-                    // 响应是新鲜的，且不需要因为 no-cache 等指令而重新验证
-                    hitCachedResponse = cachedResponse
-                    cylLogInfo("EC-Cache", "Cache hit for request: \(frozenURLString)")
-                } else {
-                    // 陈旧或需要重新验证，条件请求头将在后续步骤中添加
-                    cylLogDebug("EC-Cache", "Cache validation: fresh=\(isFresh ? 1 : 0), requires_revalidation=\(requiresRevalidation ? 1 : 0)")
-                }
+            if isFresh && !requiresRevalidation {
+                // 响应是新鲜的，且不需要因为 no-cache 等指令而重新验证
+                hitCachedResponse = cachedResponse
+                cylLogInfo("EC-Cache", "Cache hit for request: \(frozenURLString)")
+            } else {
+                // 陈旧或需要重新验证，条件请求头将在后续步骤中添加
+                cylLogDebug("EC-Cache", "Cache validation: fresh=\(isFresh ? 1 : 0), requires_revalidation=\(requiresRevalidation ? 1 : 0)")
             }
         }
 
@@ -994,14 +991,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     private func populateRequestHeader(_ easyHandle: UnsafeMutableRawPointer) {
         let request: URLRequest = frozenRequest
-        let method = request.httpMethod ?? HTTP_METHOD_GET
+        let method = request.httpMethod ?? kCYLHTTPMethodGet
 
         // 配置HTTP METHOD
         switch method {
-        case HTTP_METHOD_GET: cylcurl_easy_setopt_long(easyHandle, CURLOPT_HTTPGET, 1)
-        case HTTP_METHOD_POST: cylcurl_easy_setopt_long(easyHandle, CURLOPT_POST, 1)
-        case HTTP_METHOD_PUT: cylcurl_easy_setopt_long(easyHandle, CURLOPT_UPLOAD, 1)
-        case HTTP_METHOD_HEAD: cylcurl_easy_setopt_long(easyHandle, CURLOPT_NOBODY, 1)
+        case kCYLHTTPMethodGet: cylcurl_easy_setopt_long(easyHandle, CURLOPT_HTTPGET, 1)
+        case kCYLHTTPMethodPost: cylcurl_easy_setopt_long(easyHandle, CURLOPT_POST, 1)
+        case kCYLHTTPMethodPut: cylcurl_easy_setopt_long(easyHandle, CURLOPT_UPLOAD, 1)
+        case kCYLHTTPMethodHead: cylcurl_easy_setopt_long(easyHandle, CURLOPT_NOBODY, 1)
         default: cylcurl_easy_setopt_string(easyHandle, CURLOPT_CUSTOMREQUEST, method)
         }
 
@@ -1054,20 +1051,19 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 只对GET请求添加缓存相关条件头
-        if resolvedConfiguration.cacheEnabled && isFrozenGET {
-            // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
-            if let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
-                let isFresh = cachedResponse.cyl_isResponseStillFresh(for: frozenRequest)
-                let requiresRevalidation = cachedResponse.cyl_requiresRevalidation()
+        // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
+        if resolvedConfiguration.cacheEnabled && isFrozenGET,
+           let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
+            let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
+            let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
 
-                // 只有当响应不是新鲜的，或者它新鲜但服务器要求重新验证(no-cache)时，才添加条件头
-                if !isFresh || requiresRevalidation {
-                    if let etag = cachedResponse.cyl_etag() {
-                        appendRequestHeader("If-None-Match: \(etag)")
-                    }
-                    if let lastModified = cachedResponse.cyl_lastModified() {
-                        appendRequestHeader("If-Modified-Since: \(lastModified)")
-                    }
+            // 只有当响应不是新鲜的，或者它新鲜但服务器要求重新验证(no-cache)时，才添加条件头
+            if !isFresh || requiresRevalidation {
+                if let etag = cachedResponse.cylETag() {
+                    appendRequestHeader("If-None-Match: \(etag)")
+                }
+                if let lastModified = cachedResponse.cylLastModified() {
+                    appendRequestHeader("If-Modified-Since: \(lastModified)")
                 }
             }
         }
@@ -1077,13 +1073,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     private func populateRequestBody(_ easyHandle: UnsafeMutableRawPointer) {
         let request: URLRequest = frozenRequest
-        let method = request.httpMethod ?? HTTP_METHOD_GET
+        let method = request.httpMethod ?? kCYLHTTPMethodGet
 
         // NSURLSession内部会把HTTPBody统一转换到HTTPBodyStream，因此不用单独处理HTTPBody字段
         guard let bodyStream = request.httpBodyStream else {
-            if method == HTTP_METHOD_PUT {
+            if method == kCYLHTTPMethodPut {
                 cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_INFILESIZE_LARGE, 0)
-            } else if method == HTTP_METHOD_POST {
+            } else if method == kCYLHTTPMethodPost {
                 cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_POSTFIELDSIZE_LARGE, 0)
             }
             return
@@ -1095,7 +1091,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         cylcurl_easy_setopt_read_callback(easyHandle, CURLOPT_READFUNCTION, cylCurlReadCallback)
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_READDATA, opaqueSelf)
 
-        if method == HTTP_METHOD_PATCH || method == HTTP_METHOD_DELETE {
+        if method == kCYLHTTPMethodPatch || method == kCYLHTTPMethodDelete {
             cylcurl_easy_setopt_long(easyHandle, CURLOPT_UPLOAD, 1)
         }
 
@@ -1110,12 +1106,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let length = (contentLength as NSString).longLongValue
         totalBytesExpected = length
 
-        if method == HTTP_METHOD_PUT {
+        if method == kCYLHTTPMethodPut {
             cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_INFILESIZE_LARGE, curl_off_t(length))
             return
         }
 
-        if method == HTTP_METHOD_GET || method == HTTP_METHOD_HEAD {
+        if method == kCYLHTTPMethodGet || method == kCYLHTTPMethodHead {
             // GET/HEAD方法不需要设置body
             return
         }
@@ -1366,11 +1362,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 如果没有提供User-Agent，则添加默认的
         if !userAgentPresent {
-            headerFields = curl_slist_append(headerFields, "User-Agent: CYLCurl/\(CYLCURL_SDK_VERSION)")
+            headerFields = curl_slist_append(headerFields, "User-Agent: CYLCurl/\(kCYLCurlSDKVersion)")
         }
 
         // 携带版本信息的自定义头
-        headerFields = curl_slist_append(headerFields, "x-cylcurl-version: \(CYLCURL_SDK_VERSION)")
+        headerFields = curl_slist_append(headerFields, "x-cylcurl-version: \(kCYLCurlSDKVersion)")
 
         return headerFields
     }
@@ -1442,18 +1438,17 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         transactionMetricsResponse = httpResponse
 
         // 处理304 Not Modified响应
-        if statusCode == 304 && resolvedConfiguration.cacheEnabled {
-            // 更新缓存并获取更新后的响应
-            if let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
-                                                                              for: frozenRequest) {
-                invokeOnClientThread {
-                    if !self.clientNotified.value {
-                        self.client?.urlProtocol(self, didReceive: updated.response, cacheStoragePolicy: .notAllowed)
-                        self.client?.urlProtocol(self, didLoad: updated.data)
-                    }
+        // 更新缓存并获取更新后的响应
+        if statusCode == 304 && resolvedConfiguration.cacheEnabled,
+           let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
+                                                                          for: frozenRequest) {
+            invokeOnClientThread {
+                if !self.clientNotified.value {
+                    self.client?.urlProtocol(self, didReceive: updated.response, cacheStoragePolicy: .notAllowed)
+                    self.client?.urlProtocol(self, didLoad: updated.data)
                 }
-                return
             }
+            return
         }
 
         if isRedirectionStatusCode(statusCode) {
@@ -1690,16 +1685,16 @@ private func cylCurlReadCallback(_ buffer: UnsafeMutablePointer<CChar>?, _ size:
 }
 
 // progress回调：检查是否取消传输
-private func cylCurlProgressCallback(_ clientp: UnsafeMutableRawPointer?, _ dltotal: curl_off_t, _ dlnow: curl_off_t,
-                                     _ ultotal: curl_off_t, _ ulnow: curl_off_t) -> Int32 {
+private func cylCurlProgressCallback(_ clientp: UnsafeMutableRawPointer?, _: curl_off_t, _: curl_off_t,
+                                     _: curl_off_t, _: curl_off_t) -> Int32 {
     guard let clientp else { return 0 }
     return cylCurlProtocol(clientp).isCancelRequested ? 1 : 0
 }
 
 // debug回调函数，输出libcurl的运行日志
-private func cylCurlDebugCallback(_ handle: UnsafeMutableRawPointer?, _ type: curl_infotype,
+private func cylCurlDebugCallback(_: UnsafeMutableRawPointer?, _ type: curl_infotype,
                                   _ data: UnsafeMutablePointer<CChar>?, _ size: Int,
-                                  _ userptr: UnsafeMutableRawPointer?) -> Int32 {
+                                  _: UnsafeMutableRawPointer?) -> Int32 {
     // 只在Debug级别下记录libcurl详细信息
     if CYLCurlLogger.currentLogLevel().rawValue < CYLCurlLogLevel.debug.rawValue {
         return 0
