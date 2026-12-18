@@ -1,5 +1,13 @@
 # Task log
 
+## DONE (2026-12-18): example and ci-cd read-first rules, simulator dry run with simslim
+
+- **Prompt (verbatim) / 原文:** "执行example 操作前，必须全文阅读example 对应的tag文件。执行ci cd 操作前，必须全文阅读ci cd 对应的tag文件。再进行ci cd操作。 进行dry run local ci的时候，优先使用mobai 进行模拟器操作，如果本地机器没有安装就安装并优先使用以此完成模拟器调试截图等行为：brew install mobai-app/tap/simslim" (with: put it in the instruction and skill files, in English, and run it once in this task)
+- **Done:** new tag `example` (`docs/instructions/example.md`), `ci-cd.md` read-first line and the simulator dry-run rule, `AGENTS.md` tags, maintainer skills `cyl-ci-cd` and `cyl-example`. Read `ci-cd.md` and `example.md` in full, then ran one local iOS dry run: `simslim` 0.18.0 installed with the native Homebrew (`/opt/homebrew/bin/brew`; the Rosetta `brew` in `/usr/local` refuses it), my own simulator slimmed (173 services off), `scripts/verify-ios/run.sh` 21/21 and `CYLDEMO HTTP 200` on iOS 27.2, screenshot with `xcrun simctl io`. The simulator was deleted afterwards.
+- **Note:** `simslim` slims simulators; it takes no screenshots and the "MobAI" app itself was not installed.
+- **Rubric:** 100 = rules in the instruction and skill files, run once. 60 = rules written.
+- **Status / 状态:** 100.
+
 ## TODO (2026-12-18): check the npm job, push the mirror, fix CI errors and the conflict
 
 - **Prompt (verbatim) / 原文:** "check the npm job again. push mirror fix ci error and conflict"

@@ -1,6 +1,6 @@
 # CI and CD (tag: `ci-cd`)
 
-English only. The only workflow is `publish-registries.yml` (publishes a release); no workflow builds or tests. SonarCloud analyzes pull requests.
+**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. The only workflow is `publish-registries.yml` (publishes a release); no workflow builds or tests. SonarCloud analyzes pull requests.
 
 When a task needs build or test results, use these in order; GitHub CI is the last choice (owner, 2026-12-01):
 
@@ -9,6 +9,14 @@ When a task needs build or test results, use these in order; GitHub CI is the la
    begins with `mac`, other platforms to one beginning with `win`. A peer's result is evidence, never an approval.
 3. **Wait for remote results** (SonarCloud, or a workflow once one exists) only when nothing above can replace them.
 
+- **Local CI dry run on a simulator (iOS).** Prefer `simslim` from the MobAI tap, for simulator debugging and screenshots:
+  1. Install it once with the native Homebrew on Apple silicon: `/opt/homebrew/bin/brew install mobai-app/tap/simslim`
+     (it needs the tap trusted: `brew trust --formula mobai-app/tap/simslim`; the `brew` in `/usr/local` runs under Rosetta and
+     refuses it). If it is already installed, do not reinstall.
+  2. Create your own simulator, slim only that one with `simslim on <udid>`, and run the dry run on it
+     (`scripts/verify-ios/run.sh <udid>`). `simslim` slims simulators; it takes no screenshots, so use
+     `xcrun simctl io <udid> screenshot <file>` for them. Never slim or shut down a simulator you did not create.
+  3. If `simslim` cannot be installed, say why and fall back to `xcrun simctl` on your own simulator.
 - Query pull request and check status through the GitHub MCP, not unauthenticated `curl`. An answer without the expected
   field is UNKNOWN, never "green".
 - Never add a skip marker to a commit message.
