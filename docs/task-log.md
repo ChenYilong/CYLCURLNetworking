@@ -17,9 +17,15 @@
   - X9: rescores.
   - X10: `Network-Engines-Android.md`.
   - The skills now describe libcurl HTTPDNS.
+- **Review fixes (2026-12-19):** everything from the review of #24 is done:
+  - `enqueue` also passes a `LinkageError` (missing native library) to `onFailure`, with a new unit test.
+  - The `hostMappings` KDoc documents the exception, and `%` zones are rejected.
+  - `sync-spm-mirror.sh` falls back on commits without `bump.py --check`.
+  - The cancel case checks that the worker thread ended.
+- **Evidence with JDK 17** (the repository's version): `curl-host.sh` 14/14; `:cylnetworking` 12/12; `verify-android/run.sh --compile-only` builds every androidTest APK; shellcheck is clean.
 - **Not verified:** X5 and X6 on an emulator, and X7 in Xcode (no KVM, no Xcode here).
-- **Left:** X11 (local server for the iOS tests, Mac), and the items in PR #24 marked Mac, decision or owner.
-- **Status:** TODO (85).
+- **Left, all Mac or owner, listed in PR #24 with commands:** X11 (iOS tests on the local server), V2 (emulator rerun), B4, B9, P, M/T, and the decision and owner items.
+- **Status:** TODO (90). Every Linux item is done with evidence; 100 needs the Mac runs.
 
 ## DONE (2026-12-18): example and ci-cd read-first rules, simulator dry run with simslim
 

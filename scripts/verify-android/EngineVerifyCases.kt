@@ -41,12 +41,14 @@ object EngineVerifyCases {
 
         // cancel() right after the call starts: it may run before or after the engine's exchange exists.
         val slow = get("/slow-cancel")
-        var failure: IOException? = null
+        var failure: Throwable? = null
         val started = System.nanoTime()
-        val worker = thread { failure = runCatching { slow.execute() }.exceptionOrNull() as? IOException }
+        val worker = thread { failure = runCatching { slow.execute() }.exceptionOrNull() }
         slow.cancel()
         worker.join(10_000)
+        assertFalse("the call is still running after cancel", worker.isAlive)
         assertTrue("cancel did not stop the call", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 4_000)
+        assertTrue("expected an IOException, got $failure", failure is IOException)
         assertEquals("Canceled", failure?.message)
 
         try {

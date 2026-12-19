@@ -22,6 +22,8 @@ import java.security.cert.Certificate
  * @param hostMappings HTTPDNS: host name to IP address (IPv4 or IPv6), for every port and for redirects. The host
  * name is still sent as `Host`, as SNI and checked against the certificate. A host not in the map uses system DNS.
  * [CN] HTTPDNS：域名到 IP 的映射，对所有端口和重定向生效；Host、SNI 与证书校验仍使用原域名。
+ * @throws IllegalArgumentException if a host is empty or has `:` or white space, or an address is empty or has
+ * white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
  */
 class CYLCurlEngine @JvmOverloads constructor(
     private val caCertificatesPem: ByteArray? = null,
@@ -89,7 +91,7 @@ class CYLCurlEngine @JvmOverloads constructor(
             if (hostMappings.isEmpty()) return null
             return hostMappings.map { (host, address) ->
                 require(host.isNotEmpty() && host.none { it == ':' || it.isWhitespace() }) { "invalid host: $host" }
-                require(address.isNotEmpty() && address.none { it.isWhitespace() || it == '[' || it == ']' }) {
+                require(address.isNotEmpty() && address.none { it.isWhitespace() || it in "[]%" }) {
                     "invalid address: $address"
                 }
                 val target = if (':' in address) "[$address]" else address

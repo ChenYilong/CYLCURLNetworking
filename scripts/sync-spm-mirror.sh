@@ -43,7 +43,14 @@ CODE="$(git show "$SHA:packages/react-native/package.json" | sed -nE 's/^[[:spac
 # Every file bump.py versions must agree, not only the React Native manifest the version is read from.
 mkdir "$WORK/full"
 git archive "$SHA" -- . ':(exclude)Binaries' | tar -x -C "$WORK/full"
-if [[ -z "$CODE" ]] || ! python3 -I "$WORK/full/scripts/release/bump.py" --check "$CODE" "$WORK/full" ||
+# A commit from before bump.py had --check (2026-12-18) gets only the plugin and skill checks below.
+check_all=true
+if ! grep -q -- '--check' "$WORK/full/scripts/release/bump.py"; then
+    echo "note: bump.py of $BRANCH has no --check; only plugin.json and the skill are compared" >&2
+    check_all=false
+fi
+if [[ -z "$CODE" ]] ||
+    { [[ "$check_all" = true ]] && ! python3 -I "$WORK/full/scripts/release/bump.py" --check "$CODE" "$WORK/full"; } ||
     ! grep -q "\"version\": \"$CODE\"" "$WORK/archive/.claude-plugin/plugin.json" ||
     ! grep -qF "This skill describes version $CODE" "$WORK/archive/skills/cylcurlnetworking/SKILL.md"; then
     echo "error: plugin.json or the skill differs from the code version '$CODE' of $BRANCH; nothing pushed" >&2

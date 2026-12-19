@@ -85,10 +85,10 @@ cronet.newCall(request).enqueue(object : CYLCallback {
 - [EN] libcurl `hostMappings` (HTTPDNS): a mapped host connects to the given IPv4 or IPv6 address on every port and after
   redirects; the host name is still the `Host` header, the SNI and the certificate name. Other hosts use system DNS.
   [CN] libcurl 的 `hostMappings`：映射的域名在所有端口和重定向后都连接到给定 IP；Host、SNI、证书校验仍用原域名，其余域名走系统 DNS。
-- [EN] `enqueue`: an `IOException` goes to `onFailure`; a `RuntimeException` thrown by an engine goes to `onFailure` as
-  the cause of an `IOException("engine failed: …")` (OkHttp would end the thread without a callback). An `Error` is
-  not caught.
-  [CN] `enqueue`：引擎抛出的 `RuntimeException` 包装为 `IOException` 交给 `onFailure`；`Error` 不捕获。
+- [EN] `enqueue`: an `IOException` goes to `onFailure`; a `RuntimeException` or a `LinkageError` (for example
+  `UnsatisfiedLinkError` on an ABI the curl AAR does not ship) goes to `onFailure` as the cause of an
+  `IOException("engine failed: …")` (OkHttp would end the thread without a callback). Other `Error`s are not caught.
+  [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
 - [EN] The libcurl engine opens a new connection for every request (no connection reuse yet).
   [CN] libcurl 引擎每个请求新建连接（暂不复用连接）。
 

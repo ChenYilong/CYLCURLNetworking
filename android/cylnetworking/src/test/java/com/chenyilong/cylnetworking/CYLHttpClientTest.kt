@@ -181,6 +181,22 @@ class CYLHttpClientTest {
     }
 
     @Test
+    fun enqueueReportsAMissingNativeLibrary() {
+        val missing = object : CYLNetworkEngine {
+            override val name = "missing"
+            override fun newExchange(request: CYLRequest, options: CYLEngineOptions): CYLExchange =
+                throw UnsatisfiedLinkError("dlopen failed: library \"libcylcurljni.so\" not found")
+        }
+        val client = CYLHttpClient.Builder().engine(missing).build()
+        val result = CompletableFuture<IOException>()
+        client.newCall(CYLRequest.Builder().url(url("/never")).build()).enqueue(object : CYLCallback {
+            override fun onFailure(call: CYLCall, e: IOException) { result.complete(e) }
+            override fun onResponse(call: CYLCall, response: CYLResponse) { result.completeExceptionally(AssertionError("response")) }
+        })
+        assertTrue(result.get(5, TimeUnit.SECONDS).cause is UnsatisfiedLinkError)
+    }
+
+    @Test
     fun requestBuilderChecksItsInput() {
         val request = CYLRequest.Builder().url("https://example.com/a").addHeader("Accept", "a").addHeader("accept", "b")
             .delete().build()

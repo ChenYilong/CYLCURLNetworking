@@ -135,6 +135,11 @@ private class RealCall(private val client: CYLHttpClient, private val request: C
                 // [CN] 引擎抛出的运行时异常也要回调 onFailure，否则回调永远不会被调用。
                 callback.onFailure(this, IOException("engine failed: $e", e))
                 return@execute
+            } catch (e: LinkageError) {
+                // [EN] A native library missing for this ABI: UnsatisfiedLinkError, then NoClassDefFoundError.
+                // [CN] 当前 ABI 缺少原生库（UnsatisfiedLinkError / NoClassDefFoundError）也回调 onFailure。
+                callback.onFailure(this, IOException("engine failed: $e", e))
+                return@execute
             }
             callback.onResponse(this, response)
         }

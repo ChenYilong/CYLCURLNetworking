@@ -181,6 +181,8 @@ class CYLCurlEngineTest {
         )
         assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "1.2.3.4")) }
         assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test" to "")) }
+        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test" to "fe80::1%wlan0")) }
+        assertThrows { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "1.2.3.4")) }
     }
 
     @Test
