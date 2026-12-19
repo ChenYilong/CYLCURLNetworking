@@ -21,6 +21,8 @@ artifact（相当于 trait：只打包加入的引擎），运行时用 `Builder
 | Connect timeout / 连接超时 | yes | yes | no (use `callTimeout`) |
 | ABIs | all | `arm64-v8a`, `armeabi-v7a`, `x86_64` | all of Cronet's |
 
+HarmonyOS has the same API shape: [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md). / 鸿蒙的同形 API 见该文档。
+
 minSdk: 24 for all three. / 三者 minSdk 均为 24。
 
 ## Usage / 用法

@@ -16,6 +16,10 @@
   (`cyl-curl-networking-engine-curl`) or Cronet (`cyl-curl-networking-engine-cronet`) ([docs](docs/Network-Engines-Android.md)).
   **[CN]** Android：OkHttp 风格客户端，引擎可选 OkHttp（默认）、libcurl、Cronet。
 
+- **[EN]** HarmonyOS: `CylHttpClient`, an OkHttp-style client whose engine is RCP (default) or libcurl
+  (`cyl-curl-networking-engine-curl`) ([docs](docs/Network-Engines-HarmonyOS.md)). Unverified: written without DevEco Studio.
+  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；未验证。
+
 ## 0.3.0 (2026-12-15)
 
 - **[EN] BREAKING:** packages are renamed; the 2017 libcurl layer is removed (readable at tag 0.2.0).

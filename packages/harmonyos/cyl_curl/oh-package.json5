@@ -1,0 +1,12 @@
+{
+  "name": "cyl-curl-networking-engine-curl",
+  "version": "0.3.0",
+  "description": "The libcurl engine for the cyl-curl-networking HarmonyOS client (curl, OpenSSL, nghttp2 through a Node-API module). Unverified: written without DevEco Studio.",
+  "main": "Index.ets",
+  "author": "ChenYilong",
+  "license": "MIT",
+  "dependencies": {
+    "cyl-curl-networking": "file:../cyl_cronet",
+    "libcylcurlnapi.so": "file:./src/main/cpp/types/libcylcurlnapi"
+  }
+}
