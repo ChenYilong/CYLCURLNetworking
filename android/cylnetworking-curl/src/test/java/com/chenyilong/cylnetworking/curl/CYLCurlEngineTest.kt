@@ -173,6 +173,35 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun connectToLinesForHostMappings() {
+        assertNull(CYLCurlEngine.connectToLines(emptyMap()))
+        assertEquals(
+            listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
+            CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),
+        )
+        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "1.2.3.4")) }
+        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test" to "")) }
+        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test" to "fe80::1%wlan0")) }
+        assertThrows { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "1.2.3.4")) }
+    }
+
+    @Test
+    fun hostMappingsConnectToTheMappedAddressAndKeepTheHostName() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("api.cyl.test").signedBy(root).build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+        server.enqueue(MockResponse.Builder().body("mapped").build())
+        val engine = CYLCurlEngine(root.certificatePem().toByteArray(), mapOf("api.cyl.test" to "127.0.0.1"))
+        val client = CYLHttpClient.Builder().engine(engine).build()
+
+        val response = client.newCall(CYLRequest.Builder().url("https://api.cyl.test:${server.port}/dns").build()).execute()
+
+        assertEquals("mapped", response.body.string())
+        assertEquals("api.cyl.test", server.takeRequest().url.host) // :authority over h2, Host over HTTP/1.1
+    }
+
+    @Test
     fun untrustedCertificateFails() {
         requireNative()
         val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
@@ -228,6 +257,14 @@ class CYLCurlEngineTest {
             fail("expected IOException")
         } catch (e: IOException) {
             assertTrue(e.message, e.message!!.startsWith("curl error 7"))
+        }
+    }
+
+    private fun assertThrows(block: () -> Unit) {
+        try {
+            block()
+            fail("expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
         }
     }
 }

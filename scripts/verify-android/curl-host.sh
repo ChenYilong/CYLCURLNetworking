@@ -26,6 +26,8 @@ cc -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/incl
   "$android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c" $cflags $libs \
   -o "$out/libcylcurljni.$ext"
 
+# The host's libcurl reads http(s)_proxy; the tests' mapped host names (*.cyl.test) must reach the local server.
+export NO_PROXY="cyl.test${NO_PROXY:+,$NO_PROXY}" no_proxy="cyl.test${no_proxy:+,$no_proxy}"
 status=0
 (cd "$android" && "$GRADLE" --no-daemon :cylnetworking-curl:testDebugUnitTest --rerun -PcylCurlHostLib="$out") \
   > "$out/test.log" 2>&1 || status=$?

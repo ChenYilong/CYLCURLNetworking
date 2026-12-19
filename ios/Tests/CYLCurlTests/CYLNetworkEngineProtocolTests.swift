@@ -32,18 +32,26 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
         return c
     }
 
-    override func setUp() {
-        super.setUp()
-        try? engine.configure(patientConfiguration())
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try engine.configure(patientConfiguration())
     }
 
-    override func tearDown() {
-        try? engine.configure(engine.makeConfiguration())
-        try? engine.setInterceptEnabled(true)
-        try? engine.setBuiltInCookieStorageEnabled(true)
-        try? engine.setLogHandler(nil)
-        try? engine.setLogLevel(.error)
-        super.tearDown()
+    // [EN] Every reset runs; the first failure fails the test. / [CN] 每项都会恢复，第一个失败使测试失败。
+    override func tearDownWithError() throws {
+        let resets: [() throws -> Void] = [
+            { try self.engine.configure(self.engine.makeConfiguration()) },
+            { try self.engine.setInterceptEnabled(true) },
+            { try self.engine.setBuiltInCookieStorageEnabled(true) },
+            { try self.engine.setLogHandler(nil) },
+            { try self.engine.setLogLevel(.error) },
+        ]
+        var firstError: Error?
+        for reset in resets {
+            do { try reset() } catch { firstError = firstError ?? error }
+        }
+        try super.tearDownWithError()
+        if let firstError { throw firstError }
     }
 
     func send(_ request: URLRequest, session: URLSession? = nil) -> (Data?, Int, Error?) {

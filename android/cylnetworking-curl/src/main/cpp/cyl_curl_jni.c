@@ -14,6 +14,7 @@ typedef struct {
     int follow_redirects;
     void *ca_pem; // A copy, NULL for plain HTTP.
     size_t ca_size;
+    struct curl_slist *connect_to; // CURLOPT_CONNECT_TO lines from the host mappings, or NULL.
 } cyl_handle;
 
 typedef struct {
@@ -84,18 +85,35 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_destroy(JNIEnv *env, jclass
     (void) env; (void) type;
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     free(state->ca_pem);
+    curl_slist_free_all(state->connect_to);
     free(state);
+}
+
+static struct curl_slist *cyl_header_list(JNIEnv *env, jobjectArray headers) {
+    struct curl_slist *list = NULL;
+    jsize count = (*env)->GetArrayLength(env, headers);
+    for (jsize i = 0; i < count; i++) {
+        jstring line = (jstring) (*env)->GetObjectArrayElement(env, headers, i);
+        const char *chars = (*env)->GetStringUTFChars(env, line, NULL);
+        list = curl_slist_append(list, chars);
+        (*env)->ReleaseStringUTFChars(env, line, chars);
+        (*env)->DeleteLocalRef(env, line);
+    }
+    return list;
 }
 
 // The options of one request, kept in the handle for perform.
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
-        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem) { // NOSONAR: c:S995, JNI fixes the parameter types
+        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem,
+        jobjectArray connect_to) { // NOSONAR: c:S995, JNI fixes the parameter types
     (void) type;
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     state->connect_timeout_ms = (long) connect_timeout_ms;
     state->follow_redirects = follow_redirects;
     // A second call replaces the first one.
+    curl_slist_free_all(state->connect_to);
+    state->connect_to = connect_to != NULL ? cyl_header_list(env, connect_to) : NULL;
     free(state->ca_pem);
     state->ca_pem = NULL;
     state->ca_size = 0;
@@ -116,19 +134,6 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
     return (*env)->NewStringUTF(env, curl_version());
 }
 
-static struct curl_slist *cyl_header_list(JNIEnv *env, jobjectArray headers) {
-    struct curl_slist *list = NULL;
-    jsize count = (*env)->GetArrayLength(env, headers);
-    for (jsize i = 0; i < count; i++) {
-        jstring line = (jstring) (*env)->GetObjectArrayElement(env, headers, i);
-        const char *chars = (*env)->GetStringUTFChars(env, line, NULL);
-        list = curl_slist_append(list, chars);
-        (*env)->ReleaseStringUTFChars(env, line, chars);
-        (*env)->DeleteLocalRef(env, line);
-    }
-    return list;
-}
-
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
@@ -144,6 +149,8 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
         struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_NOCOPY}; // ca_pem lives until destroy, which runs after curl_easy_cleanup
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
     }
+    // HTTPDNS: connect to the mapped address; the URL's host name stays the Host header, SNI and certificate name.
+    if (handle->connect_to != NULL) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, handle->connect_to);
 }
 
 // curl does not copy the body: body must stay valid until the transfer ends.

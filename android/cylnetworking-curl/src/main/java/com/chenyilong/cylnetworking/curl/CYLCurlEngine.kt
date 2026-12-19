@@ -19,11 +19,19 @@ import java.security.cert.Certificate
  *
  * @param caCertificatesPem the CA certificates to trust, in PEM. Null (default): Android's system CAs, read once from
  * `AndroidCAStore`. User-added CAs and the app's network security config do not apply to libcurl.
+ * @param hostMappings HTTPDNS: host name to IP address (IPv4 or IPv6), for every port and for redirects. The host
+ * name is still sent as `Host`, as SNI and checked against the certificate. A host not in the map uses system DNS.
+ * [CN] HTTPDNS：域名到 IP 的映射，对所有端口和重定向生效；Host、SNI 与证书校验仍使用原域名。
+ * @throws IllegalArgumentException if a host is empty or has `:` or white space, or an address is empty or has
+ * white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
  */
 class CYLCurlEngine @JvmOverloads constructor(
     private val caCertificatesPem: ByteArray? = null,
+    hostMappings: Map<String, String> = emptyMap(),
 ) : CYLNetworkEngine {
     override val name = "libcurl"
+
+    private val connectTo: Array<String>? = connectToLines(hostMappings)
 
     private val caBundle: ByteArray by lazy { caCertificatesPem ?: systemCaPem() }
 
@@ -47,7 +55,7 @@ class CYLCurlEngine @JvmOverloads constructor(
                 if (canceled) throw IOException("Canceled")
                 CYLCurlNative.create().also {
                     handle = it
-                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca)
+                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca, connectTo)
                 }
             }
             val result = try {
@@ -78,6 +86,19 @@ class CYLCurlEngine @JvmOverloads constructor(
     }
 
     internal companion object {
+        /** `CURLOPT_CONNECT_TO` lines `host::address:` (any port, same port); null when there is no mapping. */
+        fun connectToLines(hostMappings: Map<String, String>): Array<String>? {
+            if (hostMappings.isEmpty()) return null
+            return hostMappings.map { (host, address) ->
+                require(host.isNotEmpty() && host.none { it == ':' || it.isWhitespace() }) { "invalid host: $host" }
+                require(address.isNotEmpty() && address.none { it.isWhitespace() || it in "[]%" }) {
+                    "invalid address: $address"
+                }
+                val target = if (':' in address) "[$address]" else address
+                "${host.lowercase()}::$target:"
+            }.toTypedArray()
+        }
+
         /**
          * `Name: value` lines for `CURLOPT_HTTPHEADER`. A request without `Content-Type` sends none (curl would add a
          * form type to a body), and `Expect: 100-continue` is turned off, as in OkHttp.
@@ -124,7 +145,7 @@ class CYLCurlEngine @JvmOverloads constructor(
         }
 
         /** Android's system CAs (not user-added ones) as one PEM file. */
-        private fun systemCaPem(): ByteArray {
+        internal fun systemCaPem(): ByteArray {
             val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
             val certificates = store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull { store.getCertificate(it) }
             check(certificates.isNotEmpty()) { "AndroidCAStore has no system certificates" }
@@ -154,7 +175,9 @@ internal object CYLCurlNative {
     @JvmStatic external fun version(): String
 
     /** The options of the handle's request; call before [perform]. */
-    @JvmStatic external fun configure(handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?)
+    @JvmStatic external fun configure(
+        handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?, connectTo: Array<String>?,
+    )
 
     @JvmStatic external fun perform(
         handle: Long, url: String, method: String, headers: Array<String>, body: ByteArray?,
