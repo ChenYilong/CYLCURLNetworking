@@ -7,7 +7,7 @@ import {
 } from 'cyl-curl-networking';
 
 export interface CylCurlEngineOptions {
-  /** Host name to IP address, for any port: `CURLOPT_RESOLVE` lines are built per request from the URL's port. */
+  /** Host name to IP address (HTTPDNS) for every port and every redirect (`CURLOPT_CONNECT_TO`). */
   hostMappings?: Record<string, string>;
   /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (path unverified). */
   caCertificatesPem?: string;
@@ -23,10 +23,13 @@ export class CylCurlEngine implements CylNetworkEngine {
   readonly name: string = 'libcurl';
   private readonly hostMappings: Record<string, string>;
   private readonly caCertificatesPem: string | undefined;
+  private readonly connectTo: string[];
 
+  /** Throws `Error` for a host with `:` or white space, or an address with white space, brackets or `%`. */
   constructor(options?: CylCurlEngineOptions) {
     this.hostMappings = options?.hostMappings ?? {};
     this.caCertificatesPem = options?.caCertificatesPem;
+    this.connectTo = connectToLines(this.hostMappings);
   }
 
   newExchange(request: CylRequest, options: CylEngineOptions): CylExchange {
@@ -38,7 +41,7 @@ export class CylCurlEngine implements CylNetworkEngine {
       connectTimeoutMs: options.connectTimeoutMillis,
       followRedirects: options.followRedirects,
       caPem: this.caCertificatesPem,
-      resolve: resolveLines(this.hostMappings, request.url),
+      connectTo: this.connectTo,
     };
     return new CurlExchange(this.name, request, args);
   }
@@ -122,33 +125,21 @@ function curlHeaderLines(request: CylRequest): string[] {
   return lines;
 }
 
-/** `host:port:ip` for every mapping, for the port of the URL. IPv6 addresses are put in brackets. */
-function resolveLines(hostMappings: Record<string, string>, url: string): string[] {
-  const port = urlPort(url);
+/**
+ * `host::address:` lines for `CURLOPT_CONNECT_TO` (every port, the same port), so redirects stay on the mapping.
+ * IPv6 addresses are put in brackets. The same rule as the Android engine (`CYLCurlEngine.connectToLines`).
+ */
+function connectToLines(hostMappings: Record<string, string>): string[] {
   return Object.keys(hostMappings).sort().map((host: string): string => {
-    const ip = hostMappings[host];
-    const address = ip.indexOf(':') >= 0 && !ip.startsWith('[') ? '[' + ip + ']' : ip;
-    return host + ':' + port + ':' + address;
-  });
-}
-
-function urlPort(url: string): number {
-  const schemeEnd = url.indexOf('://');
-  const secure = schemeEnd >= 0 && url.substring(0, schemeEnd).toLowerCase() === 'https';
-  let authority = url.substring(schemeEnd + 3);
-  const end = authority.search(/[/?#]/);
-  if (end >= 0) {
-    authority = authority.substring(0, end);
-  }
-  authority = authority.substring(authority.lastIndexOf('@') + 1);
-  const colon = authority.lastIndexOf(':');
-  if (colon >= 0 && colon > authority.lastIndexOf(']')) {
-    const port = parseInt(authority.substring(colon + 1), 10);
-    if (!isNaN(port)) {
-      return port;
+    const address = hostMappings[host];
+    if (host.length === 0 || /[:\s]/.test(host)) {
+      throw new Error('invalid host: ' + host);
     }
-  }
-  return secure ? 443 : 80;
+    if (address.length === 0 || /[\s\[\]%]/.test(address)) {
+      throw new Error('invalid address: ' + address);
+    }
+    return host.toLowerCase() + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
+  });
 }
 
 /**

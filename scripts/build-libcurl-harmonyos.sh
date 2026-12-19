@@ -55,6 +55,8 @@ for abi in $ABIS; do
 
     common=(-DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/ohos.toolchain.cmake" -DOHOS_ARCH="$abi" -DOHOS_PLATFORM=OHOS
         -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_C_FLAGS="$flags")
+    # The steps append to one log, which is checked between them; one grouped redirect would not read better.
+    # shellcheck disable=SC2129
     cmake -S "$work/nghttp2" -B "$out/build-nghttp2" "${common[@]}" \
         -DENABLE_LIB_ONLY=ON -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF >> "$log"
     cmake --build "$out/build-nghttp2" --target install -j"$jobs" >> "$log"

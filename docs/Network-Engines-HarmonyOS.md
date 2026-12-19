@@ -19,8 +19,8 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 | Engine class / 引擎类 | `CylRcpEngine` | `CylCurlEngine` | none: there is no Cronet build for HarmonyOS ([cross-platform-feasibility.md](cross-platform-feasibility.md)) |
 | Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.17.0, OpenSSL 3.5.9, nghttp2 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
-| HTTPDNS | `CylRcpEngineOptions.hostMappings`, any port | `CylCurlEngineOptions.hostMappings`, any port (`CURLOPT_RESOLVE`) | |
-| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified) | |
+| HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
+| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | one easy handle per request | |
 | Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: **not committed yet**, build it with `scripts/build-libcurl-harmonyos.sh` | |
 
@@ -28,9 +28,11 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 lacks, and it cannot map a host to an IP per request. A later change can add it.
 [CN] 有意不做 NetworkKit（`@kit.NetworkKit`）的 http 引擎：它是第二套系统网络栈，没有 RCP 缺少的能力，也不能按请求把域名映射到 IP；以后可单独增加。
 
-[EN] Beyond Android: `hostMappings` works on any port (the rules are built per request from the URL's port); the Android
-libcurl engine has no HTTPDNS yet. All timeouts are in milliseconds (ArkTS has no `TimeUnit`).
-[CN] 比 Android 多的能力：`hostMappings` 支持任意端口（按请求从 URL 端口生成规则）；Android 的 libcurl 引擎暂无 HTTPDNS。所有超时单位为毫秒。
+[EN] HTTPDNS: the libcurl engine maps a host on every port and after every redirect, the same rule as the Android libcurl
+engine (PR #24). RCP rules carry a port, so `CylRcpEngine` adds rules for 443, 80 and the URL's port: an http to https
+redirect stays mapped, a redirect to another explicit port resolves through system DNS (test case 16 checks both).
+All timeouts are in milliseconds (ArkTS has no `TimeUnit`).
+[CN] HTTPDNS：libcurl 引擎对所有端口与重定向生效（与 Android 相同）；RCP 规则带端口，因此为 443、80 与 URL 端口生成规则，跳到其他端口时走系统 DNS（用例 16 验证）。所有超时单位为毫秒。
 
 ## Usage / 用法
 
@@ -74,6 +76,15 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   [CN] RCP 的 `message` 与 `protocol` 暂为空字符串。
 - [EN] Cancel on libcurl takes effect within about a second (curl's progress callback).
   [CN] libcurl 取消在约 1 秒内生效。
+- [EN] Limit: each libcurl request runs on the runtime's shared async-work thread pool for its whole duration, so many slow
+  requests at once can delay other modules' async work. A later version can run one `curl_multi` loop on its own thread.
+  [CN] 限制：每个 libcurl 请求在运行时共享的异步线程池上执行，大量慢请求会拖慢其他模块的异步任务；以后可改为独立线程上的 `curl_multi`。
+- [EN] RCP sends its own default `User-Agent`; `CylCronet` sets `options.userAgent`. Set a `User-Agent` header on the
+  request if the server needs one value for both.
+  [CN] RCP 引擎使用 RCP 默认 `User-Agent`；需要统一时在请求上设置该请求头。
+- [EN] Unverified assumption: RCP decodes gzip bodies itself (`CylRcpEngine` then removes `Content-Encoding`). Case 7
+  checks it; if it fails, turn on decoding in the RCP configuration rather than keeping an encoded body.
+  [CN] 未验证的假设：RCP 会自行解压 gzip；用例 7 检查。
 
 ## libcurl binary / libcurl 二进制
 
@@ -93,7 +104,8 @@ RCP, ArkTS and hypium types are written from memory) / 已在 Linux 运行的静
   `globalThis`). / ArkTS 规则 grep 通过。
 - [x] `cyl_curl_napi.cpp` built with `-Wall -Wextra -Werror` against Node-API and the host libcurl, and run through
   `create` / `perform` / `cancel` against `scripts/verify-ios/server.py`: GET, POST digest, redirects on and off, gzip, 404 and
-  503, cancel, untrusted CA (curl 60), refused port (curl 7). / 在 Node.js 上真实加载并执行。
+  503, cancel, untrusted CA (curl 60), refused port (curl 7), and a redirect to a second server on another port that
+  stays on the mapping (`CURLOPT_CONNECT_TO`): 11/11. / 在 Node.js 上真实加载并执行，11/11。
 - [x] `.json5` files valid; `bash -n` and shellcheck for the new scripts. / JSON5 与 shell 检查通过。
 
 To be done by the owner on a Mac, nothing below has run / 需在 Mac 上手动完成，以下均未运行：
@@ -105,8 +117,9 @@ To be done by the owner on a Mac, nothing below has run / 需在 Mac 上手动�
   `security.remoteValidation.content`, `Session.cancel`, `Response.effectiveUrl`), `util.TextEncoder.encodeInto`,
   `util.TextDecoder.create` / `decodeToString`, the `delete` method name, `import curl from 'libcylcurlnapi.so'`.
 - [ ] `scripts/verify-harmonyos/run.sh "$(hdc list targets | head -1)"` (emulator booted, `@ohos/hypium` reachable by ohpm):
-  both modules print `Tests run: N, Failure: 0, Error: 0` and `OHOS_REPORT_CODE: 0`; `server.log` has `A sni=api.cyl.test`
-  and no `LEAK`. Report: whether per-request `configuration.dns` works (else session-level rules for ports 443, 80 and every
+  both modules print `Tests run: N, Failure: 0, Error: 0` and `OHOS_REPORT_CODE: 0`; the server logs (ports 18443 and
+  18444) have `A sni=api.cyl.test` and no `LEAK`; `hdc fport ls` after cleanup lists no 18443 or 18444 mapping. Report: whether per-request `configuration.dns` works (else session-level rules for ports 443, 80 and every
   explicit port are the fallback), whether the loopback mapping works through `rport` (`CYL_SERVER_IP=<LAN IP>` otherwise),
-  whether the `.so` is packaged from the `IMPORTED` CMake target alone, which system CA path libcurl needs.
+  whether the `.so` is packaged from the `IMPORTED` CMake target alone, which system CA path libcurl needs, whether the
+  ohosTest import rewrite (a module's own package name to `../../../../Index`) was needed.
 - [ ] A real device. / 真机。

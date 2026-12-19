@@ -7,5 +7,5 @@ export default function rcpListTest(): void {
   requestBuilderTests();
   engineTests('RCP', (hostMappings: Record<string, string>, caPem: string | undefined): CylNetworkEngine => {
     return new CylRcpEngine({ hostMappings: hostMappings, caCertificatesPem: caPem });
-  });
+  }, false);
 }

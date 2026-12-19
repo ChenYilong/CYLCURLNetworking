@@ -11,6 +11,8 @@ import { CA_PEM, SERVER_IP } from './VerifyConfig';
 
 const HOST = 'api.cyl.test';
 const BASE = 'https://' + HOST + ':18443';
+// run.sh starts a second server here, for the redirect across ports.
+const SECOND_BASE = 'https://' + HOST + ':18444';
 // SHA-256 of the bytes (i * 7 + 3) % 256 for i in 0..999.
 const DIGEST_1000 = '1e9bc38cbf860b9ec31918b065f9b52476c549a782e0e7990bed8ce3868d2371';
 
@@ -49,6 +51,12 @@ async function run(call: CylCall): Promise<Outcome> {
   return outcome;
 }
 
+/** The response, after checking there was no error: a failure shows the engine's message, not a TypeError. */
+function ok(outcome: Outcome): CylResponse {
+  expect(outcome.error === undefined ? '' : 'request failed: ' + (outcome.error as Error).message).assertEqual('');
+  return outcome.response as CylResponse;
+}
+
 function get(path: string): CylRequest {
   return new CylRequestBuilder().url(BASE + path).build();
 }
@@ -75,7 +83,8 @@ function bytes1000(): ArrayBuffer {
  * `api.cyl.test` and the throwaway CA (or none).
  */
 export function engineTests(engineName: string,
-  make: (hostMappings: Record<string, string>, caPem: string | undefined) => CylNetworkEngine): void {
+  make: (hostMappings: Record<string, string>, caPem: string | undefined) => CylNetworkEngine,
+  mapsEveryPort: boolean): void {
   describe('CylHttpClient on ' + engineName, () => {
     const mapping: Record<string, string> = {};
     mapping[HOST] = SERVER_IP;
@@ -83,9 +92,7 @@ export function engineTests(engineName: string,
     const client = new CylHttpClientBuilder().engine(engine).build();
 
     it(engineName + '_1_get_json', 0, async (): Promise<void> => {
-      const outcome = await run(client.newCall(get('/json')));
-      expect(outcome.error === undefined).assertTrue();
-      const response = outcome.response as CylResponse;
+      const response = ok(await run(client.newCall(get('/json'))));
       expect(response.code).assertEqual(200);
       expect(response.body.string()).assertEqual('{"server":"A","length":0}');
       expect(response.engine).assertEqual(engineName);
@@ -95,47 +102,46 @@ export function engineTests(engineName: string,
       const request = new CylRequestBuilder().url(BASE + '/echo')
         .post(CylRequestBody.create('hello', 'text/plain')).build();
       const outcome = await run(client.newCall(request));
-      expect((outcome.response as CylResponse).body.string()).assertEqual('A:5');
+      expect(ok(outcome).body.string()).assertEqual('A:5');
     });
 
     it(engineName + '_3_post_binary_digest', 0, async (): Promise<void> => {
       const request = new CylRequestBuilder().url(BASE + '/digest')
         .post(CylRequestBody.create(bytes1000(), 'application/octet-stream')).build();
       const outcome = await run(client.newCall(request));
-      expect((outcome.response as CylResponse).body.string()).assertEqual(DIGEST_1000);
+      expect(ok(outcome).body.string()).assertEqual(DIGEST_1000);
     });
 
     it(engineName + '_4_redirect_followed', 0, async (): Promise<void> => {
-      const outcome = await run(client.newCall(get('/redirect')));
-      const response = outcome.response as CylResponse;
+      const response = ok(await run(client.newCall(get('/redirect'))));
       expect(response.code).assertEqual(200);
       expect(response.url.endsWith('/after-redirect-close')).assertTrue();
     });
 
     it(engineName + '_5_redirect_not_followed', 0, async (): Promise<void> => {
       const noFollow = client.newBuilder().followRedirects(false).build();
-      const response = (await run(noFollow.newCall(get('/redirect')))).response as CylResponse;
+      const response = ok(await run(noFollow.newCall(get('/redirect'))));
       expect(response.code).assertEqual(302);
       expect(response.header('Location')).assertEqual('/after-redirect-close');
     });
 
     it(engineName + '_6_two_set_cookie_headers', 0, async (): Promise<void> => {
       const noFollow = client.newBuilder().followRedirects(false).build();
-      const response = (await run(noFollow.newCall(get('/login')))).response as CylResponse;
+      const response = ok(await run(noFollow.newCall(get('/login'))));
       expect(response.headers.values('Set-Cookie').length).assertEqual(2);
     });
 
     it(engineName + '_7_gzip_decoded', 0, async (): Promise<void> => {
-      const response = (await run(client.newCall(get('/gzip')))).response as CylResponse;
+      const response = ok(await run(client.newCall(get('/gzip'))));
       expect(response.body.string()).assertEqual('hello gzip');
       expect(response.header('Content-Encoding') === undefined).assertTrue();
     });
 
     it(engineName + '_8_error_status_resolves', 0, async (): Promise<void> => {
-      const missing = (await run(client.newCall(get('/status404')))).response as CylResponse;
+      const missing = ok(await run(client.newCall(get('/status404'))));
       expect(missing.code).assertEqual(404);
       expect(missing.isSuccessful).assertFalse();
-      const busy = (await run(client.newCall(get('/status503')))).response as CylResponse;
+      const busy = ok(await run(client.newCall(get('/status503'))));
       expect(busy.code).assertEqual(503);
       expect(busy.isSuccessful).assertFalse();
     });
@@ -145,7 +151,7 @@ export function engineTests(engineName: string,
         client.newCall(get('/json')).enqueue(new ResultCallback(resolve));
       });
       expect(outcome.error === undefined).assertTrue();
-      expect((outcome.response as CylResponse).code).assertEqual(200);
+      expect(ok(outcome).code).assertEqual(200);
     });
 
     it(engineName + '_10_cancel', 0, async (): Promise<void> => {
@@ -202,6 +208,21 @@ export function engineTests(engineName: string,
       const request = new CylRequestBuilder().url('https://' + HOST + ':1/json').build();
       const outcome = await run(client.newCall(request));
       expect(outcome.error === undefined).assertFalse();
+    });
+
+    // libcurl maps every port (CURLOPT_CONNECT_TO). RCP rules carry a port (443, 80 and the URL's), so a redirect to
+    // another explicit port uses system DNS, where api.cyl.test does not exist: the request must fail, not reach a
+    // different server.
+    it(engineName + '_16_redirect_to_another_port', 0, async (): Promise<void> => {
+      const target = SECOND_BASE + '/json';
+      const outcome = await run(client.newCall(get('/goto?url=' + encodeURIComponent(target))));
+      if (mapsEveryPort) {
+        const response = ok(outcome);
+        expect(response.code).assertEqual(200);
+        expect(response.url).assertEqual(target);
+      } else {
+        expect(outcome.error === undefined).assertFalse();
+      }
     });
   });
 }

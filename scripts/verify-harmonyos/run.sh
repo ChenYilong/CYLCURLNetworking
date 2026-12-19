@@ -51,6 +51,7 @@ for m in "${modules[@]}"; do
 done
 echo '{ "apiType": "stageMode", "buildOption": {}, "targets": [ { "name": "default" } ] }' > cyl_cronet/build-profile.json5  # cyl_curl keeps its committed one
 echo '{ "modelVersion": "5.0.0", "dependencies": {} }' > hvigor/hvigor-config.json5
+# shellcheck disable=SC2016  # $string:… and $media:… are DevEco resource references, not shell
 echo '{ "app": { "bundleName": "com.chenyilong.cylverify", "versionCode": 1, "versionName": "1.0.0", "label": "$string:app_name", "icon": "$media:icon" } }' > AppScope/app.json5
 echo '{ "string": [ { "name": "app_name", "value": "verify" } ] }' > AppScope/resources/base/element/string.json
 printf '\x89PNG\r\n\x1a\n' > AppScope/resources/base/media/icon.png
@@ -73,16 +74,25 @@ hdc=$(command -v hdc || echo "$deveco/sdk/default/openharmony/toolchains/hdc")
 server_ip=${CYL_SERVER_IP:-127.0.0.1}
 mkdir -p "$work/certs" && cd "$work/certs"
 bash "$repo/scripts/verify-ios/make-cert.sh"
-python3 -I "$repo/scripts/verify-ios/server.py" 18443 "$work/certs/leaf.pem" "$work/certs/leaf.key" "$work/server.log" \
-  ${CYL_SERVER_IP:+"$CYL_SERVER_IP"} &
-server_pid=$!
+# Port 18444: a second server, the target of the redirect across ports (case 16).
+server_pids=()
+for port in 18443 18444; do
+  python3 -I "$repo/scripts/verify-ios/server.py" "$port" "$work/certs/leaf.pem" "$work/certs/leaf.key" \
+    "$work/server-$port.log" ${CYL_SERVER_IP:+"$CYL_SERVER_IP"} &
+  server_pids+=($!)
+done
+# shellcheck disable=SC2329  # called by the EXIT trap
 cleanup() {
-  kill "$server_pid" 2>/dev/null || true
-  "$hdc" -t "$target" fport rm tcp:18443 tcp:18443 >/dev/null 2>&1 || true
+  kill "${server_pids[@]}" 2>/dev/null || true
+  for port in 18443 18444; do "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true; done
+  # Unverified whether `fport rm` also removes an `rport` mapping: anything left over is listed here.
+  echo "-- hdc fport ls after cleanup --"; "$hdc" -t "$target" fport ls 2>/dev/null || true
   "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-if [ -z "${CYL_SERVER_IP:-}" ]; then "$hdc" -t "$target" rport tcp:18443 tcp:18443; fi
+if [ -z "${CYL_SERVER_IP:-}" ]; then
+  for port in 18443 18444; do "$hdc" -t "$target" rport "tcp:$port" "tcp:$port"; done
+fi
 cd "$project"
 
 # The throwaway CA, as a TypeScript string constant for the tests.
@@ -100,6 +110,11 @@ scaffold() { # <module> <suite source>: the hypium entry files of one module's o
 JSON
   cp "$here/EngineTests.ets" "$dir/ets/test/EngineTests.ets"
   cp "$here/$2" "$dir/ets/test/Suite.ets"
+  # A module's ohosTest imports the module itself by path, not by its own package name (which may not resolve).
+  local own=cyl-curl-networking
+  [ "$m" = cyl_curl ] && own=cyl-curl-networking-engine-curl
+  sed -i.bak "s|from '$own';|from '../../../../Index';|" "$dir/ets/test/EngineTests.ets" "$dir/ets/test/Suite.ets"
+  rm -f "$dir/ets/test/"*.bak
   printf "import suite from './Suite';\nexport default function testsuite(): void {\n  suite();\n}\n" > "$dir/ets/test/List.test.ets"
   printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\n" "$server_ip" "$ca_pem" \
     > "$dir/ets/test/VerifyConfig.ets"
@@ -150,8 +165,8 @@ for m in "${modules[@]}"; do
   grep -E '^OHOS_REPORT_(RESULT|CODE)' "$work/$m.test.log" || true
   grep -q 'Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" || status=1
 done
-echo "-- server.log (count of each line) --"
-sort "$work/server.log" | uniq -c
-if grep -q LEAK "$work/server.log"; then echo "LEAK found in server.log"; status=1; fi
+echo "-- server logs (count of each line) --"
+sort "$work"/server-*.log | uniq -c
+if grep -q LEAK "$work"/server-*.log; then echo "LEAK found in a server log"; status=1; fi
 echo "work folder: $project (exit $status)"
 exit $status

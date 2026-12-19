@@ -6,6 +6,7 @@ import ssl
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, CERT, KEY, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
@@ -58,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, received):
         """Status, headers and body for this request. The request body is never sent back."""
         default = f"{self.name}:{len(received)}".encode()
+        if self.path.startswith("/goto?url="):  # 302 to any URL, for redirects across ports or schemes
+            return 302, [("Location", urllib.parse.unquote(self.path[len("/goto?url="):]))], b""
         for prefix, (status, headers, body) in FIXED.items():
             if self.path.startswith(prefix):
                 return status, headers, default if body is None else body

@@ -34,12 +34,13 @@ cat > "$work/ts/tsconfig.json" <<'JSON'
                "libcylcurlnapi.so": ["./native-default.ts"] } },
   "include": ["packages/**/*.ts", "scripts/**/*.ts", "*.d.ts", "native-default.ts"] }
 JSON
-(cd "$work/ts" && "$tsc" -p tsconfig.json) && echo "pass" || fail "tsc"
+if (cd "$work/ts" && "$tsc" -p tsconfig.json); then echo "pass"; else fail "tsc"; fi
 
 step "2. ArkTS rule grep"
 rules=(': any\b' ': unknown\b' '\bvar\b' 'for \(.* in ' '@ts-' '\.\.\.\{' 'const \{' 'const \[' '\bfunction\s*\(' 'globalThis')
 sources=$(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -path '*/node_modules/*')
 for r in "${rules[@]}"; do
+  # shellcheck disable=SC2086  # $sources is a list of relative paths without spaces, split on purpose
   if (cd "$repo" && grep -n -E "$r" $sources); then fail "ArkTS rule: $r"; fi
 done
 echo "checked ${#rules[@]} patterns in $(echo "$sources" | wc -l | tr -d ' ') files"
@@ -56,10 +57,15 @@ if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -I"$here/host" -I"$node
   port=$((20000 + RANDOM % 20000))
   python3 -I "$repo/scripts/verify-ios/server.py" "$port" "$work/certs/leaf.pem" "$work/certs/leaf.key" "$work/server.log" &
   server_pid=$!
-  for _ in $(seq 50); do grep -q ready "$work/server.log" 2>/dev/null && break; sleep 0.2; done  # the server's own "ready" line
-  NO_PROXY="*" no_proxy="*" node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" "$port" \
-    || fail "addon test"
-  kill "$server_pid" 2>/dev/null
+  # A second server for the redirect across ports.
+  python3 -I "$repo/scripts/verify-ios/server.py" "$((port + 1))" "$work/certs/leaf.pem" "$work/certs/leaf.key" "$work/server2.log" &
+  server2_pid=$!
+  for log in server.log server2.log; do  # the server's own "ready" line
+    for _ in $(seq 50); do grep -q ready "$work/$log" 2>/dev/null && break; sleep 0.2; done
+  done
+  NO_PROXY="*" no_proxy="*" node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
+    "$port" "$((port + 1))" || fail "addon test"
+  kill "$server_pid" "$server2_pid" 2>/dev/null
   if grep -q LEAK "$work/server.log"; then fail "LEAK in server.log"; fi
 else
   fail "cyl_curl_napi.cpp does not build"
@@ -67,12 +73,12 @@ fi
 
 step "4. JSON5"
 for f in $(cd "$repo" && find packages/harmonyos -name '*.json5' -not -path '*/node_modules/*'); do
-  npx -y json5@2.2.3 --validate "$repo/$f" >/dev/null && echo "ok $f" || fail "json5 $f"
+  if npx -y json5@2.2.3 --validate "$repo/$f" >/dev/null; then echo "ok $f"; else fail "json5 $f"; fi
 done
 
 step "5. Shell"
 for f in scripts/build-libcurl-harmonyos.sh scripts/verify-harmonyos/run.sh scripts/verify-harmonyos/host-check.sh; do
-  bash -n "$repo/$f" && echo "bash -n ok $f" || fail "bash -n $f"
+  if bash -n "$repo/$f"; then echo "bash -n ok $f"; else fail "bash -n $f"; fi
 done
 if command -v shellcheck >/dev/null; then
   shellcheck -S warning "$repo"/scripts/build-libcurl-harmonyos.sh "$repo"/scripts/verify-harmonyos/*.sh || fail "shellcheck"

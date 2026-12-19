@@ -9,7 +9,10 @@ import { CylRequest } from './CylRequest';
 import { CylResponse, CylResponseBody } from './CylResponse';
 
 export interface CylRcpEngineOptions {
-  /** Host name to IP address, for any port: the rule is built per request from the URL's port. */
+  /**
+   * Host name to IP address. RCP rules carry a port, so each request gets rules for 443, 80 and the URL's port: a
+   * redirect between http and https stays mapped; a redirect to another explicit port uses system DNS.
+   */
   hostMappings?: Record<string, string>;
   /** CA certificates to trust, in PEM. Absent: the system's CAs. */
   caCertificatesPem?: string;
@@ -76,6 +79,7 @@ class RcpExchange implements CylExchange {
   private readonly request: CylRequest;
   private readonly options: CylEngineOptions;
   private rcpRequest: rcp.Request | undefined = undefined;
+  private rcpSession: rcp.Session | undefined = undefined;
   private canceled: boolean = false;
 
   constructor(engine: CylRcpEngine, request: CylRequest, options: CylEngineOptions) {
@@ -90,10 +94,11 @@ class RcpExchange implements CylExchange {
     }
     const session = this.engine.getSession();
     const req = this.buildRequest();
+    this.rcpSession = session;
     this.rcpRequest = req;
+    let res: rcp.Response;
     try {
-      const res = await session.fetch(req);
-      return this.toResponse(res);
+      res = await session.fetch(req);
     } catch (e) {
       if (this.canceled) {
         throw new CylIOException('Canceled');
@@ -102,12 +107,15 @@ class RcpExchange implements CylExchange {
       const code: number = error.code === undefined ? 0 : error.code;
       throw new CylIOException('rcp error ' + code + ': ' + error.message, code);
     }
+    // Outside the try: a bug in the conversion is not reported as an RCP error.
+    return this.toResponse(res);
   }
 
   cancel(): void {
     this.canceled = true;
-    if (this.rcpRequest !== undefined) {
-      this.engine.getSession().cancel(this.rcpRequest);
+    // The session that runs the request: getSession() would open a new one after close().
+    if (this.rcpSession !== undefined && this.rcpRequest !== undefined) {
+      this.rcpSession.cancel(this.rcpRequest);
     }
   }
 
@@ -124,7 +132,7 @@ class RcpExchange implements CylExchange {
         autoRedirect: this.options.followRedirects,
         timeout: this.options.connectTimeoutMillis > 0 ? { connectMs: this.options.connectTimeoutMillis } : undefined,
       },
-      dns: { dnsRules: CylCronet.dnsRules(this.engine.getHostMappings(), urlPort(this.request.url)) },
+      dns: { dnsRules: dnsRulesFor(this.engine.getHostMappings(), urlPort(this.request.url)) },
     };
     const pem = this.engine.getCaCertificatesPem();
     if (pem !== undefined) {
@@ -142,16 +150,19 @@ class RcpExchange implements CylExchange {
       if (value === undefined) {
         return;
       }
-      if (Array.isArray(value)) {
-        (value as string[]).forEach((line: string) => {
+      const lines: string[] = Array.isArray(value) ? (value as string[]) : [String(value)];
+      lines.forEach((line: string) => {
+        try {
           builder.add(name, line);
-        });
-      } else {
-        builder.add(name, String(value));
-      }
+        } catch (e) {
+          // A header the server sent with an invalid name or value is skipped, as in the curl engine.
+        }
+      });
     });
     let headers: CylHeaders = builder.build();
-    // RCP returns the gzip body already decoded; the headers must not describe the encoded form (as on Android).
+    // UNVERIFIED ASSUMPTION: RCP returns a gzip body already decoded, so the headers must not describe the encoded
+    // form (as on Android). Test case 7 (`/gzip`) checks it. If RCP does not decode, turn decoding on in the request
+    // configuration instead of removing this line: removing the header from a still-encoded body hides the problem.
     if (headers.get('Content-Encoding') !== undefined) {
       headers = headers.newBuilder().removeAll('Content-Encoding').removeAll('Content-Length').build();
     }
@@ -160,6 +171,23 @@ class RcpExchange implements CylExchange {
     // The reason phrase and the HTTP version are left empty unless the d.ts exposes them.
     return new CylResponse(this.request, res.statusCode, '', headers, body, url, '', this.engine.name);
   }
+}
+
+/** Rules for 443, 80 and `port`, without duplicates. */
+function dnsRulesFor(hostMappings: Record<string, string>, port: number): rcp.StaticDnsRules {
+  const rules: rcp.StaticDnsRules = [];
+  const ports: number[] = [port];
+  [443, 80].forEach((p: number) => {
+    if (ports.indexOf(p) < 0) {
+      ports.push(p);
+    }
+  });
+  ports.forEach((p: number) => {
+    CylCronet.dnsRules(hostMappings, p).forEach((rule: rcp.StaticDnsRule) => {
+      rules.push(rule);
+    });
+  });
+  return rules;
 }
 
 /** The explicit port of a URL, else 443 for https or 80 for http. */

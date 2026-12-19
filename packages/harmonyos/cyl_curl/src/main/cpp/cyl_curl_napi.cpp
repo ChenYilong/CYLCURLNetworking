@@ -41,7 +41,7 @@ struct Call {
     std::string ca_pem;
     bool has_ca = false;
     std::vector<std::string> headers;
-    std::vector<std::string> resolve;
+    std::vector<std::string> connect_to;
     long connect_timeout_ms = 0;
     bool follow_redirects = false;
     // Output, written by the worker thread.
@@ -82,16 +82,17 @@ void Perform(Call *call) {
     for (const std::string &line : call->headers) {
         header_list = curl_slist_append(header_list, line.c_str());
     }
-    struct curl_slist *resolve_list = nullptr;
-    for (const std::string &line : call->resolve) {
-        resolve_list = curl_slist_append(resolve_list, line.c_str());
+    struct curl_slist *connect_to_list = nullptr;
+    for (const std::string &line : call->connect_to) {
+        connect_to_list = curl_slist_append(connect_to_list, line.c_str());
     }
 
     curl_easy_setopt(curl, CURLOPT_URL, call->url.c_str());
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
-    if (resolve_list != nullptr) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve_list);
+    // HTTPDNS: connect to the mapped address on any port, also after a redirect; Host, SNI and the certificate keep the name.
+    if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
@@ -148,7 +149,7 @@ void Perform(Call *call) {
     }
     curl_easy_cleanup(curl);
     curl_slist_free_all(header_list);
-    curl_slist_free_all(resolve_list);
+    curl_slist_free_all(connect_to_list);
 }
 
 bool ReadString(napi_env env, napi_value value, std::string *out) {
@@ -190,8 +191,8 @@ bool ReadCall(napi_env env, napi_value args, Call *call) {
     if (value == nullptr || !ReadString(env, value, &call->method)) return false;
     value = Property(env, args, "headers");
     if (value != nullptr && !ReadStringArray(env, value, &call->headers)) return false;
-    value = Property(env, args, "resolve");
-    if (value != nullptr && !ReadStringArray(env, value, &call->resolve)) return false;
+    value = Property(env, args, "connectTo");
+    if (value != nullptr && !ReadStringArray(env, value, &call->connect_to)) return false;
     value = Property(env, args, "body");
     if (value != nullptr) {
         void *data = nullptr;
@@ -220,12 +221,14 @@ void Execute(napi_env, void *data) {
     Perform(static_cast<Call *>(data));
 }
 
+void ForgetTask(int64_t id) {
+    std::lock_guard<std::mutex> lock(g_tasks_mutex);
+    g_tasks.erase(id);
+}
+
 void Complete(napi_env env, napi_status, void *data) {
     std::unique_ptr<Call> call(static_cast<Call *>(data));
-    {
-        std::lock_guard<std::mutex> lock(g_tasks_mutex);
-        g_tasks.erase(call->id);
-    }
+    ForgetTask(call->id);
     if (!call->ok) {
         napi_value message = nullptr;
         napi_value error = nullptr;
@@ -274,7 +277,9 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
     int64_t id = 0;
     auto call = std::make_unique<Call>();
-    if (argc < 2 || napi_get_value_int64(env, argv[0], &id) != napi_ok || !ReadCall(env, argv[1], call.get())) {
+    bool have_id = argc >= 1 && napi_get_value_int64(env, argv[0], &id) == napi_ok;
+    if (!have_id || argc < 2 || !ReadCall(env, argv[1], call.get())) {
+        if (have_id) ForgetTask(id); // create() registered it; nothing will run for it now
         napi_throw_type_error(env, nullptr, "perform(id, args): invalid arguments");
         return nullptr;
     }
@@ -290,11 +295,20 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
     call->id = id;
     napi_value promise = nullptr;
     napi_value name = nullptr;
-    napi_create_promise(env, &call->deferred, &promise);
-    napi_create_string_utf8(env, "cylcurl.perform", NAPI_AUTO_LENGTH, &name);
-    Call *raw = call.release();
-    napi_create_async_work(env, nullptr, name, Execute, Complete, raw, &raw->work);
-    napi_queue_async_work(env, raw->work);
+    if (napi_create_promise(env, &call->deferred, &promise) != napi_ok ||
+        napi_create_string_utf8(env, "cylcurl.perform", NAPI_AUTO_LENGTH, &name) != napi_ok ||
+        napi_create_async_work(env, nullptr, name, Execute, Complete, call.get(), &call->work) != napi_ok) {
+        ForgetTask(id);
+        napi_throw_error(env, nullptr, "perform: could not start the transfer");
+        return nullptr;
+    }
+    if (napi_queue_async_work(env, call->work) != napi_ok) {
+        napi_delete_async_work(env, call->work);
+        ForgetTask(id);
+        napi_throw_error(env, nullptr, "perform: could not queue the transfer");
+        return nullptr;
+    }
+    call.release(); // Complete owns it now
     return promise;
 }
 

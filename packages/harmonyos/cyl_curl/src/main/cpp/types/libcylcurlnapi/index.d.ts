@@ -9,8 +9,8 @@ export interface CurlArgs {
   followRedirects: boolean;
   /** CA certificates in PEM; absent: the system path. */
   caPem?: string;
-  /** `host:port:ip` lines for CURLOPT_RESOLVE. */
-  resolve: string[];
+  /** `host::address:` lines for CURLOPT_CONNECT_TO (the mapped host on every port, also after redirects). */
+  connectTo: string[];
 }
 
 export interface CurlResult {

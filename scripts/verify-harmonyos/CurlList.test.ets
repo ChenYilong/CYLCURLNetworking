@@ -7,5 +7,5 @@ import { engineTests } from './EngineTests';
 export default function curlListTest(): void {
   engineTests('libcurl', (hostMappings: Record<string, string>, caPem: string | undefined): CylNetworkEngine => {
     return new CylCurlEngine({ hostMappings: hostMappings, caCertificatesPem: caPem });
-  });
+  }, true);
 }
