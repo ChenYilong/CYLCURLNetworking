@@ -52,6 +52,13 @@ const cases = {
     assert.equal(r.code, 200);
     assert.equal(r.url, target);
   },
+  async redirectKeepsTheMethodOfAPut() {
+    const target = `${base}/method`;
+    const body = Uint8Array.from([1, 2, 3]);
+    const r = await run('/goto307?url=' + encodeURIComponent(target), { method: 'PUT', body: body.buffer });
+    assert.equal(r.code, 200);
+    assert.equal(text(r.body), 'PUT');
+  },
   async redirectNotFollowed() {
     const r = await run('/redirect', { followRedirects: false });
     assert.equal(r.code, 302);

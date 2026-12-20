@@ -48,9 +48,12 @@ echo "checked ${#rules[@]} patterns in $(echo "$sources" | wc -l | tr -d ' ') fi
 step "3. Node-API bridge against Node.js and the host libcurl"
 cxx=${CXX:-clang++}; command -v "$cxx" >/dev/null || cxx=c++
 ext=node
-# shellcheck disable=SC2046  # curl-config prints several flags
-if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -I"$here/host" -I"$node_include" \
-    "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $(curl-config --cflags) $(curl-config --libs) \
+linkflags=""; [ "$(uname -s)" = Darwin ] && linkflags="-undefined dynamic_lookup"  # the Node-API symbols come from the node binary
+# shellcheck disable=SC2046,SC2086  # curl-config and linkflags print several flags
+# -Wno-deprecated-declarations: Node 22+ marks napi_module_register deprecated, but OpenHarmony's Node-API registers modules
+# that way (cyl_curl_napi.cpp), so the host build keeps it and still fails on every other warning.
+if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declarations -I"$here/host" -I"$node_include" \
+    "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $(curl-config --cflags) $(curl-config --libs) $linkflags \
     -o "$work/cylcurlnapi.$ext"; then
   mkdir -p "$work/certs" && (cd "$work/certs" && bash "$repo/scripts/verify-ios/make-cert.sh" \
     && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=other root" -keyout other.key -out other.pem 2>/dev/null)

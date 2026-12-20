@@ -105,7 +105,7 @@ RCP, ArkTS and hypium types are written from memory) / 已在 Linux 运行的静
 - [x] `cyl_curl_napi.cpp` built with `-Wall -Wextra -Werror` against Node-API and the host libcurl, and run through
   `create` / `perform` / `cancel` against `scripts/verify-ios/server.py`: GET, POST digest, redirects on and off, gzip, 404 and
   503, cancel, untrusted CA (curl 60), refused port (curl 7), and a redirect to a second server on another port that
-  stays on the mapping (`CURLOPT_CONNECT_TO`): 11/11. / 在 Node.js 上真实加载并执行，11/11。
+  stays on the mapping (`CURLOPT_CONNECT_TO`), and a 307 of a PUT that keeps its method: 12/12 (2026-12-21, macOS, Node 22, host libcurl 8.7.1). / 在 Node.js 上真实加载并执行，12/12（含 307 跳转保留 PUT 方法）。
 - [x] `.json5` files valid; `bash -n` and shellcheck for the new scripts. / JSON5 与 shell 检查通过。
 
 To be done by the owner on a Mac, nothing below has run / 需在 Mac 上手动完成，以下均未运行：

@@ -59,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, received):
         """Status, headers and body for this request. The request body is never sent back."""
         default = f"{self.name}:{len(received)}".encode()
+        if self.path.startswith("/goto307?url="):  # 307: the method and body must survive
+            return 307, [("Location", urllib.parse.unquote(self.path[len("/goto307?url="):]))], b""
         if self.path.startswith("/goto?url="):  # 302 to any URL, for redirects across ports or schemes
             return 302, [("Location", urllib.parse.unquote(self.path[len("/goto?url="):]))], b""
         for prefix, (status, headers, body) in FIXED.items():
@@ -70,6 +72,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def page(self, received):
         """Bodies that depend on the request; None for every other path."""
+        if self.path.startswith("/method"):
+            return self.command.encode()
         if self.path.startswith("/json"):
             return f'{{"server":"{self.name}","length":{len(received)}}}'.encode()
         if self.path.startswith("/digest"):
@@ -81,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             return (self.headers.get("Cookie") or "none").encode()
         return None
 
-    do_GET = do_POST = reply
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = reply
 
     def log_message(self, *args):
         """Silences the default access log on stderr; `log` records the requests."""

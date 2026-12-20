@@ -46,7 +46,7 @@ export class CylCronet {
    * which may cancel requests still running on it.
    */
   static setHostMappings(hostMappings: Record<string, string>): void {
-    CylCronet.options.hostMappings = hostMappings;
+    CylCronet.options.hostMappings = CylCronet.checkHostMappings(hostMappings);
     CylCronet.rebuild();
   }
 
@@ -76,6 +76,29 @@ export class CylCronet {
     };
   }
 
+  /**
+   * The host map with lower-case host names; throws for a host that is empty or has a ':' or a space, and for an address
+   * that is empty, has a space, a bracket or a '%' zone, or has a ':' without being an IPv6 address (`1.2.3.4:8443`).
+   * Both engines use it, so they accept the same maps (the same rule as the Android engine).
+   */
+  static checkHostMappings(hostMappings: Record<string, string>): Record<string, string> {
+    const checked: Record<string, string> = {};
+    Object.keys(hostMappings).forEach((host: string) => {
+      const address = hostMappings[host];
+      if (host.length === 0 || /[:\s]/.test(host)) {
+        throw new Error('invalid host: ' + host);
+      }
+      if (address.length === 0 || /[\s\[\]%]/.test(address)) {
+        throw new Error('invalid address: ' + address);
+      }
+      if (address.indexOf(':') >= 0 && (address.split(':').length < 3 || !/^[0-9a-fA-F:.]+$/.test(address))) {
+        throw new Error('invalid IPv6 address: ' + address);
+      }
+      checked[host.toLowerCase()] = address;
+    });
+    return checked;
+  }
+
   /** RCP static DNS rules for a host map: one rule per host, IPv4 or IPv6, for `port` (default 443). */
   static dnsRules(hostMappings: Record<string, string>, port: number = 443): rcp.StaticDnsRules {
     return Object.keys(hostMappings).sort().map((host: string): rcp.StaticDnsRule => ({
@@ -87,11 +110,11 @@ export class CylCronet {
 
   private static rebuild(): void {
     const old = CylCronet.session;
+    // Without a mapping the session carries no DNS section at all, so the system DNS stays in charge.
+    const rules = CylCronet.dnsRules(CylCronet.options.hostMappings ?? {});
     const config: rcp.SessionConfiguration = {
       headers: CylCronet.options.userAgent ? { 'user-agent': CylCronet.options.userAgent } : undefined,
-      requestConfiguration: {
-        dns: { dnsRules: CylCronet.dnsRules(CylCronet.options.hostMappings ?? {}) },
-      },
+      requestConfiguration: rules.length > 0 ? { dns: { dnsRules: rules } } : undefined,
     };
     CylCronet.session = rcp.createSession(config);
     old?.close();

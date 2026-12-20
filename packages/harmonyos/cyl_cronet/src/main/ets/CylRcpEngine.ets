@@ -31,7 +31,7 @@ export class CylRcpEngine implements CylNetworkEngine {
   private session: rcp.Session | undefined = undefined;
 
   constructor(options?: CylRcpEngineOptions) {
-    this.hostMappings = options?.hostMappings ?? {};
+    this.hostMappings = CylCronet.checkHostMappings(options?.hostMappings ?? {});
     this.caCertificatesPem = options?.caCertificatesPem;
   }
 
@@ -132,8 +132,12 @@ class RcpExchange implements CylExchange {
         autoRedirect: this.options.followRedirects,
         timeout: this.options.connectTimeoutMillis > 0 ? { connectMs: this.options.connectTimeoutMillis } : undefined,
       },
-      dns: { dnsRules: dnsRulesFor(this.engine.getHostMappings(), urlPort(this.request.url)) },
     };
+    // No mapping, no DNS section: RCP keeps the system DNS (an empty rule list is not sent).
+    const rules = dnsRulesFor(this.engine.getHostMappings(), urlPort(this.request.url));
+    if (rules.length > 0) {
+      configuration.dns = { dnsRules: rules };
+    }
     const pem = this.engine.getCaCertificatesPem();
     if (pem !== undefined) {
       configuration.security = { remoteValidation: { content: pem } };

@@ -2,7 +2,7 @@
 import curl from 'libcylcurlnapi.so';
 import { CurlArgs, CurlResult } from 'libcylcurlnapi.so';
 import {
-  CylEngineOptions, CylExchange, CylHeaders, CylHeadersBuilder, CylIOException, CylNetworkEngine, CylRequest,
+  CylCronet, CylEngineOptions, CylExchange, CylHeaders, CylHeadersBuilder, CylIOException, CylNetworkEngine, CylRequest,
   CylResponse, CylResponseBody
 } from 'cyl-curl-networking';
 
@@ -130,15 +130,10 @@ function curlHeaderLines(request: CylRequest): string[] {
  * IPv6 addresses are put in brackets. The same rule as the Android engine (`CYLCurlEngine.connectToLines`).
  */
 function connectToLines(hostMappings: Record<string, string>): string[] {
-  return Object.keys(hostMappings).sort().map((host: string): string => {
-    const address = hostMappings[host];
-    if (host.length === 0 || /[:\s]/.test(host)) {
-      throw new Error('invalid host: ' + host);
-    }
-    if (address.length === 0 || /[\s\[\]%]/.test(address)) {
-      throw new Error('invalid address: ' + address);
-    }
-    return host.toLowerCase() + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
+  const checked = CylCronet.checkHostMappings(hostMappings);
+  return Object.keys(checked).sort().map((host: string): string => {
+    const address = checked[host];
+    return host + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
   });
 }
 
