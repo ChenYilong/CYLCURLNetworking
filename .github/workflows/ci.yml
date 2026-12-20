@@ -1,5 +1,5 @@
 # Checks every pull request on a Linux runner: the shared release scripts, and the Android modules that need no device.
-# iOS (needs a simulator and live hosts), Cronet and the HarmonyOS toolchain are still verified locally
+# iOS (needs a simulator and live hosts), Cronet and the HarmonyOS toolchain (DevEco, emulator) are still verified locally
 # (docs/instructions/ci-cd.md).
 name: CI
 
@@ -38,6 +38,19 @@ jobs:
           version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' .claude-plugin/plugin.json)
           python3 -I scripts/release/bump.py "$version"
           git diff --exit-code
+
+      # Present once the HarmonyOS parity change (#25) is merged; skipped before that.
+      - uses: actions/setup-node@v5
+        if: hashFiles('scripts/verify-harmonyos/host-check.sh') != ''
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: HarmonyOS static checks and Node-API bridge on the host's libcurl (host-check.sh)
+        if: hashFiles('scripts/verify-harmonyos/host-check.sh') != ''
+        run: |
+          sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+          npm install -g typescript
+          scripts/verify-harmonyos/host-check.sh
 
   android:
     runs-on: ubuntu-latest

@@ -410,5 +410,5 @@
 ## Shared CI gap (2026-12-21)
 
 - **Gap:** the only check on a pull request was SonarCloud (static analysis); no workflow built or ran anything, so PR #24's Android and release-script changes and PR #25's `scripts/verify-harmonyos/host-check.sh` were never executed remotely.
-- **Fix:** `.github/workflows/ci.yml` (scripts job, Android job); documents updated. Not covered, still local: iOS, Cronet, emulator, HarmonyOS (add `host-check.sh` after #25 merges).
+- **Fix:** `.github/workflows/ci.yml` (scripts job, Android job); documents updated. Not covered, still local: iOS, Cronet, emulator, HarmonyOS (`host-check.sh` runs in the scripts job once #25 is merged).
 - **Status:** PR open.
