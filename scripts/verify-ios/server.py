@@ -6,9 +6,11 @@ import ssl
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, CERT, KEY, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+BIND = sys.argv[5] if len(sys.argv) > 5 else "127.0.0.1"  # IPv4 address of server "A"; a LAN address for a device that cannot reach loopback
 
 
 COOKIE_PAGE = "/get-cookie"
@@ -57,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, received):
         """Status, headers and body for this request. The request body is never sent back."""
         default = f"{self.name}:{len(received)}".encode()
+        if self.path.startswith("/goto?url="):  # 302 to any URL, for redirects across ports or schemes
+            return 302, [("Location", urllib.parse.unquote(self.path[len("/goto?url="):]))], b""
         for prefix, (status, headers, body) in FIXED.items():
             if self.path.startswith(prefix):
                 return status, headers, default if body is None else body
@@ -100,7 +104,10 @@ def serve(address, family, name):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-serve("127.0.0.1", socket.AF_INET, "A")
-serve("::1", socket.AF_INET6, "B")
+serve(BIND, socket.AF_INET, "A")
+try:
+    serve("::1", socket.AF_INET6, "B")
+except OSError as error:  # a computer without IPv6 (a container): only the IPv6 checks need B
+    log(f"B unavailable: {error}")
 log("ready")
 threading.Event().wait()

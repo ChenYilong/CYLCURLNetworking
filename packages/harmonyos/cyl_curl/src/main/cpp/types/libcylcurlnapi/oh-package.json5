@@ -1,0 +1,6 @@
+{
+  "name": "libcylcurlnapi.so",
+  "types": "./index.d.ts",
+  "version": "0.3.0",
+  "description": "Types of the cylcurlnapi Node-API module (src/main/cpp/cyl_curl_napi.cpp)."
+}
