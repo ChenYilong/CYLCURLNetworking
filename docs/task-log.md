@@ -406,3 +406,9 @@
 - **Score:** 100. Left, with reasons: `c:S995` on the JNI `jclass` parameter (6: the type is fixed by jni.h; 1 reported on the new pull request, 5 on unchanged lines); `swift:S1075` in `TestFixtures.swift` (9: test values in one file, live hosts overridable) and on the `"/"` log fallback in `CYLCurlProtocol` (1); `swift:S1133` (1: a reminder on a public Objective-C selector kept for EMASCurl parity).
 - **Tests:** iOS libcurl 21/21 and Cronet 4/4 (some libcurl runs failed with `-1001` connect timeouts to public hosts first; #22 raises the test timeout); Android libcurl engine 11/11 on the host's libcurl; no device or emulator run.
 - **Merge order with #22:** it adds `CYLCurlConfiguration.default()` calls and edits the same two test files; the second to merge uses `defaultConfiguration()`.
+
+## Shared CI gap (2026-12-21)
+
+- **Gap:** the only check on a pull request was SonarCloud (static analysis); no workflow built or ran anything, so PR #24's Android and release-script changes and PR #25's `scripts/verify-harmonyos/host-check.sh` were never executed remotely.
+- **Fix:** `.github/workflows/ci.yml` (scripts job, Android job); documents updated. Not covered, still local: iOS, Cronet, emulator, HarmonyOS (add `host-check.sh` after #25 merges).
+- **Status:** PR open.
