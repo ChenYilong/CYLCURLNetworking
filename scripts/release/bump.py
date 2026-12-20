@@ -1,17 +1,23 @@
-"""Writes one version into every manifest, iOS pin, skill file and the Claude plugin. Usage: python3 -I bump.py <version>."""
+"""Writes one version into every manifest, iOS pin, skill file and the Claude plugin.
+
+Usage: python3 -I bump.py <version>
+       python3 -I bump.py --check <version> [<root>]   writes nothing; exits 1 if any RULES file has another version
+"""
 import pathlib
 import re
 import sys
 
-VERSION = sys.argv[1]
+CHECK = sys.argv[1] == "--check"
+VERSION = sys.argv[2] if CHECK else sys.argv[1]
 ANY = r"\d+\.\d+\.\d+"
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(sys.argv[3]) if CHECK and len(sys.argv) > 3 else pathlib.Path(__file__).resolve().parents[2]
 SKILL = "skills/cylcurlnetworking/"
 
 # (file, pattern whose group 1 is kept in front of the version and group 2 after it)
 RULES = [
     # The plugin and the skill carry the same version as the packages (docs/instructions/ci-cd.md).
-    (".claude-plugin/plugin.json", rf'(?m)^(\s*"version": "){ANY}(")'),
+    # Only the top-level key (two spaces): a nested "version" object must not change.
+    (".claude-plugin/plugin.json", rf'(?m)^(  "version": "){ANY}(")'),
     (SKILL + "SKILL.md", rf"(This skill describes version ){ANY}()"),
     (SKILL + "SKILL.md", rf"(shows a version \(){ANY}( in this copy\))"),
     ("android/cylcronet/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
@@ -63,6 +69,20 @@ def replace(name, pattern, required):
         path.write_text(new, encoding="utf-8")
 
 
+def check():
+    wrong = []
+    for name, pattern in RULES:
+        found = re.findall(pattern.replace(ANY, f"({ANY})", 1), (ROOT / name).read_text(encoding="utf-8"))
+        versions = {groups[1] for groups in found}
+        if versions != {VERSION}:
+            wrong.append(f"{name}: {', '.join(sorted(versions)) or 'no match'}")
+    for line in wrong:
+        print(f"version differs from {VERSION}: {line}", file=sys.stderr)
+    sys.exit(1 if wrong else 0)
+
+
+if CHECK:
+    check()
 for name, pattern in RULES:
     replace(name, pattern, required=True)
 for name in DOCUMENTS:

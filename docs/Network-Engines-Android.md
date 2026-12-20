@@ -16,7 +16,7 @@ artifact（相当于 trait：只打包加入的引擎），运行时用 `Builder
 | Stack / 网络栈 | OkHttp 5.3.2 | curl 8.17.0, OpenSSL 3.5.9, nghttp2 (same curl and nghttp2 as iOS) | Cronet 155 (`CYLCronet`) |
 | Protocols / 协议 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2, QUIC |
 | Before the first request / 首次请求前 | nothing | nothing | `CYLCronet.start(context, options)` |
-| HTTPDNS | your `OkHttpClient`'s `Dns` | not yet / 暂无 | `CYLCronetOptions.hostMappings` |
+| HTTPDNS | your `OkHttpClient`'s `Dns` | `CYLCurlEngine(hostMappings = …)` (`CURLOPT_CONNECT_TO`) | `CYLCronetOptions.hostMappings` |
 | Trusted CAs / 信任的 CA | the app's (network security config) | Android system CAs from `AndroidCAStore`, or the PEM you pass | the app's |
 | Connect timeout / 连接超时 | yes | yes | no (use `callTimeout`) |
 | ABIs | all | `arm64-v8a`, `armeabi-v7a`, `x86_64` | all of Cronet's |
@@ -43,6 +43,7 @@ import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody
 
 val client = CYLHttpClient()                                                   // OkHttp
 val curl = client.newBuilder().engine(CYLCurlEngine()).build()                 // switch to libcurl, other settings kept
+val mapped = CYLCurlEngine(hostMappings = mapOf("api.example.com" to "203.0.113.7"))   // libcurl with HTTPDNS
 CYLCronet.start(context)                                                       // once, before the Cronet engine
 val cronet = client.newBuilder().engine(CYLCronetEngine()).build()             // switch to Cronet
 
@@ -83,6 +84,15 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   engine) or the PEM given to `CYLCurlEngine(caCertificatesPem)`. Cancel takes effect within about a second (curl's
   progress callback).
   [CN] libcurl 不读取 network security config 与用户安装的 CA，只信任系统 CA 或传入的 PEM；取消在约 1 秒内生效。
+- [EN] libcurl `hostMappings` (HTTPDNS): a mapped host connects to the given IPv4 or IPv6 address on every port and after
+  redirects; the host name is still the `Host` header, the SNI and the certificate name. Other hosts use system DNS.
+  [CN] libcurl 的 `hostMappings`：映射的域名在所有端口和重定向后都连接到给定 IP；Host、SNI、证书校验仍用原域名，其余域名走系统 DNS。
+- [EN] `enqueue`: an `IOException` goes to `onFailure`; a `RuntimeException` or a `LinkageError` (for example
+  `UnsatisfiedLinkError` on an ABI the curl AAR does not ship) goes to `onFailure` as the cause of an
+  `IOException("engine failed: …")` (OkHttp would end the thread without a callback). Other `Error`s are not caught.
+  [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
+- [EN] The libcurl engine opens a new connection for every request (no connection reuse yet).
+  [CN] libcurl 引擎每个请求新建连接（暂不复用连接）。
 
 ## libcurl binary / libcurl 二进制
 
@@ -100,9 +110,9 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
   gzip, enqueue, cancel, call timeout, run once, engine switch, request checks).
   [CN] OkHttp 引擎 10 个本地单元测试通过。
 - [x] [EN] `:cylnetworking-curl` unit tests with the JNI bridge built against this computer's libcurl 8.5.0
-  (`scripts/verify-android/curl-host.sh`): 11 pass (the same cases, HTTPS over HTTP/2 with a given CA, an untrusted
-  certificate, connection refused, cancel within the call timeout).
-  [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过（验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制）。
+  (`scripts/verify-android/curl-host.sh`): 11 pass, 14 since 2026-12-18 (the same cases, HTTPS over HTTP/2 with a given CA, an untrusted
+  certificate, connection refused, cancel within the call timeout), 15 since 2026-12-21 (a 307 keeps the method and body of a PUT).
+  [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过，2026-12-18 起 14 个，2026-12-21 起 15 个（新增：307 跳转保留 PUT 的方法与请求体）；验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制。
 - [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its three ABIs.
   [CN] 所有模块与 release AAR 编译通过。
 - [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the build used NDK 28.2 in a scratch copy (the pinned 27.2 was not installed). The Android `libcylcurl.so` and the
@@ -110,5 +120,12 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
   [CN] API 35 arm64 模拟器上通过：Android 版 libcurl 与 Cronet 引擎均收到本地 TLS 服务器响应，libcurl 拒绝了非系统 CA 证书。
 - [ ] [EN] Not run: a real device, and a successful request that relies on the system CAs.
   [CN] 未验证：真机，以及依赖系统 CA 的成功请求。
-- [ ] HTTPDNS for the libcurl engine (`CURLOPT_RESOLVE` / `CURLOPT_CONNECT_TO`). / libcurl 引擎的 HTTPDNS。
+- [x] [EN] libcurl `hostMappings` and the `enqueue` failure path (2026-12-18, Linux): `curl-host.sh` 14 pass (adds a
+  mapped HTTPS host and the mapping checks); `:cylnetworking` 12 pass (2026-12-21, with the `LinkageError` case).
+  [CN] libcurl HTTPDNS 与 `enqueue` 异常回调：本机 14 个、OkHttp 引擎 12 个（含 `LinkageError` 用例）测试通过。
+- [ ] [EN] Written, compiled with `run.sh --compile-only`, not yet run on an emulator: the same cases for all three
+  engines (`EngineVerifyCases.kt`: GET, redirects on and off, gzip, 404, cancel, call timeout), libcurl HTTPDNS, and
+  the system CAs read from `AndroidCAStore` (more than 100).
+  [CN] 已编写并编译、尚未在模拟器运行：三个引擎的共同用例、libcurl HTTPDNS、系统 CA 读取。
+- [ ] [EN] Connection reuse for libcurl (needs a shared handle and a `close()` API). / libcurl 连接复用。
 - [ ] `x86` (32-bit) ABI for libcurl. / libcurl 的 32 位 x86 ABI。

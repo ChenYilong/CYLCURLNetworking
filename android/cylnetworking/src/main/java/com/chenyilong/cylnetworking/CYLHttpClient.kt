@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [CN] OkHttp 风格的客户端。默认引擎是 OkHttp，用 [Builder.engine] 切换到 libcurl 或 Cronet。
  *
  * ```
- * val client = CYLHttpClient.Builder().engine(CYLCurlEngine(context)).build()
+ * val client = CYLHttpClient.Builder().engine(CYLCurlEngine()).build()
  * client.newCall(CYLRequest.Builder().url("https://example.com").build()).enqueue(callback)
  * ```
  */
@@ -129,6 +129,16 @@ private class RealCall(private val client: CYLHttpClient, private val request: C
                 run()
             } catch (e: IOException) {
                 callback.onFailure(this, e)
+                return@execute
+            } catch (e: RuntimeException) {
+                // [EN] An engine bug must still reach the callback; OkHttp would kill the thread and never call back.
+                // [CN] 引擎抛出的运行时异常也要回调 onFailure，否则回调永远不会被调用。
+                callback.onFailure(this, IOException("engine failed: $e", e))
+                return@execute
+            } catch (e: LinkageError) {
+                // [EN] A native library missing for this ABI: UnsatisfiedLinkError, then NoClassDefFoundError.
+                // [CN] 当前 ABI 缺少原生库（UnsatisfiedLinkError / NoClassDefFoundError）也回调 onFailure。
+                callback.onFailure(this, IOException("engine failed: $e", e))
                 return@execute
             }
             callback.onResponse(this, response)
