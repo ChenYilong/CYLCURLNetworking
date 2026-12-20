@@ -94,6 +94,10 @@ class CYLCurlEngine @JvmOverloads constructor(
                 require(address.isNotEmpty() && address.none { it.isWhitespace() || it in "[]%" }) {
                     "invalid address: $address"
                 }
+                // A ':' means an IPv6 address; "1.2.3.4:8443" would become "[1.2.3.4:8443]" and fail only at request time.
+                require(':' !in address || (address.count { it == ':' } >= 2 && address.all { it in "0123456789abcdefABCDEF:." })) {
+                    "invalid IPv6 address: $address"
+                }
                 val target = if (':' in address) "[$address]" else address
                 "${host.lowercase()}::$target:"
             }.toTypedArray()

@@ -109,8 +109,8 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
   [CN] OkHttp 引擎 10 个本地单元测试通过。
 - [x] [EN] `:cylnetworking-curl` unit tests with the JNI bridge built against this computer's libcurl 8.5.0
   (`scripts/verify-android/curl-host.sh`): 11 pass, 14 since 2026-12-18 (the same cases, HTTPS over HTTP/2 with a given CA, an untrusted
-  certificate, connection refused, cancel within the call timeout).
-  [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过（验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制）。
+  certificate, connection refused, cancel within the call timeout), 15 since 2026-12-21 (a 307 keeps the method and body of a PUT).
+  [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过，2026-12-18 起 14 个，2026-12-21 起 15 个（新增：307 跳转保留 PUT 的方法与请求体）；验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制。
 - [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its three ABIs.
   [CN] 所有模块与 release AAR 编译通过。
 - [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the build used NDK 28.2 in a scratch copy (the pinned 27.2 was not installed). The Android `libcylcurl.so` and the
@@ -119,8 +119,8 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
 - [ ] [EN] Not run: a real device, and a successful request that relies on the system CAs.
   [CN] 未验证：真机，以及依赖系统 CA 的成功请求。
 - [x] [EN] libcurl `hostMappings` and the `enqueue` failure path (2026-12-18, Linux): `curl-host.sh` 14 pass (adds a
-  mapped HTTPS host and the mapping checks); `:cylnetworking` 11 pass.
-  [CN] libcurl HTTPDNS 与 `enqueue` 异常回调：本机 14 个、OkHttp 引擎 11 个测试通过。
+  mapped HTTPS host and the mapping checks); `:cylnetworking` 12 pass (2026-12-21, with the `LinkageError` case).
+  [CN] libcurl HTTPDNS 与 `enqueue` 异常回调：本机 14 个、OkHttp 引擎 12 个（含 `LinkageError` 用例）测试通过。
 - [ ] [EN] Written, compiled with `run.sh --compile-only`, not yet run on an emulator: the same cases for all three
   engines (`EngineVerifyCases.kt`: GET, redirects on and off, gzip, 404, cancel, call timeout), libcurl HTTPDNS, and
   the system CAs read from `AndroidCAStore` (more than 100).

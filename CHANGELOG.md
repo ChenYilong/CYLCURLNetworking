@@ -17,8 +17,10 @@
   **[CN]** 破坏性变更（iOS `CYLCurl`，未发布过）：`default()` 改名为 `defaultConfiguration()`，`CYLCURL_SDK_VERSION` 改名为 `kCYLCurlSDKVersion`。
 - **[EN]** Android libcurl engine: `hostMappings` (HTTPDNS), for every port and redirect.
   **[CN]** Android libcurl 引擎：支持 `hostMappings`（HTTPDNS）。
-- **[EN]** Android: `enqueue` reports a `RuntimeException` from an engine to `onFailure` instead of losing the callback.
-  **[CN]** Android：`enqueue` 中引擎抛出的运行时异常会回调 `onFailure`，不再丢失回调。
+- **[EN]** Android: `enqueue` reports a `RuntimeException` or a `LinkageError` (a missing native library) from an engine to `onFailure` instead of losing the callback.
+  **[CN]** Android：`enqueue` 中引擎抛出的 `RuntimeException` 或 `LinkageError`（缺少原生库）会回调 `onFailure`，不再丢失回调。
+- **[EN]** Android libcurl engine: a redirect of a PUT, PATCH or DELETE (307, 308) keeps the method; `CURLOPT_FOLLOWLOCATION` was `3` (first request only) instead of `2` (`CURLFOLLOW_OBEYCODE`). A `hostMappings` address with a port (`1.2.3.4:8443`) is rejected at construction.
+  **[CN]** Android libcurl 引擎：PUT、PATCH、DELETE 的 307、308 跳转现在保留请求方法（此前 `CURLOPT_FOLLOWLOCATION` 误用 `3`，仅首个请求保留，应为 `2`）；带端口的 `hostMappings` 地址在构造时即被拒绝。
 - **[EN]** Android: `cyl-curl-networking`, an OkHttp-style client whose engine is OkHttp (default), libcurl
   (`cyl-curl-networking-engine-curl`) or Cronet (`cyl-curl-networking-engine-cronet`) ([docs](docs/Network-Engines-Android.md)).
   **[CN]** Android：OkHttp 风格客户端，引擎可选 OkHttp（默认）、libcurl、Cronet。

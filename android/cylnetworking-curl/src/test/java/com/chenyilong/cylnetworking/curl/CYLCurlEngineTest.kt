@@ -17,6 +17,7 @@ import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -125,6 +126,23 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun aRedirectKeepsTheMethodAndBodyOfAPut() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().code(307).addHeader("Location", "/next").build())
+        server.enqueue(MockResponse.Builder().body("ok").build())
+
+        client.newCall(CYLRequest.Builder().url(url("/start")).put(ByteArray(3) { 0 }.toRequestBody()).build()).execute()
+            .body.string()
+
+        val first = server.takeRequest()
+        assertEquals("PUT", first.method)
+        val next = server.takeRequest()
+        assertEquals("/next", next.target)
+        assertEquals("PUT", next.method)
+        assertEquals(3L, next.bodySize)
+    }
+
+    @Test
     fun gzipBodyIsDecoded() {
         requireNative()
         val gzip = Buffer()
@@ -179,10 +197,12 @@ class CYLCurlEngineTest {
             listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
             CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),
         )
-        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "1.2.3.4")) }
-        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test" to "")) }
-        assertThrows { CYLCurlEngine.connectToLines(mapOf("a.test" to "fe80::1%wlan0")) }
-        assertThrows { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "1.2.3.4")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "203.0.113.7")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "2001:db8::1%wlan0")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "203.0.113.7:8443")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "host:name")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "203.0.113.7")) }
     }
 
     @Test
@@ -257,14 +277,6 @@ class CYLCurlEngineTest {
             fail("expected IOException")
         } catch (e: IOException) {
             assertTrue(e.message, e.message!!.startsWith("curl error 7"))
-        }
-    }
-
-    private fun assertThrows(block: () -> Unit) {
-        try {
-            block()
-            fail("expected IllegalArgumentException")
-        } catch (_: IllegalArgumentException) {
         }
     }
 }

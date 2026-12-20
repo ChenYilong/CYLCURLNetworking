@@ -105,8 +105,8 @@ static struct curl_slist *cyl_header_list(JNIEnv *env, jobjectArray headers) {
 // The options of one request, kept in the handle for perform.
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
-        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem,
-        jobjectArray connect_to) { // NOSONAR: c:S995, JNI fixes the parameter types
+        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem, // NOSONAR: c:S995, JNI fixes the parameter types
+        jobjectArray connect_to) {
     (void) type;
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     state->connect_timeout_ms = (long) connect_timeout_ms;
@@ -141,8 +141,10 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
     if (handle->follow_redirects) {
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 3L); // CURLFOLLOW_OBEYCODE: a 303 becomes GET for any method.
-        curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
+        // CURLFOLLOW_OBEYCODE (2), not FIRSTONLY (3): a 307 or 308 keeps the method (also a custom one such as PUT or DELETE),
+        // a 303 becomes GET. Older libcurl (before 8.13) reads any non-zero value as "follow".
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 2L);
+        curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L); // The same limit as OkHttp.
     }
     if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
     if (handle->ca_pem != NULL) {

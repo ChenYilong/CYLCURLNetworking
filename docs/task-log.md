@@ -1,5 +1,24 @@
 # Task log
 
+## TODO (2026-12-21): follow the review comments on #24, #25, #26 to 90, dry run the CI locally
+
+- **Context:** branches `claude/open-items-1797633417` (#24), `claude/harmonyos-parity-179755311026327` (#25), `ChenYilong/fix-shared-ci-gap` (#26); work in APFS worktrees under `/tmp/xpr`. macOS 12, Intel, no emulator image run, no NDK, no DevEco.
+- **Prompt (verbatim) / 原文:** "git pull then find all open PRs   which are  mark as draft., not ready to review. and start following review comments  to fix to 90scores to make it ready to review. dry run local ci to test and fix code."
+- **中文:** 拉取后找出开放 PR，按审查意见修到 90 分以便提交评审；本地干跑 CI 测试并修复代码。
+- **Done on #24 (2026-12-21):** `CURLOPT_FOLLOWLOCATION` `3L` (FIRSTONLY) to `2L` (OBEYCODE): on libcurl 8.17.0 built here a 307 of a PUT went out as POST with 3 and stays PUT with 2; new test `aRedirectKeepsTheMethodAndBodyOfAPut` fails with 3 and passes with 2 on 8.17.0 (the other five failures there are TLS and gzip, which that scratch libcurl lacks). The `NOSONAR` marker is back on the line Sonar reports; `connectToLines` rejects `1.2.3.4:8443`; test smells (S1313, S108) removed; docs and CHANGELOG counts. `curl-host.sh` 15/15 and `:cylnetworking` 12/12 on host libcurl 8.7.1, JDK 17.0.21, Gradle 8.14 (a stub NDK folder in the scratch SDK, because no NDK is installed and the unit tests build no native code).
+- **Rubric:** 100 = every review point fixed or marked owner-only with evidence on each of the three PRs. 60 = #24 fixed.
+- **Status / 状态:** TODO.
+
+## DONE (2026-12-21): review the open pull requests and say how each reaches 90
+
+- **Context:** branch `master`. Open: #24, #25, #26; none is marked draft, so the owner chose all three. Other sessions were listed first.
+- **Prompt (verbatim) / 原文:** "git pull then find all open PRs   which are  mark as draft., not ready to review. and start review on the code, and give comment to advice how to fix to 90scores to make it ready to review."
+- **中文:** 拉取后找出草稿状态的开放 PR，审查代码，并评论说明如何改到 90 分以便提交评审。
+- **English:** pull, find the open draft pull requests, review the code, and comment with advice that brings each to 90.
+- **Rubric:** 100 = a scored review with fix advice posted on each of the three, findings checked against the head code. 60 = posted on one.
+- **Done:** posted on [#24](https://github.com/ChenYilong/CYLCURLNetworking/pull/24#pullrequestreview-6432353951) (82), [#25](https://github.com/ChenYilong/CYLCURLNetworking/pull/25#pullrequestreview-6432354030) (65), [#26](https://github.com/ChenYilong/CYLCURLNetworking/pull/26#pullrequestreview-6432354166) (78). Read only: nothing built; prose docs of #25 not line-reviewed.
+- **Status / 状态:** DONE (100).
+
 ## TODO (2026-12-18): merge PRs #23 and #22, track what is left on one branch, do it
 
 - **Context:** branch `claude/open-items-1797633417`, from `master` after merging #23 (fae86b7) and #22 (dc8117b). SonarCloud, the only check, was green on both; no conflicts.
