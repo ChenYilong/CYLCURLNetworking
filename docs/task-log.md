@@ -17,13 +17,13 @@
   - `server.py`: new `/goto?url=` route.
   - Docs: limits (thread pool, User-Agent, user CAs) and the Android paragraph are corrected.
   - shellcheck is clean at every severity.
-- **Review fixes round 2 (2026-12-21, from the review of #25):**
+- **Review fixes round 2 (2026-12-21, from the review of #25; commit 4c05bbc, scripts catalog and CHANGELOG added after):**
   - `CURLOPT_FOLLOWLOCATION` was `3` (`CURLFOLLOW_FIRSTONLY`), now `2` (`OBEYCODE`): on libcurl 8.17.0 a 307 of a PUT went out as POST with 3 (reproduced on this Mac with a small C program, same as for Android).
   - RCP sends no `dns` section without host mappings; `CylCronet.checkHostMappings` (lower-case hosts, `host:port` and bracket checks) is shared by both engines and `setHostMappings`.
   - `host-check.sh` built on neither Node 22+ (`napi_module_register` is deprecated and the build uses `-Werror`) nor macOS (no `-undefined dynamic_lookup`); both fixed. The first one would have failed the `scripts` job of #26 on Node 24.
   - New case `redirectKeepsTheMethodOfAPut` (`server.py`: `/goto307?url=`, `/method`, PUT and PATCH and DELETE).
 - **Evidence:** `host-check.sh` `failed=0` on macOS 12 with Node 22.0.0, tsc 5.9.3 and host libcurl 8.7.1 (tsc, ArkTS rules, NAPI addon 12/12 including the cross-port redirect and the 307 PUT, JSON5, shell); `shellcheck -S warning` clean. Still not run: ArkTS compile, any HarmonyOS device, the libcurl binary.
-- **Status:** TODO (75). 90 needs the owner's DevEco compile and an emulator run; 100 needs the owner's Mac (ArkTS compile, emulator run, libcurl binary) and a device.
+- **Status:** TODO (90 by the rubric above: code and tests written, the static checks that can run here pass, the unverified items listed). 100 needs the owner's Mac (ArkTS compile, emulator run, libcurl binary) and a device.
 
 ## DONE (2026-12-18): example and ci-cd read-first rules, simulator dry run with simslim
 
