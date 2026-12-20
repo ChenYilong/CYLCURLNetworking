@@ -1,0 +1,93 @@
+#!/bin/bash
+# Unverified: written without DevEco Studio (2026-12-18).
+# Static checks of the HarmonyOS code on a computer without DevEco Studio (Linux or macOS): the ArkTS sources type-checked
+# as TypeScript against hand-written shims, an ArkTS rule grep, the Node-API bridge built against Node.js and this
+# computer's libcurl and run against server.py, JSON5 validity, shell syntax. Proves internal consistency only: the shims
+# are written from memory, so the real SDK names and the ArkTS compiler rules still need run.sh.
+# Usage: scripts/verify-harmonyos/host-check.sh   (needs node 20+ with its Node-API headers, tsc, clang++/c++, curl-config,
+#        openssl, python3; env NODE_INCLUDE (default <node prefix>/include/node), TSC (default tsc on PATH))
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+work=$(mktemp -d /tmp/cylverify.XXXXXX)
+node_include=${NODE_INCLUDE:-$(dirname "$(dirname "$(command -v node)")")/include/node}
+tsc=${TSC:-tsc}
+failed=0
+step() { echo "== $1"; }
+fail() { echo "FAIL: $1"; failed=1; }
+
+step "1. TypeScript type check (ets copied as ts)"
+mkdir -p "$work/ts"
+(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -path '*/node_modules/*' -print0) |
+  while IFS= read -r -d '' f; do mkdir -p "$work/ts/$(dirname "$f")"; cp "$repo/$f" "$work/ts/${f%.ets}.ts"; done
+cp -R "$repo/packages/harmonyos/cyl_curl/src/main/cpp/types" "$work/ts/native-types"
+cp "$here"/host/shims/*.d.ts "$work/ts/"
+# A default import of the real d.ts, as ArkTS does for `import curl from 'libcylcurlnapi.so'`.
+printf "import * as ns from './native-types/libcylcurlnapi/index';\nexport default ns;\nexport * from './native-types/libcylcurlnapi/index';\n" > "$work/ts/native-default.ts"
+printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
+cat > "$work/ts/tsconfig.json" <<'JSON'
+{ "compilerOptions": { "strict": true, "noImplicitAny": true, "noEmit": true, "types": [], "target": "ES2020", "lib": ["ES2020"],
+    "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": false, "noImplicitOverride": true,
+    "noUnusedLocals": true, "noImplicitReturns": true,
+    "paths": { "cyl-curl-networking": ["./packages/harmonyos/cyl_cronet/Index.ts"],
+               "cyl-curl-networking-engine-curl": ["./packages/harmonyos/cyl_curl/Index.ts"],
+               "libcylcurlnapi.so": ["./native-default.ts"] } },
+  "include": ["packages/**/*.ts", "scripts/**/*.ts", "*.d.ts", "native-default.ts"] }
+JSON
+if (cd "$work/ts" && "$tsc" -p tsconfig.json); then echo "pass"; else fail "tsc"; fi
+
+step "2. ArkTS rule grep"
+rules=(': any\b' ': unknown\b' '\bvar\b' 'for \(.* in ' '@ts-' '\.\.\.\{' 'const \{' 'const \[' '\bfunction\s*\(' 'globalThis')
+sources=$(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -path '*/node_modules/*')
+for r in "${rules[@]}"; do
+  # shellcheck disable=SC2086  # $sources is a list of relative paths without spaces, split on purpose
+  if (cd "$repo" && grep -n -E "$r" $sources); then fail "ArkTS rule: $r"; fi
+done
+echo "checked ${#rules[@]} patterns in $(echo "$sources" | wc -l | tr -d ' ') files"
+
+step "3. Node-API bridge against Node.js and the host libcurl"
+cxx=${CXX:-clang++}; command -v "$cxx" >/dev/null || cxx=c++
+ext=node
+linkflags=""; [ "$(uname -s)" = Darwin ] && linkflags="-undefined dynamic_lookup"  # the Node-API symbols come from the node binary
+# shellcheck disable=SC2046,SC2086  # curl-config and linkflags print several flags
+# -Wno-deprecated-declarations: Node 22+ marks napi_module_register deprecated, but OpenHarmony's Node-API registers modules
+# that way (cyl_curl_napi.cpp), so the host build keeps it and still fails on every other warning.
+if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declarations -I"$here/host" -I"$node_include" \
+    "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $(curl-config --cflags) $(curl-config --libs) $linkflags \
+    -o "$work/cylcurlnapi.$ext"; then
+  mkdir -p "$work/certs" && (cd "$work/certs" && bash "$repo/scripts/verify-ios/make-cert.sh" \
+    && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=other root" -keyout other.key -out other.pem 2>/dev/null)
+  port=$((20000 + RANDOM % 20000))
+  python3 -I "$repo/scripts/verify-ios/server.py" "$port" "$work/certs/leaf.pem" "$work/certs/leaf.key" "$work/server.log" &
+  server_pid=$!
+  # A second server for the redirect across ports.
+  python3 -I "$repo/scripts/verify-ios/server.py" "$((port + 1))" "$work/certs/leaf.pem" "$work/certs/leaf.key" "$work/server2.log" &
+  server2_pid=$!
+  for log in server.log server2.log; do  # the server's own "ready" line
+    for _ in $(seq 50); do grep -q ready "$work/$log" 2>/dev/null && break; sleep 0.2; done
+  done
+  NO_PROXY="*" no_proxy="*" node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
+    "$port" "$((port + 1))" || fail "addon test"
+  kill "$server_pid" "$server2_pid" 2>/dev/null
+  if grep -q LEAK "$work/server.log"; then fail "LEAK in server.log"; fi
+else
+  fail "cyl_curl_napi.cpp does not build"
+fi
+
+step "4. JSON5"
+for f in $(cd "$repo" && find packages/harmonyos -name '*.json5' -not -path '*/node_modules/*'); do
+  if npx -y json5@2.2.3 --validate "$repo/$f" >/dev/null; then echo "ok $f"; else fail "json5 $f"; fi
+done
+
+step "5. Shell"
+for f in scripts/build-libcurl-harmonyos.sh scripts/verify-harmonyos/run.sh scripts/verify-harmonyos/host-check.sh; do
+  if bash -n "$repo/$f"; then echo "bash -n ok $f"; else fail "bash -n $f"; fi
+done
+if command -v shellcheck >/dev/null; then
+  shellcheck -S warning "$repo"/scripts/build-libcurl-harmonyos.sh "$repo"/scripts/verify-harmonyos/*.sh || fail "shellcheck"
+else
+  echo "shellcheck not installed: not run"
+fi
+
+echo "work folder: $work (failed=$failed)"
+exit $failed

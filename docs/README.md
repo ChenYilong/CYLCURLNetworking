@@ -15,6 +15,7 @@
 | [Usage-Flutter.md](Usage-Flutter.md) | Flutter 用法 | Flutter usage |
 | [Usage-ReactNative.md](Usage-ReactNative.md) | React Native 用法 | React Native usage |
 | [Usage-HarmonyOS.md](Usage-HarmonyOS.md) | 鸿蒙用法 | HarmonyOS usage |
+| [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) | 鸿蒙网络引擎（RCP、libcurl；未验证） | HarmonyOS network engines (RCP, libcurl; unverified) |
 | [Usage-MiniProgram.md](Usage-MiniProgram.md) | 小程序用法 | Mini program usage |
 | [../skills/](../skills/README.md) | 第三方集成用的 Agent Skill（英文） | Agent skill for third-party integration (English only) |
 | [learn-codebase/](learn-codebase/README.md) | 代码学习笔记流程 | learn-codebase procedure |

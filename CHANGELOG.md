@@ -25,6 +25,12 @@
   (`cyl-curl-networking-engine-curl`) or Cronet (`cyl-curl-networking-engine-cronet`) ([docs](docs/Network-Engines-Android.md)).
   **[CN]** Android：OkHttp 风格客户端，引擎可选 OkHttp（默认）、libcurl、Cronet。
 
+- **[EN]** HarmonyOS: `setHostMappings` and both engines' `hostMappings` now throw on an empty or `host:port` name, an address with a port, brackets or a zone id (`%`), as the Android libcurl engine does; the libcurl engine keeps the method of a PUT, PATCH or DELETE across a 307 or 308 redirect.
+  **[CN]** 鸿蒙：`setHostMappings` 与两个引擎的 `hostMappings` 对空主机名、`host:port`、带端口/方括号/区域 ID（`%`）的地址会抛错，与 Android libcurl 引擎一致；libcurl 引擎在 307、308 跳转时保留 PUT、PATCH、DELETE 方法。
+- **[EN]** HarmonyOS: `CylHttpClient`, an OkHttp-style client whose engine is RCP (default) or libcurl
+  (`cyl-curl-networking-engine-curl`) ([docs](docs/Network-Engines-HarmonyOS.md)). Unverified: written without DevEco Studio.
+  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；未验证。
+
 ## 0.3.0 (2026-12-15)
 
 - **[EN] BREAKING:** packages are renamed; the 2017 libcurl layer is removed (readable at tag 0.2.0).
