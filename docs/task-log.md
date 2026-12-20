@@ -7,6 +7,7 @@
 - **中文:** 拉取后找出开放 PR，按审查意见修到 90 分以便提交评审；本地干跑 CI 测试并修复代码。
 - **Done on #24 (2026-12-21):** `CURLOPT_FOLLOWLOCATION` `3L` (FIRSTONLY) to `2L` (OBEYCODE): on libcurl 8.17.0 built here a 307 of a PUT went out as POST with 3 and stays PUT with 2; new test `aRedirectKeepsTheMethodAndBodyOfAPut` fails with 3 and passes with 2 on 8.17.0 (the other five failures there are TLS and gzip, which that scratch libcurl lacks). The `NOSONAR` marker is back on the line Sonar reports; `connectToLines` rejects `1.2.3.4:8443`; test smells (S1313, S108) removed; docs and CHANGELOG counts. `curl-host.sh` 15/15 and `:cylnetworking` 12/12 on host libcurl 8.7.1, JDK 17.0.21, Gradle 8.14 (a stub NDK folder in the scratch SDK, because no NDK is installed and the unit tests build no native code).
 - **Rubric:** 100 = every review point fixed or marked owner-only with evidence on each of the three PRs. 60 = #24 fixed.
+- **Outcome / 结果 (2026-12-21):** #24 9dd8889, 90 (`curl-host.sh` 15/15, `:cylnetworking` 12/12). #25 4c05bbc and a docs commit, 90 (`host-check.sh` 12/12). #26 3304bcd committed locally, push blocked: the `gh` token lacks the `workflow` scope; 80 until pushed and run. Not verified: Sonar, emulator, NDK build, DevEco/ArkTS, a HarmonyOS device, CI on Node 24 and Linux.
 - **Status / 状态:** TODO.
 
 ## DONE (2026-12-21): review the open pull requests and say how each reaches 90
