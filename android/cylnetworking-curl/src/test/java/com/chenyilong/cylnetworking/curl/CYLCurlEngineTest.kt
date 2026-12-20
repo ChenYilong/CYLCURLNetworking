@@ -17,6 +17,7 @@ import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -125,6 +126,23 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun aRedirectKeepsTheMethodAndBodyOfAPut() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().code(307).addHeader("Location", "/next").build())
+        server.enqueue(MockResponse.Builder().body("ok").build())
+
+        client.newCall(CYLRequest.Builder().url(url("/start")).put(ByteArray(3) { 0 }.toRequestBody()).build()).execute()
+            .body.string()
+
+        val first = server.takeRequest()
+        assertEquals("PUT", first.method)
+        val next = server.takeRequest()
+        assertEquals("/next", next.target)
+        assertEquals("PUT", next.method)
+        assertEquals(3L, next.bodySize)
+    }
+
+    @Test
     fun gzipBodyIsDecoded() {
         requireNative()
         val gzip = Buffer()
@@ -170,6 +188,37 @@ class CYLCurlEngineTest {
             assertEquals("secure", response.body.string())
             assertTrue(response.url.startsWith("https://"))
         }
+    }
+
+    @Test
+    fun connectToLinesForHostMappings() {
+        assertNull(CYLCurlEngine.connectToLines(emptyMap()))
+        assertEquals(
+            listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
+            CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),
+        )
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "203.0.113.7")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "2001:db8::1%wlan0")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "203.0.113.7:8443")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "host:name")) }
+        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "203.0.113.7")) }
+    }
+
+    @Test
+    fun hostMappingsConnectToTheMappedAddressAndKeepTheHostName() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("api.cyl.test").signedBy(root).build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+        server.enqueue(MockResponse.Builder().body("mapped").build())
+        val engine = CYLCurlEngine(root.certificatePem().toByteArray(), mapOf("api.cyl.test" to "127.0.0.1"))
+        val client = CYLHttpClient.Builder().engine(engine).build()
+
+        val response = client.newCall(CYLRequest.Builder().url("https://api.cyl.test:${server.port}/dns").build()).execute()
+
+        assertEquals("mapped", response.body.string())
+        assertEquals("api.cyl.test", server.takeRequest().url.host) // :authority over h2, Host over HTTP/1.1
     }
 
     @Test

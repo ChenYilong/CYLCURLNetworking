@@ -3,6 +3,7 @@ package com.chenyilong.cylnetworking.curl
 import androidx.test.platform.app.InstrumentationRegistry
 import com.chenyilong.cylnetworking.CYLHttpClient
 import com.chenyilong.cylnetworking.CYLRequest
+import com.chenyilong.cylnetworking.EngineVerifyCases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -14,24 +15,37 @@ class CurlEngineVerifyTest {
     private val context = InstrumentationRegistry.getInstrumentation().context
     private val host = requireNotNull(InstrumentationRegistry.getArguments().getString("serverIp"))
 
+    private fun testCa(): ByteArray {
+        val id = context.resources.getIdentifier("cylca", "raw", context.packageName)
+        return context.resources.openRawResource(id).use { it.readBytes() }
+    }
+
     private fun client(engine: CYLCurlEngine) = CYLHttpClient.Builder().engine(engine).build()
 
-    private fun request() = CYLRequest.Builder().url("https://$host:18443/close").build()
+    @Test
+    fun engineCases() = EngineVerifyCases.run(CYLCurlEngine(testCa()), "https://$host:18443")
 
     @Test
-    fun androidBinary() {
-        val id = context.resources.getIdentifier("cylca", "raw", context.packageName)
-        val ca = context.resources.openRawResource(id).use { it.readBytes() }
-        val response = client(CYLCurlEngine(ca)).newCall(request()).execute()
-        assertEquals("libcurl", response.engine)
+    fun hostMappingsReachTheServer() {
+        val engine = CYLCurlEngine(testCa(), mapOf("api.cyl.test" to host))
+        val response = client(engine).newCall(CYLRequest.Builder().url("https://api.cyl.test:18443/close").build()).execute()
         assertEquals("A:0", response.body.string())
+    }
 
-        // The test root is not a system CA, so the default engine must refuse the server.
+    @Test
+    fun systemCasAreRead() {
+        val pem = String(CYLCurlEngine.systemCaPem(), Charsets.US_ASCII)
+        val count = pem.split("-----BEGIN CERTIFICATE-----").size - 1
+        assertTrue("only $count system CAs", count > 100)
+    }
+
+    @Test
+    fun theTestRootIsNotASystemCa() {
         try {
-            client(CYLCurlEngine()).newCall(request()).execute()
+            client(CYLCurlEngine()).newCall(CYLRequest.Builder().url("https://$host:18443/close").build()).execute()
             fail("an untrusted certificate was accepted")
         } catch (e: IOException) {
-            assertTrue(e.message, "certificate" in e.message.orEmpty())
+            assertTrue(e.message, e.message.orEmpty().startsWith("curl error 60"))
         }
     }
 }
