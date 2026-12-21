@@ -11,7 +11,7 @@
 #      CYL_MIRROR_BRANCH (mirror branch to write; default: the source branch name),
 #      CYL_MIRROR_TAG (also tag the mirror commit; the source must have the same tag on the copied commit, and an
 #      existing mirror tag is an error: tags are never moved).
-# Every sync fails unless plugin.json and the skill carry the code version.
+# Every sync fails unless every file bump.py versions, plugin.json and the skill carry the code version.
 set -euo pipefail
 
 BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
@@ -40,7 +40,18 @@ git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
 
 # One version for the code, the mirror, the skills and the plugin: every sync checks it.
 CODE="$(git show "$SHA:packages/react-native/package.json" | sed -nE 's/^[[:space:]]*"version": "([^"]+)".*/\1/p')"
-if [[ -z "$CODE" ]] || ! grep -q "\"version\": \"$CODE\"" "$WORK/archive/.claude-plugin/plugin.json" ||
+# Every file bump.py versions must agree, not only the React Native manifest the version is read from.
+mkdir "$WORK/full"
+git archive "$SHA" -- . ':(exclude)Binaries' | tar -x -C "$WORK/full"
+# A commit from before bump.py had --check (2026-12-18) gets only the plugin and skill checks below.
+check_all=true
+if ! grep -q -- '--check' "$WORK/full/scripts/release/bump.py"; then
+    echo "note: bump.py of $BRANCH has no --check; only plugin.json and the skill are compared" >&2
+    check_all=false
+fi
+if [[ -z "$CODE" ]] ||
+    { [[ "$check_all" = true ]] && ! python3 -I "$WORK/full/scripts/release/bump.py" --check "$CODE" "$WORK/full"; } ||
+    ! grep -q "\"version\": \"$CODE\"" "$WORK/archive/.claude-plugin/plugin.json" ||
     ! grep -qF "This skill describes version $CODE" "$WORK/archive/skills/cylcurlnetworking/SKILL.md"; then
     echo "error: plugin.json or the skill differs from the code version '$CODE' of $BRANCH; nothing pushed" >&2
     exit 1
