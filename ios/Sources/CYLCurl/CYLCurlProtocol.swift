@@ -65,7 +65,8 @@ private func isConnectEstablishedStatusCode(_ statusCode: Int, _ reasonPhrase: S
 /// [EN] `domain` matches the host itself and its subdomains; a leading dot matches subdomains only.
 /// [CN] `domain` 匹配该主机及其子域名；以点开头时只匹配子域名。
 private func cylHostMatches(_ host: String, _ domain: String) -> Bool {
-    let host = host.lowercased(), domain = domain.lowercased()
+    let host = host.lowercased()
+    let domain = domain.lowercased()
     if domain.hasPrefix(".") { return host.hasSuffix(domain) }
     return host == domain || host.hasSuffix("." + domain)
 }
