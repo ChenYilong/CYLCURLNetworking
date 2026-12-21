@@ -509,5 +509,5 @@
 - **New review points (2026-12-21):** none on #28 or #29.
 - **Done:** 18 of the 24 C++ Sonar findings, one swapped for another (`S6494` snprintf became `S6185`, which needs C++20), 5 are callback signatures fixed by libcurl and Node-API; HC5; X11 (`verify-ios/unit.sh`, local server by default, `CYL_TEST_LIVE=1` for the internet; plain `swift test` now needs the server or that variable); B8-iOS (both bugs reproduced, then fixed); B4 custom CA, public key pinning, proxy and Thread Sanitizer (0 warnings). HarmonyOS: `host-check.sh` 12/12 and DevEco compile of `cyl_curl.har`.
 - **B9 correction / 更正:** the earlier "every TLS case fails on iOS 26.1" did not reproduce on a fresh 26.1 simulator. Only `testProxyWithWKWebView` fails there (the server receives the SNI, no request; 60 s timeout); `verify-ios/run.sh` passes fully on 27.2. Cause not established. / 全新 26.1 模拟器上只有 WKWebView 代理用例失败，27.2 全部通过，原因未确定。
-- **Not done:** HTTP/3 (needs B3, an HTTP/3 libcurl), HarmonyOS device tests (no emulator target; needs DevEco's GUI).
+- **Not done:** HTTP/3 (needs B3, an HTTP/3 libcurl), HarmonyOS device tests (the emulator reports "No enough space to start": the volume with its images has 11 GiB free).
 - **Status / 状态:** 75. Every planned item is done or has a stated reason; the two above are open.
