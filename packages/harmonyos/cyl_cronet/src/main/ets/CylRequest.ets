@@ -18,7 +18,7 @@ export class CylRequestBody {
       const encoded: Uint8Array = new util.TextEncoder().encodeInto(content);
       const copy = new Uint8Array(encoded.byteLength);
       copy.set(encoded);
-      return new CylRequestBody(contentType, copy.buffer);
+      return new CylRequestBody(contentType, copy.buffer as ArrayBuffer);
     }
     return new CylRequestBody(contentType, content);
   }
