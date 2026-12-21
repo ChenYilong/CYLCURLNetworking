@@ -494,3 +494,12 @@
   Left, with reasons: `c:S995` on the JNI `jclass` parameter (6: the type is fixed by jni.h; 1 reported on the new pull request, 5 on unchanged lines); `swift:S1075` in `TestFixtures.swift` (9: test values in one file, live hosts overridable) and on the `"/"` log fallback in `CYLCurlProtocol` (1); `swift:S1133` (1: a reminder on a public Objective-C selector kept for EMASCurl parity).
 - **Tests:** iOS libcurl 21/21 and Cronet 4/4 (some libcurl runs failed with `-1001` connect timeouts to public hosts first; #22 raises the test timeout); Android libcurl engine 11/11 on the host's libcurl; no device or emulator run.
 - **Merge order with #22:** it adds `CYLCurlConfiguration.default()` calls and edits the same two test files; the second to merge uses `defaultConfiguration()`.
+
+## TODO (2026-12-21): shared CI gap, pull request checks
+
+- **Prompt (verbatim) / 原文:** "Investigate and fix the shared CI gap in CYLCURLNetworking (ChenYilong/CYLCURLNetworking), shared between the iOS and Android sides. […] Then implement the fix on a new branch, run what you can locally, open a PR, and own that PR until it is ready to merge."
+- **中文:** 调查并修复 iOS、Android 与共享代码的 CI 缺口，新建分支和 PR，并负责到可合并。
+- **Gap:** the only check on a pull request was SonarCloud (static analysis).
+- **Fix:** `.github/workflows/ci.yml` (scripts job including HarmonyOS `host-check.sh`; Android job); documents updated. Still local only: iOS, Cronet, emulator, DevEco.
+- **Rubric:** 100 = every platform's code is built or tested on each pull request. 60 = the Linux-runnable checks run and pass on each pull request.
+- **Status / 状态:** 60; the rest needs a macOS runner or an emulator job (tracked in the follow-up pull request).
