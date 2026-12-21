@@ -87,6 +87,7 @@ void Perform(Call *call) {
         call->error = "curl_easy_init failed";
         return;
     }
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     char error[CURL_ERROR_SIZE] = {0};
     struct curl_slist *header_list = nullptr;
     struct curl_slist *connect_to_list = nullptr;
@@ -105,7 +106,6 @@ void Perform(Call *call) {
     // HTTPDNS: connect to the mapped address on any port, also after a redirect; Host, SNI and the certificate keep the name.
     if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");

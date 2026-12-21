@@ -222,6 +222,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         cyl_throw(env, "curl_easy_init failed");
         return NULL;
     }
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     char error[CURL_ERROR_SIZE] = {0};
     cyl_buffer received_headers = {0};
     cyl_buffer received_body = {0};
@@ -235,7 +236,6 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     if (!cyl_string_list(env, headers, &header_list)) goto release;
 
     curl_easy_setopt(curl, CURLOPT_URL, url_chars);
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     cyl_set_options(curl, handle);
