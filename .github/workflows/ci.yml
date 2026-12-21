@@ -24,7 +24,7 @@ jobs:
         run: |
           mapfile -t files < <(git ls-files 'scripts/*.sh' 'scripts/**/*.sh')
           for file in "${files[@]}"; do bash -n "$file"; done
-          shellcheck -S error "${files[@]}"
+          shellcheck -S warning "${files[@]}"
       - name: Python scripts compile
         run: git ls-files -z 'scripts/*.py' 'scripts/**/*.py' | xargs -0 python3 -I -m py_compile
       - name: The version floor passes at the floor and fails below it
@@ -33,20 +33,16 @@ jobs:
           export CYL_FLOOR_PODSPEC_URL="file://$RUNNER_TEMP/podspec"
           python3 -I scripts/release/check-version-floor.py 1.2.3
           if python3 -I scripts/release/check-version-floor.py 1.2.2; then echo "1.2.2 must fail"; exit 1; fi
-      - name: One version everywhere (rewriting the current version changes nothing)
+      - name: One version everywhere (bump.py --check at the plugin's top-level version)
         run: |
-          version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' .claude-plugin/plugin.json)
-          python3 -I scripts/release/bump.py "$version"
-          git diff --exit-code
+          version=$(sed -n 's/^  "version": "\(.*\)".*/\1/p' .claude-plugin/plugin.json)
+          python3 -I scripts/release/bump.py --check "$version"
 
-      # Present once the HarmonyOS parity change (#25) is merged; skipped before that.
       - uses: actions/setup-node@v5
-        if: hashFiles('scripts/verify-harmonyos/host-check.sh') != ''
         with:
           node-version: '24'
           package-manager-cache: false
       - name: HarmonyOS static checks and Node-API bridge on the host's libcurl (host-check.sh)
-        if: hashFiles('scripts/verify-harmonyos/host-check.sh') != ''
         run: |
           sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
           npm install -g --ignore-scripts typescript@5.9.3
