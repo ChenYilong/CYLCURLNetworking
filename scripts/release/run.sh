@@ -18,7 +18,7 @@ maven=Binaries/android/maven/io/github/chenyilong
 case $step in
 prepare)
   : "${JAVA_HOME:?}" "${ANDROID_HOME:?}" "${GRADLE:?}"
-  [ ! -e "$maven/cyl-curl-networking-cronet/$version" ] || { echo "$version is already published in Binaries/"; exit 1; }
+  [[ ! -e "$maven/cyl-curl-networking-cronet/$version" ]] || { echo "$version is already published in Binaries/"; exit 1; }
   python3 -I "$root/scripts/release/bump.py" "$version"
   # Gradle fails on the ._* files of an exFAT volume, so build from a copy and bring the artifacts back.
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
@@ -41,18 +41,18 @@ prepare)
   echo "prepared $version: review, update CHANGELOG.md, run the verify scripts, merge to master"
   ;;
 publish)
-  [ "$(git branch --show-current)" = master ] || { echo "publish from master"; exit 1; }
-  [ -z "$(git status --porcelain)" ] || { echo "the tree is not clean"; exit 1; }
+  [[ "$(git branch --show-current)" = master ]] || { echo "publish from master"; exit 1; }
+  [[ -z "$(git status --porcelain)" ]] || { echo "the tree is not clean"; exit 1; }
   git fetch -q origin
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "master differs from origin"; exit 1; }
-  [ -z "$(git tag -l "$version")" ] || { echo "tag $version exists; release a new version instead"; exit 1; }
+  [[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ]] || { echo "master differs from origin"; exit 1; }
+  [[ -z "$(git tag -l "$version")" ]] || { echo "tag $version exists; release a new version instead"; exit 1; }
   grep -q "\"version\": \"$version\"" packages/react-native/package.json
   grep -q "\"version\": \"$version\"" .claude-plugin/plugin.json || { echo "plugin.json is not at $version"; exit 1; }
   grep -qF "This skill describes version $version" skills/cylcurlnetworking/SKILL.md || { echo "the skill is not at $version"; exit 1; }
-  [ -e "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" ]
+  [[ -e "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" ]]
   notes=$(mktemp /tmp/cylrelease-notes.XXXXXX)
   awk -v v="## $version" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$notes"
-  [ -s "$notes" ] || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
+  [[ -s "$notes" ]] || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
   for package in react-native miniprogram; do
     rsync -a --exclude '._*' --exclude node_modules "packages/$package/" "$work/$package/"
@@ -64,7 +64,7 @@ publish)
   assets=("$work"/*.tgz "$work/cyl-curl-networking-$version.har")
   printf 'release %s from %s\n' "$version" "$(git rev-parse --short HEAD)"
   printf 'asset %s\n' "${assets[@]##*/}"
-  if [ "${3:-}" != --yes ]; then echo "dry run: add --yes to tag and publish"; exit 0; fi
+  if [[ "${3:-}" != --yes ]]; then echo "dry run: add --yes to tag and publish"; exit 0; fi
   git tag -a "$version" -m "$version"
   git push -q https://github.com/ChenYilong/CYLCURLNetworking.git "refs/tags/$version"
   gh release create "$version" "${assets[@]}" --repo ChenYilong/CYLCURLNetworking --title "$version" \

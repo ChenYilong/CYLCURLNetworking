@@ -18,13 +18,13 @@ project="$work/packages/harmonyos"
 mkdir -p "$project/hvigor" "$project/AppScope/resources/base/element" "$project/AppScope/resources/base/media"
 rsync -a --exclude '._*' "$repo/packages/harmonyos/cyl_cronet" "$repo/packages/harmonyos/cyl_curl" "$project/"
 modules=(cyl_cronet)
-if [ -d "$repo/Binaries/harmonyos/libcurl" ]; then
+if [[ -d "$repo/Binaries/harmonyos/libcurl" ]]; then
   mkdir -p "$work/Binaries/harmonyos"
   rsync -a --exclude '._*' "$repo/Binaries/harmonyos/libcurl" "$work/Binaries/harmonyos/"
   # The documented way to package a third-party .so; the owner confirms whether the IMPORTED target alone is enough.
   for abi_dir in "$repo"/Binaries/harmonyos/libcurl/*/; do
     abi=$(basename "$abi_dir")
-    [ "$abi" = include ] && continue
+    [[ "$abi" = include ]] && continue
     mkdir -p "$project/cyl_curl/libs/$abi"
     cp "$abi_dir/libcylcurl.so" "$project/cyl_curl/libs/$abi/"
   done
@@ -34,7 +34,7 @@ else
 fi
 
 signing=""; signing_ref=""
-if [ -n "${CYL_HARMONY_SIGNING:-}" ]; then
+if [[ -n "${CYL_HARMONY_SIGNING:-}" ]]; then
   signing=$(cat "$CYL_HARMONY_SIGNING"); signing_ref=', "signingConfig": "default"'
 fi
 module_json=""
@@ -58,9 +58,9 @@ printf '\x89PNG\r\n\x1a\n' > AppScope/resources/base/media/icon.png
 hvigorw="$deveco/tools/hvigor/bin/hvigorw"
 ohpm="$deveco/tools/ohpm/bin/ohpm"
 
-if [ -z "$target" ]; then
+if [[ -z "$target" ]]; then
   echo '{ "modelVersion": "5.0.0", "dependencies": {} }' > oh-package.json5
-  if [ "${#modules[@]}" -gt 1 ]; then "$ohpm" install --all; fi  # cyl_curl has file: dependencies
+  if [[ "${#modules[@]}" -gt 1 ]]; then "$ohpm" install --all; fi  # cyl_curl has file: dependencies
   for m in "${modules[@]}"; do
     "$hvigorw" --no-daemon --mode module -p "module=$m@default" -p product=default assembleHar
   done
@@ -90,7 +90,7 @@ cleanup() {
   "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-if [ -z "${CYL_SERVER_IP:-}" ]; then
+if [[ -z "${CYL_SERVER_IP:-}" ]]; then
   for port in 18443 18444; do "$hdc" -t "$target" rport "tcp:$port" "tcp:$port"; done
 fi
 cd "$project"
@@ -100,7 +100,8 @@ ca_pem=$(awk '{ printf "%s\\n", $0 }' "$work/certs/ca.pem")
 echo '{ "modelVersion": "5.0.0", "dependencies": {}, "devDependencies": { "@ohos/hypium": "1.0.21" } }' > oh-package.json5
 
 scaffold() { # <module> <suite source>: the hypium entry files of one module's ohosTest
-  local m=$1 dir="$project/$1/src/ohosTest"
+  local m=$1 source=$2
+  local dir="$project/$1/src/ohosTest"
   mkdir -p "$dir/ets/test" "$dir/ets/testability" "$dir/ets/testrunner"
   cat > "$dir/module.json5" <<JSON
 { "module": { "name": "${m}_test", "type": "feature", "deviceTypes": [ "default", "tablet", "2in1" ],
@@ -109,10 +110,10 @@ scaffold() { # <module> <suite source>: the hypium entry files of one module's o
       "description": "test", "label": "test", "launchType": "singleton" } ] } }
 JSON
   cp "$here/EngineTests.ets" "$dir/ets/test/EngineTests.ets"
-  cp "$here/$2" "$dir/ets/test/Suite.ets"
+  cp "$here/$source" "$dir/ets/test/Suite.ets"
   # A module's ohosTest imports the module itself by path, not by its own package name (which may not resolve).
   local own=cyl-curl-networking
-  [ "$m" = cyl_curl ] && own=cyl-curl-networking-engine-curl
+  [[ "$m" = cyl_curl ]] && own=cyl-curl-networking-engine-curl
   sed -i.bak "s|from '$own';|from '../../../../Index';|" "$dir/ets/test/EngineTests.ets" "$dir/ets/test/Suite.ets"
   rm -f "$dir/ets/test/"*.bak
   printf "import suite from './Suite';\nexport default function testsuite(): void {\n  suite();\n}\n" > "$dir/ets/test/List.test.ets"
@@ -149,7 +150,7 @@ export default class OpenHarmonyTestRunner implements TestRunner {
 ETS
 }
 for m in "${modules[@]}"; do
-  suite=RcpList.test.ets; [ "$m" = cyl_curl ] && suite=CurlList.test.ets
+  suite=RcpList.test.ets; [[ "$m" = cyl_curl ]] && suite=CurlList.test.ets
   scaffold "$m" "$suite"
 done
 "$ohpm" install --all
