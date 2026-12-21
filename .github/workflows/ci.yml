@@ -49,7 +49,7 @@ jobs:
         if: hashFiles('scripts/verify-harmonyos/host-check.sh') != ''
         run: |
           sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
-          npm install -g typescript
+          npm install -g --ignore-scripts typescript@5.9.3
           scripts/verify-harmonyos/host-check.sh
 
   android:
@@ -61,7 +61,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
       - name: libcurl headers
