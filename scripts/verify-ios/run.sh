@@ -21,7 +21,9 @@ xcrun simctl keychain "$udid" add-root-cert ca.pem
 
 python3 "$here/server.py" 18443 leaf.pem leaf.key server.log &
 server=$!
-trap 'kill $server' EXIT
+python3 -I "$here/httpbin.py" 8080 & # CYLCurlTests' hosts (TestFixtures.swift)
+httpbin=$!
+trap 'kill $server $httpbin 2>/dev/null' EXIT
 
 cd repo
 status=0

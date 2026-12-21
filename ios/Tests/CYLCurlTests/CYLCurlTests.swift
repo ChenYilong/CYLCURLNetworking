@@ -212,6 +212,54 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertFalse(holds(first))
         HTTPCookieStorage.shared.cookies(for: target)?.filter { $0.name == name }.forEach(HTTPCookieStorage.shared.deleteCookie)
     }
+    /// [EN] Status of `url` through a session with this configuration, or the negative error code.
+    /// [CN] 按此配置请求 `url`，返回状态码；失败时返回负的错误码。
+    func status(_ url: URL, _ configuration: CYLCurlConfiguration) -> Int {
+        let session = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: session, with: configuration)
+        let done = expectation(description: url.absoluteString)
+        nonisolated(unsafe) var status = 0
+        URLSession(configuration: session).dataTask(with: url) { _, response, error in
+            status = (response as? HTTPURLResponse)?.statusCode ?? (error as NSError?)?.code ?? 0
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 45)
+        return status
+    }
+    final class Loopback: NSObject, CYLCurlProtocolDNSResolver {
+        static func resolveDomain(_: String) -> String? { "127.0.0.1" }
+    }
+    /// [EN] `verify-ios/server.py` with the throwaway root of `make-cert.sh` (unit.sh). [CN] 本机 TLS 服务器与临时根证书。
+    func testCustomCAAndPublicKeyPinning() throws {
+        let folder = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(folder == nil, "needs the TLS server of scripts/verify-ios/unit.sh")
+        let url = URL(string: "https://api.cyl.test:18443/tls")!
+        func configured(ca: Bool, pin: String? = nil) -> CYLCurlConfiguration {
+            let configuration = Self.patient()
+            configuration.dnsResolver = Loopback.self
+            configuration.cacheEnabled = false
+            if ca { configuration.caFilePath = folder! + "/ca.pem" }
+            if let pin { configuration.publicKeyPinningKeyPath = folder! + "/" + pin }
+            return configuration
+        }
+        XCTAssertLessThan(status(url, configured(ca: false)), 0, "an unknown root must be refused")
+        XCTAssertEqual(status(url, configured(ca: true)), 200)
+        XCTAssertEqual(status(url, configured(ca: true, pin: "leaf.pub")), 200)
+        // The root's key is not the server's key: the pin must refuse the connection.
+        try Data(contentsOf: URL(fileURLWithPath: folder! + "/ca.pem")).write(to: URL(fileURLWithPath: folder! + "/wrong.pub"))
+        XCTAssertLessThan(status(url, configured(ca: true, pin: "wrong.pub")), 0, "another key must be refused")
+    }
+    /// [EN] The local server answers a proxy request, so a name that does not resolve gets a response through it.
+    /// [CN] 本机服务器可当代理应答：解析不了的域名经代理也能得到响应。
+    func testProxyServer() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let url = URL(string: "http://nonexistent.invalid/headers")!
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        XCTAssertLessThan(status(url, configuration), 0)
+        configuration.proxyServer = "http://127.0.0.1:\(Fixtures.httpbin.port!)"
+        XCTAssertEqual(status(url, configuration), 200)
+    }
     func testCancel() {
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: Self.patient())
