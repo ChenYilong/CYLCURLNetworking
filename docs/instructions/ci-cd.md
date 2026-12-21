@@ -1,6 +1,6 @@
 # CI and CD (tag: `ci-cd`)
 
-**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. The only workflow is `publish-registries.yml` (publishes a release); no workflow builds or tests. SonarCloud analyzes pull requests.
+**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. `publish-registries.yml` publishes a release; `ci.yml` runs on every pull request on Linux: shellcheck and compile of `scripts/`, the version-floor script, the one-version check (`bump.py --check`), HarmonyOS `verify-harmonyos/host-check.sh`, and the Android unit tests (`:cylnetworking`, and `:cylnetworking-curl` through `verify-android/curl-host.sh`). It does not cover iOS (simulator, live hosts), Cronet, the Android emulator or HarmonyOS: those stay local. SonarCloud analyzes pull requests.
 
 When a task needs build or test results, use these in order; GitHub CI is the last choice (owner, 2026-12-01):
 
