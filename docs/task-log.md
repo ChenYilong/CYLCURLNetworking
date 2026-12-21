@@ -499,3 +499,11 @@
 - **Rubric:** 100 = every item is done with evidence. 60 = every item an agent can do on this Mac is done or has a stated blocker.
 - **Done (2026-12-21, macOS):** #26 merged; #29 tracks the rest. HarmonyOS: ArkTS compile of both HARs and libcurl build, after fixing 2 compile errors and a local-path leak; `host-check.sh` runs on macOS (addon 12/12). Android: `verify-android/run.sh` passed on an API 35 arm64 emulator with NDK 27.2.12479018. iOS: `CYLCurlTests` 21/21 on an iOS 27.2 simulator. 29 shell Sonar findings fixed. Versions: macOS 27.3 (arm64), Xcode 27.2, DevEco Studio 6.0.1, JDK 17.0.21 (x86_64), Gradle 8.14.3.
 - **Status / 状态:** TODO (50). Not attempted: X11, B4, the 24 C++ Sonar findings. Blocked: B9 (on iOS 26.1 every `verify-ios` TLS case fails with `ERR_CERT_AUTHORITY_INVALID`), HarmonyOS device tests (the emulator did not start from the command line). Also open: larger and owner items (#29).
+
+## TODO (2026-12-21): work the list on pull request 29
+
+- **Prompt (verbatim) / 原文:** "[…] Keep working the to-do list on #29: start with the 24 C++ Sonar findings, then X11, B4, HC5, B8-iOS, and anything else that does not need the owner. First re-check #28, #29 and review comments for new points and add them to the list. Keep #29 a draft, keep CI and Sonar green, tick items as done, and report what still needs the owner."
+- **中文:** 继续完成 #29 的待办：24 个 C++ Sonar 问题、X11、B4、HC5、B8-iOS 及其他不需要所有者的事项。
+- **Rubric:** 100 = every item an agent can do is done with evidence. 60 = C++ findings, X11, HC5 and B8-iOS done or blocked with a stated reason.
+- **New review points (2026-12-21):** none on #28 or #29.
+- **Status / 状态:** in progress.

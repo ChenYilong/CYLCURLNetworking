@@ -6,6 +6,7 @@ set(CYL_LIBCURL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../Binaries/harm
 add_library(cylcurl SHARED IMPORTED)
 set_target_properties(cylcurl PROPERTIES IMPORTED_LOCATION "${CYL_LIBCURL_DIR}/${OHOS_ARCH}/libcylcurl.so")
 add_library(cylcurlnapi SHARED cyl_curl_napi.cpp)
+target_compile_features(cylcurlnapi PRIVATE cxx_std_17)
 target_include_directories(cylcurlnapi PRIVATE "${CYL_LIBCURL_DIR}/include")
 # The OpenHarmony toolchain passes --gcc-toolchain, which clang reports as unused: not a finding in this code.
 target_compile_options(cylcurlnapi PRIVATE -Wall -Wextra -Werror -Wno-unused-command-line-argument)
