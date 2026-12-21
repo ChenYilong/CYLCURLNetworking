@@ -8,6 +8,7 @@ Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet pla
 
 ```sh
 scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测试根证书 / gets a test root certificate
+scripts/verify-ios/unit.sh <your booted simulator UDID>  # libcurl 引擎测试，本机服务器 / libcurl engine tests, local server
 ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
 scripts/verify-flutter/run.sh <your booted simulator UDID>
 scripts/verify-react-native/run.sh <your booted simulator UDID>
@@ -36,5 +37,5 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | iOS 27.2 simulator | `verify-ios` 通过，含 `URLRequestConvertible` 用例 / passed, with the `URLRequestConvertible` case |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |
-| 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 15 tests, 1 skipped (needs internet), also with Thread Sanitizer |
+| 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 25 tests (15 `CYLCurlTests`, 10 protocol), 1 skipped (needs internet), also with Thread Sanitizer; `CYL_TEST_LIVE=1`: 25 tests, 3 skipped |
 | 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
