@@ -1,5 +1,17 @@
 # Task log
 
+## TODO (2026-12-21): OkHttp-style client for React Native, Flutter and the mini program (static code, owner verifies)
+
+- **Context:** branch `feat/rn-flutter-mp-engines` from `master` (576267b; #24 merged as 9fbfd66, #25 as 576267b). macOS 12 Intel: no Flutter or Dart, no RN Gradle plugin, no Xcode 26, no WeChat DevTools.
+- **Prompt (verbatim) / 原文:** "静态编写代码，等符合测试条件时一次性测试。一次性交付合适session进行测试任务。无须等待ci结果，无须等待其他session处理。代码编写优先，测试 CI放最后统一 dry-run the release script for 处理。请advisor制定测试条件满足的标准，并请sonnet执行代码编写与测试任务。继续:能做的是把这些平台的代码也静态写出来,但全是标记未验证 静态编写代码完成我手动验证" (platforms chosen: React Native, Flutter, WeChat mini program, "Windows / other (new)"; test hand-off: handoff doc plus compile checks)
+- **Prompt (English):** Write the code statically, test once at the end, hand the test to a suitable session, do not wait for CI or other sessions, code first and tests and CI last, dry-run the release script, the advisor sets the readiness criteria and Sonnet writes and tests. Write the code for the other platforms too, all marked unverified; the owner verifies by hand.
+- **Rubric:** 100 = every command in the hand-off table of [Test-Handoff.md](Test-Handoff.md) passes on the owner's machines. 90 = API from the Android public source, additive only, complete code with no silent stubs, the checks that run here pass, every unverified item marked in the docs and CHANGELOG, exact commands in Test-Handoff.md. 60 = the JS and Dart clients written.
+- **Done:** React Native `createClient` (`src/client.ts`, 8 tests with a fake transport, Android Kotlin module behind `-PcylEnginesVersion`, iOS Swift/ObjC bridge and `Package.engines.swift`); mini program `CylHttpClient` (`client.js`, types, 9 tests with a mocked `wx`); Flutter `CylHttpClient` (`lib/cyl_http_client.dart`, 6 tests, Android handler behind `-PcylEnginesVersion`, iOS handler and `Package.engines.swift`); docs, CHANGELOG, Test-Handoff.md. Host-mapping rules are the same as Android and HarmonyOS.
+- **Evidence:** `tsc` strict (against a stub of `react-native`) clean; `node --test` 11 (RN) and 9 (mini program) pass. Release dry run in a scratch worktree: `check-version-floor.py 1.101.2` ok (the next release must be >= 1.101.2, 0.3.0 is refused); `bump.py 1.101.2` then `--check` rc 0, only listed files changed; nothing published.
+- **Not done / unverified:** Dart tests never run; Kotlin and Swift bridges never compiled; possible duplicate classes between `cyl-curl-networking-cronet` and the engine artifacts; iOS has no response headers, URL or protocol and cancel takes effect when the engine returns. "Windows / other (new)" named no platform or stack, so no code was written for it: it needs a name and a stack.
+- **Status:** TODO (90 by the rubric; 100 needs the owner's compile and run checks).
+- **Round 2 outcome (#24, #25, #26):** #24 merged as `9fbfd66`, #25 merged as `576267b` (the 2026-12-18 HarmonyOS entry stays TODO at 90). #26 (local branch `fix/pr26-review`, commit `3304bcd`) is not pushed: the `gh` token lacks the `workflow` scope (`gh auth refresh -h github.com -s workflow`), and its SonarCloud failure is not yet explained.
+
 ## TODO (2026-12-18): HarmonyOS parity with the switchable-engine API (static code, owner verifies)
 
 - **Context:** branch `claude/harmonyos-parity-179755311026327` from `master` (4135ac9). No HarmonyOS pull request existed; the owner asked to open one. Linux machine: no DevEco Studio, no HarmonyOS SDK or emulator, so every line is written statically and marked unverified.

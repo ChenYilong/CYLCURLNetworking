@@ -1,0 +1,109 @@
+package com.chenyilong.cyl_cronet
+
+import com.chenyilong.cylnetworking.CYLCall
+import com.chenyilong.cylnetworking.CYLCallback
+import com.chenyilong.cylnetworking.CYLHttpClient
+import com.chenyilong.cylnetworking.CYLNetworkEngine
+import com.chenyilong.cylnetworking.CYLOkHttpEngine
+import com.chenyilong.cylnetworking.CYLRequest
+import com.chenyilong.cylnetworking.CYLRequestBody
+import com.chenyilong.cylnetworking.CYLResponse
+import com.chenyilong.cylnetworking.cronet.CYLCronetEngine
+import com.chenyilong.cylnetworking.curl.CYLCurlEngine
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * UNVERIFIED (not compiled): the `cyl_http_client` channel of `CylHttpClient` (lib/cyl_http_client.dart), over
+ * `io.github.chenyilong:cyl-curl-networking` and its engines. Compiled in only with the Gradle property
+ * `cylEnginesVersion` (see android/build.gradle.kts). The Cronet engine sends through `CYLCronet`: call
+ * `CylCronet.start()` first.
+ */
+class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
+    private val channel = MethodChannel(messenger, "cyl_http_client").also { it.setMethodCallHandler(this) }
+    private val main = Handler(Looper.getMainLooper())
+    private val clients = ConcurrentHashMap<Int, CYLHttpClient>()
+    private val calls = ConcurrentHashMap<Int, CYLCall>()
+    private val nextClient = AtomicInteger(1)
+
+    fun dispose() = channel.setMethodCallHandler(null)
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "newClient" -> newClient(call, result)
+                "execute" -> execute(call, result)
+                "cancel" -> {
+                    calls[call.argument<Int>("callId")]?.cancel()
+                    result.success(null)
+                }
+                "closeClient" -> {
+                    clients.remove(call.argument<Int>("clientId"))
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        } catch (e: IllegalArgumentException) {
+            result.error("invalid_argument", e.message, null)
+        } catch (e: LinkageError) {
+            result.error("unsupported", e.message, null) // the engine artifact is not in the app
+        }
+    }
+
+    private fun newClient(call: MethodCall, result: MethodChannel.Result) {
+        val mappings = call.argument<Map<String, String>>("hostMappings") ?: emptyMap()
+        val engine: CYLNetworkEngine = when (val name = call.argument<String>("engine") ?: "default") {
+            "default", "okhttp" -> CYLOkHttpEngine()
+            "libcurl" -> CYLCurlEngine(hostMappings = mappings)
+            "cronet" -> CYLCronetEngine()
+            else -> throw IllegalArgumentException("unknown engine $name")
+        }
+        val client = CYLHttpClient.Builder()
+            .engine(engine)
+            .connectTimeout((call.argument<Number>("connectTimeoutMs") ?: 10_000).toLong(), TimeUnit.MILLISECONDS)
+            .followRedirects(call.argument<Boolean>("followRedirects") ?: true)
+            .build()
+        val id = nextClient.getAndIncrement()
+        clients[id] = client
+        result.success(id)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun execute(call: MethodCall, result: MethodChannel.Result) {
+        val client = clients[call.argument<Int>("clientId")] ?: return result.error("not_started", "unknown client", null)
+        val callId = call.argument<Int>("callId")!!
+        val builder = CYLRequest.Builder().url(call.argument<String>("url")!!)
+        (call.argument<List<List<String>>>("headers") ?: emptyList()).forEach { builder.addHeader(it[0], it[1]) }
+        val body = call.argument<ByteArray>("body")?.let { CYLRequestBody(null, it) }
+        val cylCall = client.newCall(builder.method(call.argument<String>("method")!!, body).build())
+        calls[callId] = cylCall
+        cylCall.enqueue(object : CYLCallback {
+            override fun onFailure(call: CYLCall, e: IOException) {
+                calls.remove(callId)
+                main.post { result.error(if (call.isCanceled()) "canceled" else "network", e.message ?: "request failed", null) }
+            }
+
+            override fun onResponse(call: CYLCall, response: CYLResponse) {
+                calls.remove(callId)
+                main.post { result.success(response.toMap()) }
+            }
+        })
+    }
+
+    private fun CYLResponse.toMap() = mapOf(
+        "code" to code,
+        "message" to message,
+        "url" to url,
+        "protocol" to protocol,
+        "engine" to engine,
+        "headers" to headers.map { (name, value) -> listOf(name, value) },
+        "body" to body.bytes(),
+    )
+}

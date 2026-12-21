@@ -25,3 +25,24 @@ console.log(r.status, r.bodyBase64);
 - 包里的 `cyl-curl-networking-react-native.podspec` 只是占位：React Native CLI 找到它才认为这个包有 iOS 代码。 / The `.podspec`
   is only a marker: React Native's CLI needs the file to find the iOS code.
 - 原生模块未链接时抛错，重新构建 App。 / An unlinked module throws; rebuild the app.
+
+## OkHttp 风格客户端（未验证） / OkHttp-style client (UNVERIFIED)
+
+与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。JS 部分有 8 个单元测试（假传输层），**原生桥没有编译过**。
+Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. The JS part has 8 unit tests (fake transport); **the native bridges were never compiled.**
+
+```ts
+import { createClient } from 'cyl-curl-networking-react-native';
+
+const client = createClient({ engine: 'libcurl', hostMappings: { 'api.example.com': '203.0.113.10' }, callTimeoutMs: 15000 });
+const call = client.newCall({ url: 'https://api.example.com/x', method: 'PUT', headers: [['Content-Type', 'text/plain']], body: 'hi' });
+const r = await call.execute();   // call.cancel() ; a call runs once
+console.log(r.code, r.engine, r.protocol, r.text());
+await client.close();
+```
+
+- 引擎 / engines: `default`, `okhttp`, `libcurl`, `cronet` (Android: all three; iOS: only the package trait's engine, others reject with `unsupported`).
+- 错误码 / error codes: `invalid_argument`, `not_started`, `network`, `canceled`, `timeout`, `already_executed`, `unsupported`.
+- Android 开启 / enable on Android: Gradle property `-PcylEnginesVersion=<version>` (the `cyl-curl-networking*` artifacts are not released in 0.3.0; use `mavenLocal` from `android/` meanwhile). 没设置时 `createClient` 抛 `unsupported`。 / Without it `createClient` throws `unsupported`. Possible duplicate classes with the existing `cyl-curl-networking-cronet` dependency: unverified.
+- iOS 开启 / enable on iOS: copy `ios/Package.engines.swift` over `ios/Package.swift` (commit pin, Swift tools 6.1). iOS 限制 / limits: no response headers, final URL or protocol (`CYLNetworkEngine.data(for:)` returns only body and status); cancel takes effect when the engine returns.
+- 主机映射规则与 Android、鸿蒙一致 / host-mapping rules equal Android and HarmonyOS (`checkHostMappings`).

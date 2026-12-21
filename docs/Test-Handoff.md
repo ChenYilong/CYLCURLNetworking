@@ -16,6 +16,25 @@ scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an 
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
 
+## 交付给人工的验证 / Hand-off for manual verification (React Native, Flutter, mini program)
+
+静态写成，只跑了下面标 ✔ 的；其余由你在装了对应工具链的机器上执行。 / Written statically; only ✔ ran. The rest runs on a machine with the toolchain. 100 = every command below passes.
+
+| 平台 / Platform | 命令 / Command (macOS or Linux) | PowerShell (Windows) | 状态 / State |
+|:---|:---|:---|:---|
+| React Native JS | `cd packages/react-native && npm install && npm test` | same | ✔ 11 tests (tsc against a stub of `react-native`) |
+| Mini program | `cd packages/miniprogram && npm test` | same | ✔ 9 tests (mocked `wx`) |
+| Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | same | 未跑 / not run |
+| RN Android native | `scripts/verify-react-native/run.sh` builds the example; add `cylEnginesVersion=<ver>` to that app's `android/gradle.properties` first, then `./gradlew assembleDebug` in its `android/` | same line in `gradle.properties`, then `.\gradlew.bat assembleDebug` | 未编译 / not compiled |
+| Flutter Android native | add `cylEnginesVersion=<ver>` to `packages/flutter/cyl_cronet/example/android/gradle.properties`, then `cd packages/flutter/cyl_cronet/example && flutter build apk` | same | 未编译 / not compiled |
+| RN iOS native | copy `ios/Package.engines.swift` over `ios/Package.swift`, then `scripts/verify-react-native/run.sh <simulator UDID>` | macOS only | 未编译 / not compiled |
+| Flutter iOS native | copy `ios/cyl_curl_networking/Package.engines.swift` over `Package.swift`, then `scripts/verify-flutter/run.sh <simulator UDID>` | macOS only | 未编译 / not compiled |
+| Mini program in WeChat | open `packages/miniprogram` in WeChat DevTools and call `new CylHttpClient().newCall(...)` | same | 未跑 / not run |
+
+`<ver>`: the engine artifacts are not in release 0.3.0; publish them from `android/` to `mavenLocal` first (see [Network-Engines-Android.md](Network-Engines-Android.md)). 同样 iOS 要提交固定的 revision。 / iOS pins a commit.
+
+“Windows / other” 没有指定平台和技术栈，没有为它写代码。 / "Windows / other" named no platform or stack, so no code was written for it.
+
 ## Demo
 
 `CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` 通过 SPM 按版本号引用已发布的包（`verify-ios` 在副本里换成本地包），直接在 Xcode 里运行。`verify-ios` 会构建它并

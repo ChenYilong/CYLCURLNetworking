@@ -86,4 +86,10 @@ function _reset() {
   warned = false;
 }
 
-module.exports = { start, setHostMappings, request, _reset };
+const client = require('./client');
+
+module.exports = {
+  start, setHostMappings, request, _reset,
+  CylHttpClient: client.CylHttpClient, CylCall: client.CylCall, CylIOException: client.CylIOException,
+  checkHostMappings: client.checkHostMappings,
+};

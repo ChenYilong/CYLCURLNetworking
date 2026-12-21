@@ -19,3 +19,23 @@ const r = await cronet.request('https://api.example.com/ping'); // r.body: Array
 - 错误码：`not_started`（未 `start`）、`network`。 / Those are the error codes.
 
 测试 / tests: `cd packages/miniprogram && npm test`
+
+## OkHttp 风格客户端（未验证） / OkHttp-style client (UNVERIFIED)
+
+与其他平台同形；只有 `wx.request` 一个引擎。只用模拟的 `wx` 测过（9 个测试含旧接口），**没在微信开发者工具里跑过**。
+Same shape as the other platforms; the only engine is `wx.request`. Tested against a mocked `wx` only (9 tests with the old API), **never run in WeChat DevTools**.
+
+```js
+const { CylHttpClient } = require('cyl-curl-networking-miniprogram');
+
+const client = new CylHttpClient({ callTimeoutMs: 15000 });
+const call = client.newCall({ url: 'https://api.example.com/x', method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+const r = await call.execute();   // call.cancel() aborts the wx request; a call runs once
+console.log(r.code, r.header('content-type'), r.text());
+```
+
+- `engine` 只能是 `default` 或 `wx`；`okhttp`、`libcurl`、`cronet` 抛 `unsupported`，`followRedirects: false` 同样（微信总是跟随）。 / Other engines and `followRedirects: false` throw `unsupported`.
+- `hostMappings` 先按其他平台的规则检查，再告警一次并忽略。 / Checked by the same rules, then ignored with one warning.
+- `callTimeoutMs` 到时 `abort()` 并以 `timeout` 失败；`connectTimeoutMs` 忽略。 / `callTimeoutMs` aborts; `connectTimeoutMs` is ignored.
+- `protocol` 为空，`engine` 为 `wx.request`。 / `protocol` is empty.
+- 错误码 / error codes: `invalid_argument`, `network`, `canceled`, `timeout`, `already_executed`, `unsupported`.

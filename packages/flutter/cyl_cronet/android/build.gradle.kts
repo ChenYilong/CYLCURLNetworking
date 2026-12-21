@@ -61,3 +61,16 @@ dependencies {
     val cylCronetVersion = "0.3.0"
     implementation("io.github.chenyilong:cyl-curl-networking-cronet:$cylCronetVersion")
 }
+
+// Optional, UNVERIFIED: the OkHttp-style client with switchable engines (the `cyl_http_client` channel). Set
+// `-PcylEnginesVersion=<version>` once `cyl-curl-networking` and its engines are released (or published to mavenLocal
+// from android/ in the CYLCURLNetworking repository). Without it nothing below is compiled.
+val cylEnginesVersion = findProperty("cylEnginesVersion") as String?
+if (cylEnginesVersion != null) {
+    android.sourceSets.getByName("main").java.srcDir("src/engines/kotlin")
+    dependencies {
+        implementation("io.github.chenyilong:cyl-curl-networking:$cylEnginesVersion")
+        implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:$cylEnginesVersion")
+        implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:$cylEnginesVersion")
+    }
+}
