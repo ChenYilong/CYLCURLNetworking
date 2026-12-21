@@ -1,9 +1,10 @@
 # HarmonyOS network engines / 鸿蒙网络引擎
 
-> **Status / 状态：unverified / 未验证。** [EN] Every file was written without DevEco Studio (2026-12-18): nothing here has
-> been compiled by the ArkTS compiler, run on an emulator or a device. Static checks that ran on Linux are listed under
-> "Verification". [CN] 全部代码在没有 DevEco Studio 的机器上静态编写（2026-12-18），未经 ArkTS 编译、未在模拟器或真机运行；
-> Linux 上已运行的静态检查见“验证”一节。
+> **Status / 状态：compiles, not yet run / 可编译，未运行。** [EN] Written without DevEco Studio (2026-12-18). On 2026-12-21
+> DevEco compiled and packaged both HARs, and `build-libcurl-harmonyos.sh` built libcurl for arm64-v8a and x86_64 (two
+> compile errors fixed). No engine has sent a request on an emulator or a device; the binary is not committed.
+> [CN] 代码在没有 DevEco Studio 的机器上编写（2026-12-18）。2026-12-21 用 DevEco 编译打包了两个 HAR，并编译出 arm64-v8a 与
+> x86_64 的 libcurl（修复两处编译错误）；两个引擎尚未在模拟器或真机发送过请求，二进制未提交。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`

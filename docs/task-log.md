@@ -497,4 +497,5 @@
 - **Prompt (verbatim) / 原文:** "Owner instruction (merging is authorized). […] Before merging, read the description, comments, reviews and review threads of every PR you merge […] After merging, create exactly ONE new branch and ONE PR to track everything left […] Then work through the to-do items on that branch. Keep the PR a DRAFT and do not merge it."
 - **中文:** 合并可合并的 PR；把所有遗留项汇总到唯一的跟踪分支和草稿 PR，并逐项完成。
 - **Rubric:** 100 = every item is done with evidence. 60 = every item an agent can do on this Mac is done or has a stated blocker.
-- **Status / 状态:** in progress.
+- **Done (2026-12-21, macOS):** #26 merged; #29 tracks the rest. HarmonyOS: ArkTS compile of both HARs and libcurl build, after fixing 2 compile errors and a local-path leak; `host-check.sh` runs on macOS (addon 12/12). Android: `verify-android/run.sh` passed on an API 35 arm64 emulator with NDK 27.2.12479018. iOS: `CYLCurlTests` 21/21 on an iOS 27.2 simulator. 29 shell Sonar findings fixed.
+- **Status / 状态:** 60; open: X11, B9, B4, HarmonyOS device tests, larger items and owner items (#29).

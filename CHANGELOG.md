@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[EN]** HarmonyOS: two compile errors fixed (`CylRequestBody.create`; the libcurl bridge's CMake flags).
+  **[CN]** 鸿蒙：修复两处编译错误（`CylRequestBody.create`、libcurl 桥接的 CMake 参数）。
+- **[EN]** libcurl engines (Android, HarmonyOS): running out of memory while building the header or host-mapping list now
+  fails the request instead of silently sending it without them.
+  **[CN]** libcurl 引擎（Android、鸿蒙）：构造请求头或域名映射列表时内存不足，现在让请求失败，不再静默丢弃。
 - The Claude plugin (`.claude-plugin/plugin.json`) and the skill carry the release version; a mirror tag must match it.
   插件与 skill 使用发布版本号，镜像标签必须一致。
 
@@ -28,8 +33,8 @@
 - **[EN]** HarmonyOS: `setHostMappings` and both engines' `hostMappings` now throw on an empty or `host:port` name, an address with a port, brackets or a zone id (`%`), as the Android libcurl engine does; the libcurl engine keeps the method of a PUT, PATCH or DELETE across a 307 or 308 redirect.
   **[CN]** 鸿蒙：`setHostMappings` 与两个引擎的 `hostMappings` 对空主机名、`host:port`、带端口/方括号/区域 ID（`%`）的地址会抛错，与 Android libcurl 引擎一致；libcurl 引擎在 307、308 跳转时保留 PUT、PATCH、DELETE 方法。
 - **[EN]** HarmonyOS: `CylHttpClient`, an OkHttp-style client whose engine is RCP (default) or libcurl
-  (`cyl-curl-networking-engine-curl`) ([docs](docs/Network-Engines-HarmonyOS.md)). Unverified: written without DevEco Studio.
-  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；未验证。
+  (`cyl-curl-networking-engine-curl`) ([docs](docs/Network-Engines-HarmonyOS.md)). Compiles with DevEco; not yet run.
+  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；可编译，尚未运行。
 
 ## 0.3.0 (2026-12-15)
 

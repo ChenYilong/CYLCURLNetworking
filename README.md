@@ -15,7 +15,7 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; iOS verified on a simulator through Swift Package Manager (React Native 0.87+; no CocoaPods) |
 | WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0` | local CONNECT proxy, no Cronet | verified with WebView on iOS 27.2 and Android 15 simulators |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
-| HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | `CylCronet` ran on a HarmonyOS emulator (2026-12-15); the OkHttp-style client with RCP and libcurl engines ([docs](docs/Network-Engines-HarmonyOS.md)) is written, not compiled; no real device |
+| HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | `CylCronet` ran on a HarmonyOS emulator (2026-12-15); the OkHttp-style client with RCP and libcurl engines ([docs](docs/Network-Engines-HarmonyOS.md)) compiles (2026-12-21) but has not run; no real device |
 
 iOS 示例 / iOS demo: open `CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` (Swift; the released package through Swift Package Manager, integrated by following the skill).
 
