@@ -76,6 +76,42 @@ class CYLHttpClientTest {
     }
 
     @Test
+    fun cancelReportsCanceledWhenTheEngineThenFailsOutsideIOException() {
+        // [EN] An engine that fails with its own exception while it is being canceled. [CN] 取消过程中引擎抛出非 IOException。
+        for (failure in listOf(IllegalStateException("torn down"), UnsatisfiedLinkError("no library"))) {
+            lateinit var call: CYLCall
+            val exchange = object : CYLExchange {
+                override fun execute(): CYLResponse {
+                    call.cancel()
+                    throw failure
+                }
+
+                override fun cancel() = Unit
+            }
+            val engine = object : CYLNetworkEngine {
+                override val name = "failing"
+
+                override fun newExchange(request: CYLRequest, options: CYLEngineOptions): CYLExchange = exchange
+            }
+            val result = CompletableFuture<IOException>()
+            call = CYLHttpClient.Builder().engine(engine).build().newCall(CYLRequest.Builder().url(url("/x")).build())
+            call.enqueue(object : CYLCallback {
+                override fun onFailure(call: CYLCall, e: IOException) {
+                    result.complete(e)
+                }
+
+                override fun onResponse(call: CYLCall, response: CYLResponse) {
+                    result.completeExceptionally(AssertionError("unexpected response"))
+                }
+            })
+
+            val error = result.get(5, TimeUnit.SECONDS)
+            assertEquals("Canceled", error.message)
+            assertSame(failure, error.cause)
+        }
+    }
+
+    @Test
     fun gzipBodyIsDecoded() {
         val gzip = Buffer()
         GzipSink(gzip).buffer().use { it.writeUtf8("zipped") }
