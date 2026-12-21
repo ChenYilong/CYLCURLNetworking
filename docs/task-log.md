@@ -491,3 +491,10 @@
 - **Fix:** `.github/workflows/ci.yml` (scripts job including HarmonyOS `host-check.sh`; Android job); documents updated. Still local only: iOS, Cronet, emulator, DevEco.
 - **Rubric:** 100 = every platform's code is built or tested on each pull request. 60 = the Linux-runnable checks run and pass on each pull request.
 - **Status / 状态:** 60; the rest needs a macOS runner or an emulator job (tracked in the follow-up pull request).
+
+## TODO (2026-12-21): merge the open pull requests and work through what is left
+
+- **Prompt (verbatim) / 原文:** "Owner instruction (merging is authorized). […] Before merging, read the description, comments, reviews and review threads of every PR you merge […] After merging, create exactly ONE new branch and ONE PR to track everything left […] Then work through the to-do items on that branch. Keep the PR a DRAFT and do not merge it."
+- **中文:** 合并可合并的 PR；把所有遗留项汇总到唯一的跟踪分支和草稿 PR，并逐项完成。
+- **Rubric:** 100 = every item is done with evidence. 60 = every item an agent can do on this Mac is done or has a stated blocker.
+- **Status / 状态:** in progress.
