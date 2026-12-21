@@ -1,5 +1,6 @@
 """Plain HTTP stand-in for example.com and httpbin.org: only the routes `CYLCurlTests` calls. Run by unit.sh."""
 import gzip
+import html
 import json
 import socket
 import sys
@@ -42,14 +43,15 @@ class Handler(BaseHTTPRequestHandler):
             status, headers = 302, [("Set-Cookie", f"{name}={value}; Path=/"), ("Location", "/cookies")]
         elif path == "/cookies":
             pairs = (item.strip().partition("=") for item in self.headers.get("Cookie", "").split(";") if item)
-            body = json.dumps({"cookies": {name: value for name, _, value in pairs}}).encode()
+            body = json.dumps({"cookies": {html.escape(name): html.escape(value) for name, _, value in pairs}}).encode()
         elif path.startswith("/cache"):
             seconds = path[len("/cache/"):]
             headers = [("Cache-Control", f"public, max-age={int(seconds)}")] if seconds else []
         elif path.startswith("/delay/"):
             time.sleep(min(int(path[len("/delay/"):]), 10))
         elif path in ("/headers", "/post", "/put", "/patch", "/delete"):
-            body = json.dumps({"headers": dict(self.headers), "data": received.decode("utf-8", "replace")}).encode()
+            echoed = {html.escape(name): html.escape(value) for name, value in self.headers.items()}
+            body = json.dumps({"headers": echoed, "data": html.escape(received.decode("utf-8", "replace"))}).encode()
         else:
             status = 404
         self.send_response(status)
@@ -78,5 +80,7 @@ class ServerV6(Server):
     address_family = socket.AF_INET6
 
 
-threading.Thread(target=ServerV6(("::1", PORT), Handler).serve_forever, daemon=True).start()
-Server(("127.0.0.1", PORT), Handler).serve_forever()
+# Plain HTTP on purpose, on loopback only: the proxy test needs it, and the tests trust no certificate here.
+for server in (Server(("127.0.0.1", PORT), Handler), ServerV6(("::1", PORT), Handler)):
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+threading.Event().wait()
