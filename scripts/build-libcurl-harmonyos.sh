@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unverified: written without DevEco Studio (2026-12-18); never run (no OpenHarmony NDK on the machine that wrote it).
+# Builds with the DevEco NDK on macOS (2026-12-21, both ABIs); the library has not run on a device yet.
 # Build Binaries/harmonyos/libcurl (libcylcurl.so per ABI: curl with OpenSSL, nghttp2 and the OHOS sysroot's zlib, plus headers).
 # Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). Same curl, nghttp2 and OpenSSL as build-libcurl-android.sh.
 # Usage: OHOS_NDK_HOME=<.../sdk/default/openharmony/native> scripts/build-libcurl-harmonyos.sh <work dir>

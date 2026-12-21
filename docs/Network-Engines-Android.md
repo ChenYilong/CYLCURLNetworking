@@ -123,9 +123,9 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
 - [x] [EN] libcurl `hostMappings` and the `enqueue` failure path (2026-12-18, Linux): `curl-host.sh` 14 pass (adds a
   mapped HTTPS host and the mapping checks); `:cylnetworking` 12 pass (2026-12-21, with the `LinkageError` case).
   [CN] libcurl HTTPDNS 与 `enqueue` 异常回调：本机 14 个、OkHttp 引擎 12 个（含 `LinkageError` 用例）测试通过。
-- [ ] [EN] Written, compiled with `run.sh --compile-only`, not yet run on an emulator: the same cases for all three
-  engines (`EngineVerifyCases.kt`: GET, redirects on and off, gzip, 404, cancel, call timeout), libcurl HTTPDNS, and
-  the system CAs read from `AndroidCAStore` (more than 100).
-  [CN] 已编写并编译、尚未在模拟器运行：三个引擎的共同用例、libcurl HTTPDNS、系统 CA 读取。
+- [x] [EN] `run.sh` passed on an API 35 arm64 emulator with NDK 27.2.12479018 (2026-12-21): the same cases for all three
+  engines (GET, a 307 that keeps PUT, redirects on and off, gzip, 404, cancel, call timeout), libcurl HTTPDNS, and the
+  system CAs read from `AndroidCAStore` (more than 100).
+  [CN] 2026-12-21 在 API 35 arm64 模拟器（NDK 27.2.12479018）通过：三个引擎的共同用例（含 307 保留 PUT）、libcurl HTTPDNS、系统 CA 读取。
 - [ ] [EN] Connection reuse for libcurl (needs a shared handle and a `close()` API). / libcurl 连接复用。
 - [ ] `x86` (32-bit) ABI for libcurl. / libcurl 的 32 位 x86 ABI。
