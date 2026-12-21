@@ -121,9 +121,9 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
 
     // MARK: - 域名过滤
 
-    /// 域名白名单 - 仅拦截对这些域名的请求，默认值: nil (拦截所有)
+    /// 域名白名单 - 仅拦截对这些域名的请求（匹配该域名及其子域名 / the domain and its subdomains），默认值: nil (拦截所有)
     @objc open var domainWhiteList: [String]?
-    /// 域名黑名单 - 不拦截对这些域名的请求，默认值: nil
+    /// 域名黑名单 - 不拦截对这些域名的请求（匹配该域名及其子域名 / the domain and its subdomains），默认值: nil
     @objc open var domainBlackList: [String]?
 
     // MARK: - URL路径过滤

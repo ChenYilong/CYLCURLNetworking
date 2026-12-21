@@ -122,7 +122,7 @@ final class CYLCurlTests: XCTestCase {
     }
     func testErrorsAndTimeout() {
         _ = send(req(Fixtures.unresolvable), tag: "dns")
-        _ = send(req(Fixtures.expiredCertificate), tag: "badssl")
+        if Fixtures.isLive { _ = send(req(Fixtures.expiredCertificate), tag: "badssl") }
         var r = req(Fixtures.httpbin("delay/8")); r.timeoutInterval = 2
         _ = send(r, tag: "timeout")
     }
@@ -160,7 +160,8 @@ final class CYLCurlTests: XCTestCase {
             print("RESULT log '\(needle)' \(logs.contains { $0.contains(needle) })")
         }
     }
-    func testResolverPinsAddress() {
+    func testResolverPinsAddress() throws {
+        try XCTSkipUnless(Fixtures.isLive, "needs a public HTTPS host: CYL_TEST_LIVE=1")
         final class Bad: NSObject, CYLCurlProtocolDNSResolver { static func resolveDomain(_: String) -> String? { "127.0.0.1" } }
         let configuration = Self.patient()
         configuration.dnsResolver = Bad.self
@@ -172,6 +173,44 @@ final class CYLCurlTests: XCTestCase {
             done.fulfill()
         }.resume()
         wait(for: [done], timeout: 45)
+    }
+    /// [EN] A domain entry matches that host and its subdomains, not any host that ends with the same letters.
+    /// [CN] 域名条目匹配该主机及其子域名，不匹配仅仅字母结尾相同的主机。
+    func testDomainListsMatchWholeLabels() {
+        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        let session = URLSessionConfiguration.ephemeral
+        func intercepts(_ url: String, allow: [String]? = nil, block: [String]? = nil) -> Bool {
+            configuration.domainWhiteList = allow
+            configuration.domainBlackList = block
+            CYLCurlProtocol.install(into: session, with: configuration)
+            var request = URLRequest(url: URL(string: url)!)
+            session.httpAdditionalHeaders?.forEach { request.setValue("\($0.value)", forHTTPHeaderField: "\($0.key)") }
+            return CYLCurlProtocol.canInit(with: request)
+        }
+        XCTAssertFalse(intercepts("https://a.example/", block: ["a.example"]))
+        XCTAssertFalse(intercepts("https://API.a.example/", block: ["a.example"]))
+        XCTAssertFalse(intercepts("https://api.a.example/", block: [".a.example"]))
+        XCTAssertTrue(intercepts("https://nota.example/", block: ["a.example"]))
+        XCTAssertTrue(intercepts("https://api.a.example/", allow: ["a.example"]))
+        XCTAssertFalse(intercepts("https://nota.example/", allow: ["a.example"]))
+    }
+    /// [EN] A cookie set by a redirect target belongs to that host, not to the host of the first request.
+    /// [CN] 重定向目标设置的 Cookie 归属目标主机，而不是最初请求的主机。
+    func testCookieAfterRedirectBelongsToTheSettingHost() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let name = "cylhop"
+        let first = URL(string: "http://127.0.0.1:\(Fixtures.httpbin.port!)/redirect-to")!
+        let target = Fixtures.httpbin("cookies/set/\(name)/v")
+        func holds(_ url: URL) -> Bool { HTTPCookieStorage.shared.cookies(for: url)?.contains { $0.name == name } ?? false }
+        for url in [first, target] {
+            HTTPCookieStorage.shared.cookies(for: url)?.filter { $0.name == name }.forEach(HTTPCookieStorage.shared.deleteCookie)
+        }
+        var parts = URLComponents(url: first, resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "url", value: target.absoluteString)]
+        XCTAssertEqual(send(req(parts.url!), tag: "cookie-hop").1, 200)
+        XCTAssertTrue(holds(target))
+        XCTAssertFalse(holds(first))
+        HTTPCookieStorage.shared.cookies(for: target)?.filter { $0.name == name }.forEach(HTTPCookieStorage.shared.deleteCookie)
     }
     func testCancel() {
         let s = URLSessionConfiguration.ephemeral

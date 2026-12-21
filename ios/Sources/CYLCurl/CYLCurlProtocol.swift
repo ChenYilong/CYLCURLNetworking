@@ -62,6 +62,14 @@ private func isConnectEstablishedStatusCode(_ statusCode: Int, _ reasonPhrase: S
     return (reasonPhrase ?? "").caseInsensitiveCompare("connection established") == .orderedSame
 }
 
+/// [EN] `domain` matches the host itself and its subdomains; a leading dot matches subdomains only.
+/// [CN] `domain` 匹配该主机及其子域名；以点开头时只匹配子域名。
+private func cylHostMatches(_ host: String, _ domain: String) -> Bool {
+    let host = host.lowercased(), domain = domain.lowercased()
+    if domain.hasPrefix(".") { return host.hasSuffix(domain) }
+    return host == domain || host.hasSuffix("." + domain)
+}
+
 /// 检查请求路径是否匹配黑名单模式
 private func cylPathMatchesPattern(_ requestPath: String, _ pattern: String) -> Bool {
     let path = requestPath as NSString
@@ -515,14 +523,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 域名黑名单检查
         if let blackList = config.domainBlackList, !blackList.isEmpty,
-           blackList.contains(where: { (host as NSString).hasSuffix($0) }) {
+           blackList.contains(where: { cylHostMatches(host, $0) }) {
             cylLogDebug("EC-Request", "Request rejected by domain blacklist: \(host)")
             return false
         }
 
         // 域名白名单检查
         if let whiteList = config.domainWhiteList, !whiteList.isEmpty {
-            if whiteList.contains(where: { (host as NSString).hasSuffix($0) }) {
+            if whiteList.contains(where: { cylHostMatches(host, $0) }) {
                 cylLogDebug("EC-Request", "Request matched domain whitelist: \(host)")
             } else {
                 cylLogDebug("EC-Request", "Request rejected: not in domain whitelist: \(host)")
@@ -1399,7 +1407,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
                 // 设置cookie
                 if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled {
-                    CYLCurlCookieStorage.shared.setCookie(string: value, for: frozenRequest.url)
+                    CYLCurlCookieStorage.shared.setCookie(string: value, for: currentHopURL())
                     cylLogDebug("EC-Response", "Cookie set: \(value)")
                 }
 
@@ -1415,6 +1423,17 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         if headerLine.isEmpty {
             didReceiveEndOfHeaders()
         }
+    }
+
+    /// [EN] The URL whose response is being read: the redirect target once libcurl has followed one.
+    /// [CN] 当前响应所属的 URL：libcurl 跟随重定向后是目标地址。
+    private func currentHopURL() -> URL? {
+        var effective: UnsafeMutablePointer<CChar>?
+        if let easyHandle, cylcurl_easy_getinfo_string(easyHandle, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK,
+           let effective, let url = URL(string: String(cString: effective)) {
+            return url
+        }
+        return frozenRequest.url
     }
 
     private func didReceiveEndOfHeaders() {

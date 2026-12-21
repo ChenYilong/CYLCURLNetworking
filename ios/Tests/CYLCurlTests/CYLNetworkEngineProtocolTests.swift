@@ -1,6 +1,6 @@
 // [EN] One test or more per row of docs/Network-Engine-Protocols.md, through the wrapper protocols only.
-// The tests marked "network" send real requests (example.com, httpbin.org).
-// [CN] 按 docs/Network-Engine-Protocols.md 的每一行测试，只经封装层协议调用。标注 network 的测试需要网络。
+// The tests marked "network" send requests to the hosts in TestFixtures.swift (a local server by default).
+// [CN] 按 docs/Network-Engine-Protocols.md 的每一行测试，只经封装层协议调用。标注 network 的测试请求 TestFixtures.swift 里的主机（默认本机服务器）。
 import XCTest
 @testable import CYLNetworkEngine
 #if libcurl && !Cronet

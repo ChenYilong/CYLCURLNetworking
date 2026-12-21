@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same
+  ending; a cookie set after a redirect is stored for the host that set it.
+  **[CN]** iOS `CYLCurl`：域名白名单/黑名单只匹配该主机及子域名；重定向后设置的 Cookie 归属设置它的主机。
+- **[EN]** Android: a canceled call reports "Canceled" even when the engine fails outside `IOException`.
+  **[CN]** Android：已取消的请求即使引擎抛出非 `IOException`，也报告 "Canceled"。
 - **[EN]** HarmonyOS: two compile errors fixed (`CylRequestBody.create`; the libcurl bridge's CMake flags).
   **[CN]** 鸿蒙：修复两处编译错误（`CylRequestBody.create`、libcurl 桥接的 CMake 参数）。
 - **[EN]** libcurl engines (Android, HarmonyOS): running out of memory while building the header or host-mapping list now
