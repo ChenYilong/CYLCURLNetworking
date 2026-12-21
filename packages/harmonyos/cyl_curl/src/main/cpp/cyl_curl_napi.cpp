@@ -157,7 +157,7 @@ void Perform(Call *call) {
     if (request.connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
     if (request.has_ca) {
         struct curl_blob blob;
-        blob.data = const_cast<char *>(request.ca_pem.data());
+        blob.data = call->request.ca_pem.data(); // curl copies it (CURL_BLOB_COPY).
         blob.len = request.ca_pem.size();
         blob.flags = CURL_BLOB_COPY;
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
