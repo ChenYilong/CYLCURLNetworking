@@ -36,3 +36,5 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | iOS 27.2 simulator | `verify-ios` 通过，含 `URLRequestConvertible` 用例 / passed, with the `URLRequestConvertible` case |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |
+| 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 15 tests, 1 skipped (needs internet), also with Thread Sanitizer |
+| 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
