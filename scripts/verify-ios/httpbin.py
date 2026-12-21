@@ -3,6 +3,7 @@ import gzip
 import json
 import socket
 import sys
+import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,12 +32,13 @@ class Handler(BaseHTTPRequestHandler):
         status, headers, body = 200, [], b""
         if path == "/":
             body = b"<title>Example Domain</title>"
-        elif path == "/redirect-to":
-            status, headers = int(query.get("status_code", ["302"])[0]), [("Location", query["url"][0])]
+        elif path == "/redirect-to":  # to this server only: the request chooses the path, not the host
+            target = urllib.parse.urlsplit(query["url"][0]).path
+            status, headers = 302, [("Location", f"http://localhost:{PORT}{urllib.parse.quote(target)}")]
         elif path == "/gzip":
             headers, body = [("Content-Encoding", "gzip")], gzip.compress(b'{"gzipped": true}')
         elif path.startswith("/cookies/set/"):
-            name, value = path.split("/")[3:5]
+            name, value = (urllib.parse.quote(part) for part in path.split("/")[3:5])
             status, headers = 302, [("Set-Cookie", f"{name}={value}; Path=/"), ("Location", "/cookies")]
         elif path == "/cookies":
             pairs = (item.strip().partition("=") for item in self.headers.get("Cookie", "").split(";") if item)
@@ -51,6 +53,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             status = 404
         self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("X-Content-Type-Options", "nosniff")
         for header, value in headers:
             self.send_header(header, value)
         self.send_header("Content-Length", str(len(body)))
@@ -64,16 +68,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    """Listens on IPv6 and IPv4, so `localhost` answers on either address."""
-
-    address_family = socket.AF_INET6
-
-    def server_bind(self):
-        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-        super().server_bind()
+    """Loopback only: `localhost` is ::1 or 127.0.0.1."""
 
     def handle_error(self, request, client_address):
         """A test that times out or cancels closes the connection early; that is not an error here."""
 
 
-Server(("::", PORT), Handler).serve_forever()
+class ServerV6(Server):
+    address_family = socket.AF_INET6
+
+
+threading.Thread(target=ServerV6(("::1", PORT), Handler).serve_forever, daemon=True).start()
+Server(("127.0.0.1", PORT), Handler).serve_forever()
