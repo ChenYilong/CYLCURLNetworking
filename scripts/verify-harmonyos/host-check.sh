@@ -18,7 +18,7 @@ fail() { echo "FAIL: $1"; failed=1; }
 
 step "1. TypeScript type check (ets copied as ts)"
 mkdir -p "$work/ts"
-(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -path '*/node_modules/*' -print0) |
+(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -name '._*' -not -path '*/node_modules/*' -print0) |
   while IFS= read -r -d '' f; do mkdir -p "$work/ts/$(dirname "$f")"; cp "$repo/$f" "$work/ts/${f%.ets}.ts"; done
 cp -R "$repo/packages/harmonyos/cyl_curl/src/main/cpp/types" "$work/ts/native-types"
 cp "$here"/host/shims/*.d.ts "$work/ts/"
@@ -38,7 +38,7 @@ if (cd "$work/ts" && "$tsc" -p tsconfig.json); then echo "pass"; else fail "tsc"
 
 step "2. ArkTS rule grep"
 rules=(': any\b' ': unknown\b' '\bvar\b' 'for \(.* in ' '@ts-' '\.\.\.\{' 'const \{' 'const \[' '\bfunction\s*\(' 'globalThis')
-sources=$(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -path '*/node_modules/*')
+sources=$(cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -name '._*' -not -path '*/node_modules/*')
 for r in "${rules[@]}"; do
   # shellcheck disable=SC2086  # $sources is a list of relative paths without spaces, split on purpose
   if (cd "$repo" && grep -n -E "$r" $sources); then fail "ArkTS rule: $r"; fi
@@ -48,12 +48,20 @@ echo "checked ${#rules[@]} patterns in $(echo "$sources" | wc -l | tr -d ' ') fi
 step "3. Node-API bridge against Node.js and the host libcurl"
 cxx=${CXX:-clang++}; command -v "$cxx" >/dev/null || cxx=c++
 ext=node
-linkflags=""; [ "$(uname -s)" = Darwin ] && linkflags="-undefined dynamic_lookup"  # the Node-API symbols come from the node binary
+linkflags=""; [[ "$(uname -s)" = Darwin ]] && linkflags="-undefined dynamic_lookup"  # the Node-API symbols come from the node binary
 # shellcheck disable=SC2046,SC2086  # curl-config and linkflags print several flags
 # -Wno-deprecated-declarations: Node 22+ marks napi_module_register deprecated, but OpenHarmony's Node-API registers modules
 # that way (cyl_curl_napi.cpp), so the host build keeps it and still fails on every other warning.
+# Apple's curl-config prints unexpanded @...@ placeholders for the flags.
+cflags=$(curl-config --cflags); libs=$(curl-config --libs)
+case "$cflags $libs" in
+  *@*) cflags=""; libs="-lcurl" ;;
+  *) ;;
+esac
+# The flags are several words on purpose.
+# shellcheck disable=SC2086
 if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declarations -I"$here/host" -I"$node_include" \
-    "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $(curl-config --cflags) $(curl-config --libs) $linkflags \
+    "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $cflags $libs $linkflags \
     -o "$work/cylcurlnapi.$ext"; then
   mkdir -p "$work/certs" && (cd "$work/certs" && bash "$repo/scripts/verify-ios/make-cert.sh" \
     && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=other root" -keyout other.key -out other.pem 2>/dev/null)
@@ -75,7 +83,7 @@ else
 fi
 
 step "4. JSON5"
-for f in $(cd "$repo" && find packages/harmonyos -name '*.json5' -not -path '*/node_modules/*'); do
+for f in $(cd "$repo" && find packages/harmonyos -name '*.json5' -not -name '._*' -not -path '*/node_modules/*'); do
   if npx -y json5@2.2.3 --validate "$repo/$f" >/dev/null; then echo "ok $f"; else fail "json5 $f"; fi
 done
 
