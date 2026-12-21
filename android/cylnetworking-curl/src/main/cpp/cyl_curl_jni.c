@@ -89,17 +89,31 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_destroy(JNIEnv *env, jclass
     free(state);
 }
 
-static struct curl_slist *cyl_header_list(JNIEnv *env, jobjectArray headers) {
+// Returns 0 with a Java exception pending when a line cannot be added: a shorter list would silently drop headers or
+// host mappings.
+static int cyl_string_list(JNIEnv *env, jobjectArray headers, struct curl_slist **out) {
     struct curl_slist *list = NULL;
+    *out = NULL;
     jsize count = (*env)->GetArrayLength(env, headers);
     for (jsize i = 0; i < count; i++) {
         jstring line = (jstring) (*env)->GetObjectArrayElement(env, headers, i);
         const char *chars = (*env)->GetStringUTFChars(env, line, NULL);
-        list = curl_slist_append(list, chars);
+        if (chars == NULL) { // GetStringUTFChars has thrown OutOfMemoryError.
+            curl_slist_free_all(list);
+            return 0;
+        }
+        struct curl_slist *next = curl_slist_append(list, chars);
         (*env)->ReleaseStringUTFChars(env, line, chars);
         (*env)->DeleteLocalRef(env, line);
+        if (next == NULL) {
+            curl_slist_free_all(list);
+            cyl_throw(env, "out of memory");
+            return 0;
+        }
+        list = next;
     }
-    return list;
+    *out = list;
+    return 1;
 }
 
 // The options of one request, kept in the handle for perform.
@@ -113,7 +127,8 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
     state->follow_redirects = follow_redirects;
     // A second call replaces the first one.
     curl_slist_free_all(state->connect_to);
-    state->connect_to = connect_to != NULL ? cyl_header_list(env, connect_to) : NULL;
+    state->connect_to = NULL;
+    if (connect_to != NULL && !cyl_string_list(env, connect_to, &state->connect_to)) return;
     free(state->ca_pem);
     state->ca_pem = NULL;
     state->ca_size = 0;
@@ -216,7 +231,8 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     const char *method_chars = (*env)->GetStringUTFChars(env, method, NULL);
     jbyte *body_bytes = body != NULL ? (*env)->GetByteArrayElements(env, body, NULL) : NULL;
     jsize body_size = body != NULL ? (*env)->GetArrayLength(env, body) : 0;
-    struct curl_slist *header_list = cyl_header_list(env, headers);
+    struct curl_slist *header_list = NULL;
+    if (!cyl_string_list(env, headers, &header_list)) goto release;
 
     curl_easy_setopt(curl, CURLOPT_URL, url_chars);
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
@@ -243,6 +259,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         result = cyl_response(env, curl, url_chars, &received_headers, &received_body);
     }
 
+release:
     curl_easy_cleanup(curl);
     curl_slist_free_all(header_list);
     free(received_headers.data);

@@ -71,6 +71,16 @@ int Progress(void *user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
     return static_cast<Task *>(user)->canceled.load() ? 1 : 0; // Non-zero aborts the transfer.
 }
 
+// False when a line cannot be added: a shorter list would silently drop headers or host mappings.
+bool AppendAll(const std::vector<std::string> &lines, struct curl_slist **list) {
+    for (const std::string &line : lines) {
+        struct curl_slist *next = curl_slist_append(*list, line.c_str());
+        if (next == nullptr) return false;
+        *list = next;
+    }
+    return true;
+}
+
 void Perform(Call *call) {
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {
@@ -79,12 +89,13 @@ void Perform(Call *call) {
     }
     char error[CURL_ERROR_SIZE] = {0};
     struct curl_slist *header_list = nullptr;
-    for (const std::string &line : call->headers) {
-        header_list = curl_slist_append(header_list, line.c_str());
-    }
     struct curl_slist *connect_to_list = nullptr;
-    for (const std::string &line : call->connect_to) {
-        connect_to_list = curl_slist_append(connect_to_list, line.c_str());
+    if (!AppendAll(call->headers, &header_list) || !AppendAll(call->connect_to, &connect_to_list)) {
+        call->error = "out of memory";
+        curl_easy_cleanup(curl);
+        curl_slist_free_all(header_list);
+        curl_slist_free_all(connect_to_list);
+        return;
     }
 
     curl_easy_setopt(curl, CURLOPT_URL, call->url.c_str());
