@@ -59,8 +59,9 @@ hvigorw="$deveco/tools/hvigor/bin/hvigorw"
 ohpm="$deveco/tools/ohpm/bin/ohpm"
 
 if [[ -z "$target" ]]; then
-  echo '{ "modelVersion": "5.0.0", "dependencies": {} }' > oh-package.json5
-  if [[ "${#modules[@]}" -gt 1 ]]; then "$ohpm" install --all; fi  # cyl_curl has file: dependencies
+  # cyl_curl depends on cyl-curl-networking by version (as published); here the registry copy is replaced by the sibling module.
+  echo '{ "modelVersion": "5.0.0", "dependencies": {}, "overrides": { "cyl-curl-networking": "file:./cyl_cronet" } }' > oh-package.json5
+  if [[ "${#modules[@]}" -gt 1 ]]; then "$ohpm" install --all; fi
   for m in "${modules[@]}"; do
     "$hvigorw" --no-daemon --mode module -p "module=$m@default" -p product=default assembleHar
   done
@@ -97,7 +98,7 @@ cd "$project"
 
 # The throwaway CA, as a TypeScript string constant for the tests.
 ca_pem=$(awk '{ printf "%s\\n", $0 }' "$work/certs/ca.pem")
-echo '{ "modelVersion": "5.0.0", "dependencies": {}, "devDependencies": { "@ohos/hypium": "1.0.21" } }' > oh-package.json5
+echo '{ "modelVersion": "5.0.0", "dependencies": {}, "devDependencies": { "@ohos/hypium": "1.0.21" }, "overrides": { "cyl-curl-networking": "file:./cyl_cronet" } }' > oh-package.json5
 
 scaffold() { # <module> <suite source>: the hypium entry files of one module's ohosTest
   local m=$1 source=$2

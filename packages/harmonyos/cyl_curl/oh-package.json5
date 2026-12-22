@@ -6,7 +6,7 @@
   "author": "ChenYilong",
   "license": "MIT",
   "dependencies": {
-    "cyl-curl-networking": "file:../cyl_cronet",
+    "cyl-curl-networking": "0.3.0",
     "libcylcurlnapi.so": "file:./src/main/cpp/types/libcylcurlnapi"
   }
 }

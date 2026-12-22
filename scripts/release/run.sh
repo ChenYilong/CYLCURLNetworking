@@ -61,7 +61,11 @@ publish)
   "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1
   har=$(sed -n 's/^work folder: //p' "$work/harmony.log")
   cp "$har/cyl_cronet/build/default/outputs/default/cyl_cronet.har" "$work/cyl-curl-networking-$version.har"
-  assets=("$work"/*.tgz "$work/cyl-curl-networking-$version.har")
+  # The libcurl engine's HAR exists only when Binaries/harmonyos/libcurl is committed (verify-harmonyos/run.sh skips it otherwise).
+  if [[ -e "$har/cyl_curl/build/default/outputs/default/cyl_curl.har" ]]; then
+    cp "$har/cyl_curl/build/default/outputs/default/cyl_curl.har" "$work/cyl-curl-networking-engine-curl-$version.har"
+  fi
+  assets=("$work"/*.tgz "$work"/*.har)
   printf 'release %s from %s\n' "$version" "$(git rev-parse --short HEAD)"
   printf 'asset %s\n' "${assets[@]##*/}"
   if [[ "${3:-}" != --yes ]]; then echo "dry run: add --yes to tag and publish"; exit 0; fi
