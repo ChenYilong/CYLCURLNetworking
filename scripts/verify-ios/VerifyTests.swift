@@ -101,6 +101,26 @@ final class CYLCronetVerifyTests: XCTestCase {
         return port
     }
 
+    /// [EN] Control for the proxy test: a page loaded with no proxy at all. If this fails too, the simulator's
+    /// WebKit is the problem, not `CYLLocalProxy`. [CN] 代理用例的对照：完全不用代理加载页面。
+    @MainActor
+    func testWKWebViewWithoutProxy() throws {
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let html = Loaded(expectation(description: "html"))
+        webView.navigationDelegate = html
+        webView.loadHTMLString("<p>cyl</p>", baseURL: nil)
+        wait(for: [html.done], timeout: 30)
+        XCTAssertNil(html.error, "WebKit renders a local page")
+
+        let remote = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let page = Loaded(expectation(description: "page"), trustsTestServer: true)
+        remote.navigationDelegate = page
+        remote.load(URLRequest(url: URL(string: serverURL("127.0.0.1", "webview-close"))!))
+        wait(for: [page.done], timeout: 30)
+        print("CYLVERIFY webview-direct events=\(page.events)")
+        XCTAssertNil(page.error, "WebKit loads the test server directly")
+    }
+
     @MainActor
     func testProxyWithWKWebView() throws {
         _ = startProxy()
@@ -112,21 +132,56 @@ final class CYLCronetVerifyTests: XCTestCase {
         webView.navigationDelegate = delegate
         webView.load(URLRequest(url: URL(string: serverURL("proxy.cyl.test", "webview-close"))!))
         wait(for: [delegate.done], timeout: 60)
+        print("CYLVERIFY webview-proxy events=\(delegate.events)")
         XCTAssertNil(delegate.error)
     }
 
     private final class Loaded: NSObject, WKNavigationDelegate {
         let done: XCTestExpectation
         var error: Error?
-        init(_ done: XCTestExpectation) { self.done = done }
+        var events: [String] = []
+        private let trustsTestServer: Bool
+        init(_ done: XCTestExpectation, trustsTestServer: Bool = false) {
+            self.done = done
+            self.trustsTestServer = trustsTestServer
+        }
         /// Only the test page may load.
         func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            decisionHandler(action.request.url?.host == "proxy.cyl.test" ? .allow : .cancel)
+            let host = action.request.url?.host
+            events.append("policy \(host ?? "-")")
+            decisionHandler(host == "proxy.cyl.test" || (trustsTestServer && host == "127.0.0.1") || host == nil ? .allow : .cancel)
         }
-        func webView(_: WKWebView, didFinish _: WKNavigation!) { done.fulfill() }
-        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
+        /// [EN] The test root is in the simulator's keychain; the direct control reaches the server by IP, which its
+        /// certificate does not name, so only that control accepts it. [CN] 直连对照用 IP 访问，证书不含该 IP。
+        func webView(_: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            events.append("challenge \(challenge.protectionSpace.authenticationMethod)")
+            if trustsTestServer, challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+               let trust = challenge.protectionSpace.serverTrust {
+                completionHandler(.useCredential, URLCredential(trust: trust))
+            } else {
+                completionHandler(.performDefaultHandling, nil)
+            }
+        }
+        func webView(_: WKWebView, didCommit _: WKNavigation!) { events.append("commit") }
+        func webView(_: WKWebView, didFinish _: WKNavigation!) {
+            events.append("finish")
+            done.fulfill()
+        }
+        func webView(_: WKWebView, didFail _: WKNavigation!, withError error: Error) {
+            events.append("fail \(error)")
             self.error = error
+            done.fulfill()
+        }
+        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
+            events.append("failProvisional \(error)")
+            self.error = error
+            done.fulfill()
+        }
+        func webViewWebContentProcessDidTerminate(_: WKWebView) {
+            events.append("processTerminated")
+            error = NSError(domain: "CYLVerify", code: 1, userInfo: [NSLocalizedDescriptionKey: "web content process terminated"])
             done.fulfill()
         }
     }

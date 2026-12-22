@@ -511,3 +511,13 @@
 - **B9 correction / 更正:** the earlier "every TLS case fails on iOS 26.1" did not reproduce on a fresh 26.1 simulator. Only `testProxyWithWKWebView` fails there (the server receives the SNI, no request; 60 s timeout); `verify-ios/run.sh` passes fully on 27.2. Cause not established. / 全新 26.1 模拟器上只有 WKWebView 代理用例失败，27.2 全部通过，原因未确定。
 - **Not done:** HTTP/3 (needs B3, an HTTP/3 libcurl), HarmonyOS device tests (the emulator reports "No enough space to start": the volume with its images has 11 GiB free).
 - **Status / 状态:** 75. Every planned item is done or has a stated reason; the two above are open.
+
+## TODO (2026-12-22): continue the list on pull request 29
+
+- **Prompt (verbatim) / 原文:** "Owner said: continue. Same branch and PR #29, keep it draft, merge nothing, no new PR. Work the remaining items that need no owner or product decision: new Sonar smells that can be fixed without breaking public API, CI coverage in ci.yml (iOS/Cronet/emulator/DevEco where a runner can really do it), B9, C3, B1b, ohpm packaging, then B3 HTTP/3 (and the HTTP/3 part of B4) if the disk allows. /Volumes/MacData has about 9 GiB free: check before large builds and do not delete files you did not create. B2 changes default behavior: propose it, do not implement. Keep CI and Sonar green, tick items, report what is left and what needs the owner."
+- **中文:** 继续完成 #29 上不需要所有者或产品决定的事项：Sonar、CI、B9、C3、B1b、ohpm、B3（HTTP/3）；B2 只写方案。
+- **Versions:** macOS 27.4 (arm64), Xcode 27.2, DevEco Studio 6.0.1.
+- **Rubric:** 100 = every item below is done with evidence or has a stated reason. 60 = Sonar, B9 and CI done.
+- **Done so far:** Sonar: `sonar.test.inclusions` declares the test sources, which cleared 15 `swift:S1075`; `cpp:S6185` stays because the OpenHarmony toolchain ships libc++ 15 (no usable `std::format`). B9: on 27.2 `testProxyWithWKWebView` and a new no-proxy control both pass; on 26.1 both hang, even for local HTML, so the 26.1 simulator's WebKit is the cause, not `CYLLocalProxy`.
+- **Status / 状态:** in progress.
+
