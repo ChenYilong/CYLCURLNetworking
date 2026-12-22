@@ -14,7 +14,7 @@ android {
     defaultConfig {
         minSdk = 24
         // The ABIs of Binaries/android/libcurl (scripts/build-libcurl-android.sh).
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
     }
     externalNativeBuild {
         cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }

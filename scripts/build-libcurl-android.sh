@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build Binaries/android/libcurl (libcylcurl.so per ABI: curl with OpenSSL, nghttp2 and the NDK's zlib, plus headers).
 # Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). Same curl and nghttp2 as build-libcurl.sh (iOS).
+# Env ABIS (a subset, for example ABIS=x86) rebuilds only those ABIs and leaves the other binaries untouched.
 # Usage: ANDROID_NDK_HOME=<NDK r27+> scripts/build-libcurl-android.sh <work dir>   (needs cmake, make, perl; the work dir is emptied)
 set -euo pipefail
 
@@ -8,7 +9,7 @@ CURL_REF=400fffa90f30c7a2dc762fa33009d24851bd2016     # curl 8.17.0
 NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
 OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
 API=24                                                 # minSdk of the Android modules
-ABIS="arm64-v8a armeabi-v7a x86_64"
+ABIS=${ABIS:-"arm64-v8a armeabi-v7a x86_64 x86"}               # env ABIS rebuilds only those; the others stay as they are
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 [[ $# -eq 1 ]] || { echo "usage: $0 <work dir>" >&2; exit 2; }
@@ -35,6 +36,7 @@ for abi in $ABIS; do
         arm64-v8a) ossl=android-arm64 ;;
         armeabi-v7a) ossl=android-arm ;;
         x86_64) ossl=android-x86_64 ;;
+        x86) ossl=android-x86 ;;
         *) echo "unsupported ABI: $abi" >&2; exit 1 ;;
     esac
     out="$work/out/$abi"
@@ -84,11 +86,12 @@ for abi in $ABIS; do
 done
 
 dest="$repo/Binaries/android/libcurl"
-rm -rf "$dest"
 mkdir -p "$dest/include"
 first=${ABIS%% *}
+rm -rf "$dest/include/curl"
 cp -R "$work/out/$first/include/curl" "$dest/include/"
 for abi in $ABIS; do
+    rm -rf "${dest:?}/$abi"
     mkdir -p "$dest/$abi"
     cp "$work/out/$abi/lib/libcylcurl.so" "$dest/$abi/"
 done
