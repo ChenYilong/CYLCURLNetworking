@@ -1,6 +1,6 @@
 # Verification / 验证
 
-中英文对照。仓库没有 CI workflow，PR 由 SonarCloud 分析。 / No CI workflow; SonarCloud analyzes pull requests.
+中英文对照。`ci.yml` 在每个 PR 上跑 Linux（脚本、Android 单测与模拟器）和 macOS（iOS 模拟器）检查，鸿蒙编译与真机测试只在本地；PR 另由 SonarCloud 分析。 / `ci.yml` checks every pull request (Linux: scripts, Android unit and emulator tests; macOS: iOS simulator); HarmonyOS compile and device tests are local only; SonarCloud also analyzes pull requests.
 
 Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet platform state: the table in the README.
 

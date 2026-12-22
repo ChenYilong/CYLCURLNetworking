@@ -36,7 +36,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 ## Testing (tag: `testing`)
 
-- `ci.yml` checks each pull request on Linux (release scripts, Android unit tests); iOS, Cronet and HarmonyOS are local only. Build and test locally before pushing, and say what could not be verified.
+- `ci.yml` checks each pull request: release scripts, Android unit and emulator tests on Linux, iOS tests on a macOS simulator; the HarmonyOS compile and device tests are local only. Build and test locally before pushing, and say what could not be verified.
 
 ## CI and CD (tag: `ci-cd`)
 
