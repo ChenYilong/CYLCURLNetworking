@@ -39,3 +39,4 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |
 | 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 25 tests (15 `CYLCurlTests`, 10 protocol), 1 skipped (needs internet), also with Thread Sanitizer; `CYL_TEST_LIVE=1`: 25 tests, 3 skipped |
 | 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
+| 2026-12-22 | iOS 26.5 simulator (CI runner) | 两个 WKWebView 用例在 iOS 27 以下跳过 / both WKWebView cases are skipped below iOS 27 (proxy case fails; the direct control passed once and timed out once); iOS 27.2 runs them |
