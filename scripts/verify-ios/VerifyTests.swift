@@ -122,6 +122,7 @@ final class CYLCronetVerifyTests: XCTestCase {
     }
 
     @MainActor
+    @available(iOS 17.0, *) // `CYLLocalProxy.apply(to:)`
     func testProxyWithWKWebView() throws {
         _ = startProxy()
         let configuration = WKWebViewConfiguration()

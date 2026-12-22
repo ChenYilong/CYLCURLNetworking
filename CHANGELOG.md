@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android libcurl: opt-in HTTP/3 (`CYLCurlEngine(http3 = true)`, with a fallback to HTTP/2): the bundled libcurl is built with ngtcp2 and nghttp3 on OpenSSL 3.5. The default stays HTTP/2. The libraries are about 25% larger.
+  **[CN]** Android libcurl：可选的 HTTP/3（`CYLCurlEngine(http3 = true)`，失败回退 HTTP/2）：内置 libcurl 用 OpenSSL 3.5 的 QUIC 加 ngtcp2 与 nghttp3 构建。默认仍是 HTTP/2。库体积约增加 25%。
 - **[EN]** Android libcurl: a 32-bit `x86` library (tested on an API 30 x86 emulator in CI). The HarmonyOS libcurl engine depends on `cyl-curl-networking` by version and is released as `cyl-curl-networking-engine-curl-<version>.har`.
   **[CN]** Android libcurl：新增 32 位 `x86` 库（CI 的 API 30 x86 模拟器已测试）。鸿蒙 libcurl 引擎按版本依赖 `cyl-curl-networking`，发布为 `cyl-curl-networking-engine-curl-<version>.har`。
 - **[EN]** Android libcurl engine: connections are reused across requests (one process-wide connection cache); a different CA, certificate check or host mapping never reuses a connection.

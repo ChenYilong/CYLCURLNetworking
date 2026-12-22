@@ -7,6 +7,7 @@ import com.chenyilong.cylnetworking.EngineVerifyCases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -30,6 +31,16 @@ class CurlEngineVerifyTest {
         val engine = CYLCurlEngine(testCa(), mapOf("api.cyl.test" to host))
         val response = client(engine).newCall(CYLRequest.Builder().url("https://api.cyl.test:18443/close").build()).execute()
         assertEquals("A:0", response.body.string())
+    }
+
+    /** Opt-in (CYL_TEST_LIVE=1): there is no local HTTP/3 server, so this asks a public host that has one. */
+    @Test
+    fun http3ToAPublicHost() {
+        assumeTrue("live hosts only with CYL_TEST_LIVE=1", InstrumentationRegistry.getArguments().getString("live") == "1")
+        val request = CYLRequest.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").build()
+        val response = client(CYLCurlEngine(http3 = true)).newCall(request).execute()
+        assertEquals("h3", response.protocol)
+        assertTrue(response.body.string().contains("http=http/3"))
     }
 
     @Test

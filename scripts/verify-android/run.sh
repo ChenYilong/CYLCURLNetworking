@@ -1,6 +1,7 @@
 #!/bin/bash
 # Verifies cylcronet, cyllocalproxy and the OkHttp, libcurl and Cronet engines on an Android emulator against a local TLS server.
 # Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
+# Env CYL_TEST_LIVE=1 also runs the tests that need a public host (HTTP/3).
 #        ... scripts/verify-android/run.sh --compile-only   (no emulator: builds the unit and instrumented tests only)
 set -euo pipefail
 compile_only=false
@@ -65,7 +66,8 @@ trap 'kill $server' EXIT
 
 status=0
 (cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2) > "$work/test.log" 2>&1 || status=$?
+  -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2 \
+  -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}") > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
 echo "--- server log"
 sort "$work/server.log" | uniq -c

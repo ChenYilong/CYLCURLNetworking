@@ -13,6 +13,7 @@ typedef struct {
     atomic_int canceled;
     long connect_timeout_ms;
     int follow_redirects;
+    int http3; // Try HTTP/3 first (only if this libcurl has it); off by default.
     void *ca_pem; // A copy, NULL for plain HTTP.
     size_t ca_size;
     struct curl_slist *connect_to; // CURLOPT_CONNECT_TO lines from the host mappings, or NULL.
@@ -145,11 +146,12 @@ static int cyl_string_list(JNIEnv *env, jobjectArray headers, struct curl_slist 
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
         JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem, // NOSONAR: c:S995, JNI fixes the parameter types
-        jobjectArray connect_to) {
+        jobjectArray connect_to, jboolean http3) {
     (void) type;
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     state->connect_timeout_ms = (long) connect_timeout_ms;
     state->follow_redirects = follow_redirects;
+    state->http3 = http3;
     // A second call replaces the first one.
     curl_slist_free_all(state->connect_to);
     state->connect_to = NULL;
@@ -179,6 +181,8 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     if (cyl_share != NULL) curl_easy_setopt(curl, CURLOPT_SHARE, cyl_share);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
+    // HTTP/3 with curl's own fallback to HTTP/2 or 1.1; a libcurl built without HTTP/3 refuses the option, and HTTP/2 stays.
+    if (handle->http3) curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_3);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
     if (handle->follow_redirects) {

@@ -22,12 +22,15 @@ import java.security.cert.Certificate
  * @param hostMappings HTTPDNS: host name to IP address (IPv4 or IPv6), for every port and for redirects. The host
  * name is still sent as `Host`, as SNI and checked against the certificate. A host not in the map uses system DNS.
  * [CN] HTTPDNS：域名到 IP 的映射，对所有端口和重定向生效；Host、SNI 与证书校验仍使用原域名。
+ * @param http3 try HTTP/3 first and fall back to HTTP/2 or 1.1 (default false: HTTP/2 over TCP). Needs a libcurl built
+ * with HTTP/3 (`HTTP3=1` in `scripts/build-libcurl-android.sh`); with another one it is ignored.
  * @throws IllegalArgumentException if a host is empty or has `:` or white space, or an address is empty or has
  * white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
  */
 class CYLCurlEngine @JvmOverloads constructor(
     private val caCertificatesPem: ByteArray? = null,
     hostMappings: Map<String, String> = emptyMap(),
+    private val http3: Boolean = false,
 ) : CYLNetworkEngine {
     override val name = "libcurl"
 
@@ -55,7 +58,7 @@ class CYLCurlEngine @JvmOverloads constructor(
                 if (canceled) throw IOException("Canceled")
                 CYLCurlNative.create().also {
                     handle = it
-                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca, connectTo)
+                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca, connectTo, http3)
                 }
             }
             val result = try {
@@ -181,6 +184,7 @@ internal object CYLCurlNative {
     /** The options of the handle's request; call before [perform]. */
     @JvmStatic external fun configure(
         handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?, connectTo: Array<String>?,
+        http3: Boolean,
     )
 
     @JvmStatic external fun perform(

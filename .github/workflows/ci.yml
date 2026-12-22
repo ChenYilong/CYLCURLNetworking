@@ -99,6 +99,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           GRADLE: gradle
+          # HTTP/3 has no local server: the x86_64 leg asks a public host (an opt-in test).
+          CYL_TEST_LIVE: ${{ matrix.arch == 'x86_64' && '1' || '0' }}
         with:
           api-level: ${{ matrix.api-level }}
           arch: ${{ matrix.arch }}
