@@ -524,3 +524,11 @@
 - **Score / 评分:** 85 (every item has evidence or a stated reason; the owner-only and device-only items keep it below 100).
 - **Status / 状态:** not DONE (85). Pushed; CI and Sonar green on the final head (the `ios` job was cancelled once at 15 min for an unknown reason and passed on rerun).
 
+
+## TODO (2026-12-22): B2 option A, an opt-in libcurl engine for `CYLCURLNetworking`
+
+- **Prompt (verbatim) / 原文:** "Owner chose option A for B2 from your PR #29 comment: keep Cronet as the default and make libcurl opt-in. Implement it on #29 with tests and docs, tick B2 and record the decision in the PR. Keep #29 a draft and merge nothing; do not open another PR. Check the queued ios job, keep CI and Sonar green, and report."
+- **中文:** 所有者选择 B2 方案 A：默认仍为 Cronet，libcurl 需主动选择。在 #29 上实现并加测试与文档，勾选 B2，在 PR 里记录决定；#29 保持草稿，不合并，不开新 PR；检查排队的 ios 任务，保持 CI 与 Sonar 通过。
+- **Versions:** macOS 27.4 (arm64), Xcode 27.2, iOS 27.2 simulator.
+- **Rubric:** 100 = `SessionConfiguration.engine` (default `.cronet`, `.libcurl` opt-in) works for request, body, redirect, cookies, gzip, failure; tests run in `unit.sh` and CI; Cronet path unchanged (`run.sh` passes); docs and changelog (bilingual); B2 ticked and the decision recorded on #29; CI and Sonar green. 60 = code and tests pass locally.
+- **Status / 状态:** in progress.

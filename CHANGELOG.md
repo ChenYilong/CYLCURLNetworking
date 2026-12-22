@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS `CYLCURLNetworking`: `SessionConfiguration.engine` (`.cronet`, the default, or `.libcurl`, opt-in per `Session`). Nothing changes for existing apps; `.libcurl` needs the `libcurl` trait, which is on by default and links the libcurl library into the product.
+  **[CN]** iOS `CYLCURLNetworking`：新增 `SessionConfiguration.engine`（默认 `.cronet`，可按 `Session` 选择 `.libcurl`）。现有 App 不受影响；`.libcurl` 需要默认开启的 `libcurl` trait，并会把 libcurl 链接进该产品。
 - **[EN]** Android libcurl: opt-in HTTP/3 (`CYLCurlEngine(http3 = true)`, with a fallback to HTTP/2): the bundled libcurl is built with ngtcp2 and nghttp3 on OpenSSL 3.5. The default stays HTTP/2. The libraries are about 25% larger.
   **[CN]** Android libcurl：可选的 HTTP/3（`CYLCurlEngine(http3 = true)`，失败回退 HTTP/2）：内置 libcurl 用 OpenSSL 3.5 的 QUIC 加 ngtcp2 与 nghttp3 构建。默认仍是 HTTP/2。库体积约增加 25%。
 - **[EN]** Android libcurl: a 32-bit `x86` library (tested on an API 30 x86 emulator in CI). The HarmonyOS libcurl engine depends on `cyl-curl-networking` by version and is released as `cyl-curl-networking-engine-curl-<version>.har`.

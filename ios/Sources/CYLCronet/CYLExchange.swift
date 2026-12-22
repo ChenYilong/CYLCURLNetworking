@@ -44,6 +44,12 @@ public final class CYLCronetTask: NSObject {
     public let url: String
     public let status: Int
     public let headers: [String: String]
+
+    public init(url: String, status: Int, headers: [String: String]) {
+        self.url = url
+        self.status = status
+        self.headers = headers
+    }
 }
 
 /// One request and its response. Everything here runs on `CYLEngine.queue`.

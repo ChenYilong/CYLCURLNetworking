@@ -8,7 +8,7 @@ Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet pla
 
 ```sh
 scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测试根证书 / gets a test root certificate
-scripts/verify-ios/unit.sh <your booted simulator UDID>  # libcurl 引擎测试，本机服务器 / libcurl engine tests, local server
+scripts/verify-ios/unit.sh <your booted simulator UDID>  # libcurl 引擎与 Session 引擎测试，本机服务器 / libcurl engine and Session engine tests, local server
 ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
 scripts/verify-flutter/run.sh <your booted simulator UDID>
 scripts/verify-react-native/run.sh <your booted simulator UDID>

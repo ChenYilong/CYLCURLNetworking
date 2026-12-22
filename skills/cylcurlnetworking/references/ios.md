@@ -69,6 +69,8 @@ AF.request("https://api.example.com/", headers: [.resolve(host: "api.example.com
 
 `resolve` takes `host:port:IP` and `connectTo` takes `host:port:IP:ipPort`; any other shape fails the request with `NSURLErrorBadURL`. A request's rules are tried before the engine-wide mapping. `Session(configuration:)` takes a `SessionConfiguration` (`timeoutIntervalForRequest`, `httpAdditionalHeaders`, `httpShouldSetCookies`, `httpCookieStorage`), not a `URLSessionConfiguration`; the timeout is an idle timeout, 60 s by default. `upload(...)` returns a `DataRequest` (`UploadRequest` is an alias), bodies are held in memory, and `download` cannot resume.
 
+`SessionConfiguration.engine` is `.cronet` by default; `.libcurl` is opt-in per `Session` and needs the `libcurl` trait (per-request `resolve` / `connectTo` are Cronet-only; no HTTP/3 with libcurl on iOS).
+
 Per-request `resolve` / `connectTo` rules each get their own engine (8 cached), so prefer the engine-wide mapping when IPs change often. A network failure is `AFError.sessionTaskFailed(URLError)`; `URLError.chromiumErrorCode` gives Chromium's code.
 
 **Small API (`CYLCronet`)** — the same calls as the other platforms:
