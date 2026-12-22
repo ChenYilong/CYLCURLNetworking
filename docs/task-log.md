@@ -531,4 +531,7 @@
 - **中文:** 所有者选择 B2 方案 A：默认仍为 Cronet，libcurl 需主动选择。在 #29 上实现并加测试与文档，勾选 B2，在 PR 里记录决定；#29 保持草稿，不合并，不开新 PR；检查排队的 ios 任务，保持 CI 与 Sonar 通过。
 - **Versions:** macOS 27.4 (arm64), Xcode 27.2, iOS 27.2 simulator.
 - **Rubric:** 100 = `SessionConfiguration.engine` (default `.cronet`, `.libcurl` opt-in) works for request, body, redirect, cookies, gzip, failure; tests run in `unit.sh` and CI; Cronet path unchanged (`run.sh` passes); docs and changelog (bilingual); B2 ticked and the decision recorded on #29; CI and Sonar green. 60 = code and tests pass locally.
-- **Status / 状态:** in progress.
+- **Done / 完成:** `SessionConfiguration.engine` (commit 59b5e31); 10 `CYLSessionEngineTests` pass in `unit.sh` on the iOS 27.2 simulator, `run.sh` (Cronet path) passes; CI (ios, android, both emulator legs, scripts) and the Sonar gate pass on that commit; B2 ticked and the decision recorded on #29.
+- **Not done / 未完成:** libcurl on iOS has no HTTP/3 and no per-request `resolve` / `connectTo`; option C (libcurl as default) waits for real-device runs (owner).
+- **Score / 评分:** 100 for this entry.
+- **Status / 状态:** DONE.
