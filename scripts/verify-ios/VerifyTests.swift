@@ -113,9 +113,9 @@ final class CYLCronetVerifyTests: XCTestCase {
         XCTAssertNil(html.error, "WebKit renders a local page")
 
         let remote = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        let page = Loaded(expectation(description: "page"), trustsTestServer: true)
+        let page = Loaded(expectation(description: "page"), direct: true)
         remote.navigationDelegate = page
-        remote.load(URLRequest(url: URL(string: serverURL("127.0.0.1", "webview-close"))!))
+        remote.load(URLRequest(url: URL(string: serverURL("localhost", "webview-close"))!))
         wait(for: [page.done], timeout: 30)
         print("CYLVERIFY webview-direct events=\(page.events)")
         XCTAssertNil(page.error, "WebKit loads the test server directly")
@@ -140,29 +140,22 @@ final class CYLCronetVerifyTests: XCTestCase {
         let done: XCTestExpectation
         var error: Error?
         var events: [String] = []
-        private let trustsTestServer: Bool
-        init(_ done: XCTestExpectation, trustsTestServer: Bool = false) {
+        private let direct: Bool
+        init(_ done: XCTestExpectation, direct: Bool = false) {
             self.done = done
-            self.trustsTestServer = trustsTestServer
+            self.direct = direct
         }
         /// Only the test page may load.
         func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             let host = action.request.url?.host
             events.append("policy \(host ?? "-")")
-            decisionHandler(host == "proxy.cyl.test" || (trustsTestServer && host == "127.0.0.1") || host == nil ? .allow : .cancel)
+            decisionHandler(host == "proxy.cyl.test" || (direct && host == "localhost") || host == nil ? .allow : .cancel)
         }
-        /// [EN] The test root is in the simulator's keychain; the direct control reaches the server by IP, which its
-        /// certificate does not name, so only that control accepts it. [CN] 直连对照用 IP 访问，证书不含该 IP。
         func webView(_: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                      completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
             events.append("challenge \(challenge.protectionSpace.authenticationMethod)")
-            if trustsTestServer, challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-               let trust = challenge.protectionSpace.serverTrust {
-                completionHandler(.useCredential, URLCredential(trust: trust))
-            } else {
-                completionHandler(.performDefaultHandling, nil)
-            }
+            completionHandler(.performDefaultHandling, nil)
         }
         func webView(_: WKWebView, didCommit _: WKNavigation!) { events.append("commit") }
         func webView(_: WKWebView, didFinish _: WKNavigation!) {

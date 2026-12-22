@@ -2,6 +2,7 @@
 // [CN] CYLCurlEngine 到 libcurl 的 JNI 桥：每个请求一个 easy handle，在调用线程上执行。
 #include <jni.h>
 #include <curl/curl.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -61,9 +62,33 @@ static jobject cyl_integer(JNIEnv *env, long value) {
     return (*env)->CallStaticObjectMethod(env, type, valueOf, (jint) value);
 }
 
+// [EN] One connection cache for every request, so a later request to the same host reuses an open connection. libcurl
+// only reuses a connection whose TLS settings (CA, verification), host mapping and proxy match the new request.
+// [CN] 所有请求共用一个连接缓存，之后访问同一主机的请求可复用已打开的连接；libcurl 只会复用 CA、校验设置、
+// 域名映射与代理都一致的连接。
+static CURLSH *cyl_share;
+static pthread_mutex_t cyl_share_locks[CURL_LOCK_DATA_LAST];
+
+static void cyl_share_lock(CURL *curl, curl_lock_data data, curl_lock_access access, void *user) {
+    (void) curl; (void) access; (void) user;
+    pthread_mutex_lock(&cyl_share_locks[data]);
+}
+
+static void cyl_share_unlock(CURL *curl, curl_lock_data data, void *user) {
+    (void) curl; (void) user;
+    pthread_mutex_unlock(&cyl_share_locks[data]);
+}
+
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void) vm; (void) reserved;
     curl_global_init(CURL_GLOBAL_DEFAULT);
+    for (int i = 0; i < CURL_LOCK_DATA_LAST; i++) pthread_mutex_init(&cyl_share_locks[i], NULL);
+    cyl_share = curl_share_init(); // NULL: every request opens its own connection, as before.
+    if (cyl_share != NULL) {
+        curl_share_setopt(cyl_share, CURLSHOPT_LOCKFUNC, cyl_share_lock);
+        curl_share_setopt(cyl_share, CURLSHOPT_UNLOCKFUNC, cyl_share_unlock);
+        curl_share_setopt(cyl_share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+    }
     return JNI_VERSION_1_6;
 }
 
@@ -151,6 +176,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
 
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    if (cyl_share != NULL) curl_easy_setopt(curl, CURLOPT_SHARE, cyl_share);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
@@ -163,7 +189,7 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     }
     if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
     if (handle->ca_pem != NULL) {
-        struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_NOCOPY}; // ca_pem lives until destroy, which runs after curl_easy_cleanup
+        struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_COPY}; // The cached connection outlives this handle (and its engine).
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
     }
     // HTTPDNS: connect to the mapped address; the URL's host name stays the Host header, SNI and certificate name.

@@ -91,7 +91,7 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   `UnsatisfiedLinkError` on an ABI the curl AAR does not ship) goes to `onFailure` as the cause of an
   `IOException("engine failed: …")` (OkHttp would end the thread without a callback). Other `Error`s are not caught.
   [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
-- [EN] The libcurl engine opens a new connection for every request (no connection reuse yet).
+- [EN] The libcurl engine keeps one connection cache for the whole process: a later request to the same host reuses an open connection, and libcurl never reuses one whose CA, certificate checks or host mapping differ (tests `theSameConfigurationReusesTheConnection`, `aDifferentCaDoesNot…`, `aDifferentHostMappingDoesNot…`). [CN] libcurl 引擎在整个进程内共用一个连接缓存：之后访问同一主机的请求会复用已打开的连接；CA、证书校验或域名映射不同的连接不会被复用。
   [CN] libcurl 引擎每个请求新建连接（暂不复用连接）。
 
 ## libcurl binary / libcurl 二进制

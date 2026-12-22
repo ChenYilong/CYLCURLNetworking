@@ -222,6 +222,76 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun theSameConfigurationReusesTheConnection() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().body("one").build())
+        server.enqueue(MockResponse.Builder().body("two").build())
+
+        assertEquals("one", client.newCall(CYLRequest.Builder().url(url("/a")).build()).execute().body.string())
+        assertEquals("two", client.newCall(CYLRequest.Builder().url(url("/b")).build()).execute().body.string())
+
+        assertEquals(0, server.takeRequest().connectionIndex)
+        assertEquals(0, server.takeRequest().connectionIndex)
+    }
+
+    @Test
+    fun aDifferentCaDoesNotReuseAConnectionTheOtherOneOpened() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").signedBy(root).build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+        server.enqueue(MockResponse.Builder().body("trusted").build())
+        server.enqueue(MockResponse.Builder().body("must not be served").build())
+        val trusting = CYLHttpClient.Builder().engine(CYLCurlEngine(root.certificatePem().toByteArray())).build()
+        val other = HeldCertificate.Builder().certificateAuthority(0).build()
+        val distrusting = CYLHttpClient.Builder().engine(CYLCurlEngine(other.certificatePem().toByteArray())).build()
+        val https = server.url("/tls").toString()
+
+        assertEquals("trusted", trusting.newCall(CYLRequest.Builder().url(https).build()).execute().body.string())
+        try {
+            distrusting.newCall(CYLRequest.Builder().url(https).build()).execute()
+            fail("the second CA does not trust the server: the open connection must not be reused")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message!!.startsWith("curl error 60"))
+        }
+    }
+
+    @Test
+    fun aDifferentHostMappingDoesNotReuseAConnectionToTheOtherAddress() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("api.cyl.test").signedBy(root).build()
+        val sockets = HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory()
+        server.useHttps(sockets)
+        val ipv4 = java.net.InetAddress.getByName("127.0.0.1")
+        val ipv6 = java.net.InetAddress.getByName("::1")
+        server.close()
+        val first = MockWebServer().apply { useHttps(sockets); start(ipv4, 0) }
+        val second = MockWebServer()
+        try {
+            second.useHttps(sockets)
+            second.start(ipv6, first.port)
+        } catch (e: IOException) {
+            first.close()
+            assumeTrue("no IPv6 loopback with the same port: ${e.message}", false)
+        }
+        try {
+            first.enqueue(MockResponse.Builder().body("first").build())
+            second.enqueue(MockResponse.Builder().body("second").build())
+            val ca = root.certificatePem().toByteArray()
+            val toFirst = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "127.0.0.1"))).build()
+            val toSecond = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "::1"))).build()
+            val https = "https://api.cyl.test:${first.port}/dns"
+
+            assertEquals("first", toFirst.newCall(CYLRequest.Builder().url(https).build()).execute().body.string())
+            assertEquals("second", toSecond.newCall(CYLRequest.Builder().url(https).build()).execute().body.string())
+        } finally {
+            first.close()
+            second.close()
+        }
+    }
+
+    @Test
     fun untrustedCertificateFails() {
         requireNative()
         val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android libcurl engine: connections are reused across requests (one process-wide connection cache); a different CA, certificate check or host mapping never reuses a connection.
+  **[CN]** Android libcurl 引擎：跨请求复用连接（进程内共用一个连接缓存）；CA、证书校验或域名映射不同则不复用。
 - **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same
   ending; a cookie set after a redirect is stored for the host that set it.
   **[CN]** iOS `CYLCurl`：域名白名单/黑名单只匹配该主机及子域名；重定向后设置的 Cookie 归属设置它的主机。
