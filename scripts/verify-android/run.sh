@@ -69,6 +69,18 @@ status=0
   -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2 \
   -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}") > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
+# Skipped tests do not show in Gradle's summary: print each module's counts, and the skipped test names.
+python3 -I - "$work/android" <<'PY'
+import glob, sys
+import xml.etree.ElementTree as ET
+for path in sorted(glob.glob(sys.argv[1] + "/*/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)):
+    suite = ET.parse(path).getroot()
+    print("androidTest %s: %s tests, %s failures, %s errors, %s skipped" % (
+        suite.get("name"), suite.get("tests"), suite.get("failures"), suite.get("errors"), suite.get("skipped")))
+    for case in suite.iter("testcase"):
+        if case.find("skipped") is not None:
+            print("  skipped:", case.get("name"))
+PY
 echo "--- server log"
 sort "$work/server.log" | uniq -c
 echo "work folder: $work (gradle exit $status)"
