@@ -148,7 +148,7 @@ val text = response.body.string()   // also response.code, response.protocol, re
 ### Limits
 
 - `minSdk` 24 for all three engines.
-- libcurl ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`. There is no 32-bit `x86` library.
+- libcurl ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`.
 - libcurl HTTPDNS is on `master` only (not in a release yet): `CYLCurlEngine(hostMappings = mapOf("api.example.com" to "203.0.113.7"))`. It applies to every port and redirect, and keeps the host name for `Host`, SNI and the certificate check.
 - libcurl ignores the app's network security config and user-added CAs. It trusts the system CAs, or only the PEM given to `CYLCurlEngine(pemBytes)`. The CA list is passed for `https` URLs and, when redirects are followed, for `http` URLs too (an http to https redirect is verified).
 - libcurl speaks HTTP/1.1 and HTTP/2, and makes a new connection for every request (no connection reuse). Weigh this before using it for frequent small requests.

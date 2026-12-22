@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android libcurl: a 32-bit `x86` library (tested on an API 30 x86 emulator in CI). The HarmonyOS libcurl engine depends on `cyl-curl-networking` by version and is released as `cyl-curl-networking-engine-curl-<version>.har`.
+  **[CN]** Android libcurl：新增 32 位 `x86` 库（CI 的 API 30 x86 模拟器已测试）。鸿蒙 libcurl 引擎按版本依赖 `cyl-curl-networking`，发布为 `cyl-curl-networking-engine-curl-<version>.har`。
 - **[EN]** Android libcurl engine: connections are reused across requests (one process-wide connection cache); a different CA, certificate check or host mapping never reuses a connection.
   **[CN]** Android libcurl 引擎：跨请求复用连接（进程内共用一个连接缓存）；CA、证书校验或域名映射不同则不复用。
 - **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same

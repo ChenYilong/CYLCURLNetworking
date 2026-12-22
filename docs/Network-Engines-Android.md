@@ -19,7 +19,7 @@ artifact（相当于 trait：只打包加入的引擎），运行时用 `Builder
 | HTTPDNS | your `OkHttpClient`'s `Dns` | `CYLCurlEngine(hostMappings = …)` (`CURLOPT_CONNECT_TO`) | `CYLCronetOptions.hostMappings` |
 | Trusted CAs / 信任的 CA | the app's (network security config) | Android system CAs from `AndroidCAStore`, or the PEM you pass | the app's |
 | Connect timeout / 连接超时 | yes | yes | no (use `callTimeout`) |
-| ABIs | all | `arm64-v8a`, `armeabi-v7a`, `x86_64` | all of Cronet's |
+| ABIs | all | `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` | all of Cronet's |
 
 HarmonyOS has the same API shape: [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md). / 鸿蒙的同形 API 见该文档。
 
@@ -127,4 +127,4 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
   system CAs read from `AndroidCAStore` (more than 100).
   [CN] 2026-12-21 在 API 35 arm64 模拟器（NDK 27.2.12479018）通过：三个引擎的共同用例（含 307 保留 PUT）、libcurl HTTPDNS、系统 CA 读取。
 - [ ] [EN] Connection reuse for libcurl (needs a shared handle and a `close()` API). / libcurl 连接复用。
-- [ ] `x86` (32-bit) ABI for libcurl. / libcurl 的 32 位 x86 ABI。
+- [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。
