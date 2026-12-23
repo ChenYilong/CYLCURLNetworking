@@ -299,6 +299,7 @@ final class CYLSessionEngineTests: XCTestCase {
         XCTAssertEqual(CYLCurlProtocol.defaultConfiguration().proxyServer, "http://127.0.0.1:1")
     }
 
+#if libcurl
     /// [EN] A setter that runs while the session is built (after the default was read, before the session is stored) is not
     /// lost: the next request uses it. The setter runs at that very point, so the order is the same every time.
     /// [CN] 会话创建期间（读取默认配置之后、保存会话之前）执行的 setter 不会丢失：下一个请求会使用它。setter 恰好在该点执行，顺序每次相同。
@@ -322,6 +323,8 @@ final class CYLSessionEngineTests: XCTestCase {
         let after = await session().request(url("/")).serializingString().response
         XCTAssertNotNil(after.error, "a request after the setter went out without the dead proxy")
     }
+
+#endif
 
 #if libcurl && !Cronet
     /// [EN] `CYLNetworkEngine.data(for:)` without `configure` uses a setter that runs after its first request.
