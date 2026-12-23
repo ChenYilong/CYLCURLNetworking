@@ -1,6 +1,18 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.1
 
 import PackageDescription
+
+// The CylHttpClient channel (`cyl_http_client`) is off by default. To build it, set the environment variable
+// CYL_NETWORKING_ENGINES to `libcurl` or `cronet` (the engine of the CYLCURLNetworking package trait) in the shell that
+// runs `flutter build` or `flutter run`; nothing in the pub cache changes, so `flutter pub get` keeps it.
+// CylCronetPlugin.register registers the channel when the target is present (`#if canImport`). SwiftPM caches the
+// evaluated manifest: after you change the variable, run `flutter clean`.
+// The engines are not in release 0.3.0, so with the variable set the package comes from a commit of master.
+let engines = Context.environment["CYL_NETWORKING_ENGINES"]?.lowercased() ?? ""
+if !["", "libcurl", "cronet"].contains(engines) {
+    fatalError("CYL_NETWORKING_ENGINES must be libcurl or cronet, not \(engines)")
+}
+let withEngines = !engines.isEmpty
 
 let package = Package(
     name: "cyl_curl_networking",
@@ -8,13 +20,17 @@ let package = Package(
         .iOS("15.0")
     ],
     products: [
-        .library(name: "cyl-curl-networking", targets: ["cyl_curl_networking"])
+        .library(name: "cyl-curl-networking", targets: ["cyl_curl_networking"] + (withEngines ? ["cyl_http_client"] : []))
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         // CYLCronet (a Swift wrapper) and Cronet.xcframework (Cronet iOS 154.0.8037.49).
         // Flutter links plugins into the app through symlinks, so a relative path to this repository is not used.
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.3.0"),
+        withEngines
+            // Replace the revision with the commit you tested.
+            ? .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "d614282db1c59812d82575ec76bb55d382e515ef",
+                       traits: [engines == "cronet" ? "Cronet" : "libcurl"])
+            : .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.3.0"),
     ],
     targets: [
         .target(
@@ -22,7 +38,19 @@ let package = Package(
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
                 .product(name: "CYLCronet", package: "CYLCURLNetworking"),
-            ]
-        )
-    ]
+            ] + (withEngines ? ["cyl_http_client"] : []),
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+    ] + (withEngines ? [
+        .target(
+            name: "cyl_http_client",
+            dependencies: [
+                .product(name: "FlutterFramework", package: "FlutterFramework"),
+                .product(name: "CYLCronet", package: "CYLCURLNetworking"),
+                .product(name: "CYLNetworkEngine", package: "CYLCURLNetworking"),
+            ],
+            path: "Engines/Sources/cyl_http_client",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+    ] : [])
 )

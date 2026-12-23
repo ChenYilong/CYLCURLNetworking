@@ -11,7 +11,7 @@ public class CylCronetPlugin: NSObject, FlutterPlugin {
     let channel = FlutterMethodChannel(name: "cyl_cronet", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(CylCronetPlugin(), channel: channel)
     #if canImport(cyl_http_client)
-    CylHttpClientHandler.register(with: registrar) // UNVERIFIED: only with Package.engines.swift
+    CylHttpClientHandler.register(with: registrar) // only when CYL_NETWORKING_ENGINES is set (Package.swift)
     #endif
   }
 
