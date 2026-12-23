@@ -1,4 +1,5 @@
-# Checks every pull request on a Linux runner: the shared release scripts, and the Android modules that need no device.
+# Checks every pull request on a Linux runner: the shared release scripts, the JavaScript and Flutter packages (tests, analyze,
+# Android bridges against locally published engines), and the Android modules that need no device.
 # iOS (needs a simulator and live hosts), Cronet and the HarmonyOS toolchain (DevEco, emulator) are still verified locally
 # (docs/instructions/ci-cd.md).
 name: CI
@@ -47,6 +48,64 @@ jobs:
           sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
           npm install -g --ignore-scripts typescript@5.9.3
           scripts/verify-harmonyos/host-check.sh
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Where the Android bridges find the engines: published below, with the version the android/ modules declare.
+      ENGINES_VERSION: '0.3.0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: React Native and mini program tests
+        run: |
+          (cd packages/react-native && npm install --ignore-scripts && npm test)
+          (cd packages/miniprogram && npm install --ignore-scripts && npm test)
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+      - name: Flutter analyze and test
+        run: |
+          cd packages/flutter/cyl_cronet
+          flutter pub get
+          flutter analyze
+          flutter test
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-version: '8.14'
+      - name: Publish the engines to mavenLocal
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          cd android
+          gradle --no-daemon :cylcronet:publishToMavenLocal :cyllocalproxy:publishToMavenLocal \
+            :cylnetworking:publishToMavenLocal :cylnetworking-curl:publishToMavenLocal :cylnetworking-cronet:publishToMavenLocal
+      - name: Flutter Android bridge with the engines (cylEnginesVersion)
+        run: |
+          cd packages/flutter/cyl_cronet/example
+          echo "cylEnginesVersion=$ENGINES_VERSION" >> android/gradle.properties
+          flutter pub get
+          flutter build apk --debug
+      - name: React Native Android bridge with the engines (cylEnginesVersion)
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/rn.XXXXXX")
+          (cd packages/react-native && npm pack --ignore-scripts --pack-destination "$work" > /dev/null)
+          cd "$work"
+          npx --yes --ignore-scripts @react-native-community/cli@latest init CylVerify --skip-git-init --skip-install > init.log
+          cd CylVerify
+          npm install --ignore-scripts > ../npm.log
+          npm install --ignore-scripts ../cyl-curl-networking-react-native-*.tgz >> ../npm.log
+          echo "cylEnginesVersion=$ENGINES_VERSION" >> android/gradle.properties
+          sed -i 's|mavenCentral()|mavenLocal()\n        mavenCentral()|' android/build.gradle || true
+          (cd android && ./gradlew --no-daemon :app:assembleDebug)
 
   android:
     runs-on: ubuntu-latest
