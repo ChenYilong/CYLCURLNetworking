@@ -33,7 +33,7 @@ fi
 
 # The flags are several words on purpose.
 # shellcheck disable=SC2086
-cc "${arch_flags[@]}" -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$os" \
+cc ${arch_flags[@]+"${arch_flags[@]}"} -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$os" \
   "$android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c" $cflags $libs \
   -o "$out/libcylcurljni.$ext"
 

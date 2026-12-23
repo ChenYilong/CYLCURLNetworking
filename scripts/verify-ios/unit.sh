@@ -18,7 +18,7 @@ python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/serv
 tls=$!
 trap 'kill $server $tls 2>/dev/null' EXIT
 sleep 1
-kill -0 "$server" "$tls" || { echo "a local server did not start: is port $port or 18443 taken?"; exit 1; }
+kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null || { echo "a local server did not start: is port $port or 18443 taken?"; exit 1; }
 
 cd "$work/repo"
 status=0

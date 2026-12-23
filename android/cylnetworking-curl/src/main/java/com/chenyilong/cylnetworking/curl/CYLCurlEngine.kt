@@ -58,9 +58,16 @@ class CYLCurlEngine @JvmOverloads constructor(
                 if (canceled) throw IOException("Canceled")
                 CYLCurlNative.create().also {
                     handle = it
-                    CYLCurlNative.configure(
-                        it, options.connectTimeoutMillis, CYLCurlNative.flags(options.followRedirects, http3), ca, connectTo,
-                    )
+                    try {
+                        CYLCurlNative.configure(
+                            it, options.connectTimeoutMillis, CYLCurlNative.flags(options.followRedirects, http3), ca, connectTo,
+                        )
+                    } catch (e: Throwable) {
+                        // configure failed: the handle is not returned, so free it here instead of leaking it
+                        CYLCurlNative.destroy(it)
+                        handle = 0L
+                        throw e
+                    }
                 }
             }
             val result = try {
