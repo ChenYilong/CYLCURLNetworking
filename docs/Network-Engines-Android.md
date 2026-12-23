@@ -93,6 +93,7 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   `IOException("engine failed: …")` (OkHttp would end the thread without a callback). Other `Error`s are not caught.
   [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
 - [EN] libcurl keeps connections in a pool of at most 8 idle handles: a request takes one (or makes one), so one thread owns a handle and its connections at a time. A handle idle for more than 118 s is closed by the next request. libcurl never reuses a connection whose CA, certificate checks or host mapping differ. [CN] libcurl 在最多 8 个空闲 handle 的池中保留连接：请求取出一个（没有则新建），同一时刻只有一个线程拥有它；空闲超过 118 秒的 handle 由下一个请求关闭；CA、证书校验或域名映射不同的连接不会被复用。
+- [EN] `http3 = true` races QUIC against TCP. Where the host has an IPv6 address that the network cannot reach, the request can end up on HTTP/2: on an x86_64 emulator libcurl 8.24.0 did so for a dual-stack host and used HTTP/3 once the host was mapped to its IPv4 address (8.17.0 used HTTP/3 without the mapping). [CN] `http3 = true` 时 QUIC 与 TCP 竞速：若主机的 IPv6 地址在当前网络不可达，请求可能落到 HTTP/2；在 x86_64 模拟器上 libcurl 8.24.0 对双栈主机即如此，映射到 IPv4 地址后使用 HTTP/3（8.17.0 无需映射）。
 - [EN] libcurl read timeout: a transfer that receives less than 1 byte a second for `readTimeoutMillis` (default 60000, rounded up to whole seconds, 0 off) fails with `curl error 28`. [CN] libcurl 读超时：这么久内每秒不足 1 字节即以 `curl error 28` 失败；默认 60000 毫秒，按整秒向上取整，0 为不限。
 
 ## libcurl binary / libcurl 二进制
