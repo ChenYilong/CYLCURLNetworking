@@ -77,7 +77,9 @@ final class CYLNetworkEngineProtocolTests: XCTestCase {
     func testConfigurationMapping() throws {
         let c = engine.makeConfiguration()
         XCTAssertEqual(c.httpVersion, .http2)
-        XCTAssertEqual(c.connectTimeoutInterval, 2.5)
+        XCTAssertNil(c.connectTimeoutInterval, "nil: the engine's own default (libcurl: 2.5 s)")
+        XCTAssertEqual(CYLCurlEngine.curlConfiguration(from: c).connectTimeoutInterval, 2.5)
+        XCTAssertFalse(CYLCurlEngine.curlConfiguration(from: c).connectTimeoutIsExplicit, "an untouched timeout stays untouched")
         c.httpVersion = .http1
         c.connectTimeoutInterval = 4
         c.isBuiltInGzipEnabled = false

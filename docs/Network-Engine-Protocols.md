@@ -41,7 +41,7 @@ engine's defaults, which pass `configure(_:)`. The protocols are Swift only (sta
 | 6 | `setRequestInterceptEnabled:forRequest:` / `isRequestInterceptEnabledForRequest:` | `setInterceptEnabled(_:for:)`, `isInterceptEnabled(for:)` | yes | unsupported |
 | 7 | `caFilePath` | `caFilePath` | yes | unsupported |
 | 8 | `setBuiltInCookieStorageEnabled:` | `setBuiltInCookieStorageEnabled(_:)`, `isBuiltInCookieStorageEnabled` | yes (new in CYLCurl) | always on; `false` unsupported |
-| 9 | `connectTimeoutInterval` | `connectTimeoutInterval: TimeInterval?` (nil = engine default) | yes (default 2.5 s) | unsupported unless nil |
+| 9 | `connectTimeoutInterval` | `connectTimeoutInterval: TimeInterval?` (nil = engine default) | yes (nil: libcurl's own 2.5 s; the `.libcurl` session of `CYLCURLNetworking` uses 30 s unless a value is assigned) | unsupported unless nil |
 | 10 | `setUploadProgressUpdateBlockForRequest:` | `setUploadProgress(_:for:)` | yes | unsupported |
 | 11 | `transactionMetricsObserver`, `CYLCurlTransactionMetrics` | `transactionMetricsObserver`, `CYLNetworkTransactionMetrics` | yes | unsupported |
 | 12 | `setLogLevel:` / `currentLogLevel` | `setLogLevel(_:)`, `logLevel` | yes | `.off` only |

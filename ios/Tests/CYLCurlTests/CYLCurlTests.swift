@@ -366,6 +366,260 @@ final class CYLCurlTests: XCTestCase {
         post.httpBody = Data("x".utf8)
         XCTAssertEqual(fetch(post, configuration).body, "{\"method\": \"GET\"}")
     }
+    /// [EN] Records what the session delegate was asked about redirects and what the task ended with.
+    /// [CN] 记录会话代理被问到的重定向，以及任务的结束状态。
+    final class RedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        let follows: Bool
+        private let lock = NSLock()
+        private var asked = 0
+        init(follows: Bool) { self.follows = follows }
+        var timesAsked: Int { lock.lock(); defer { lock.unlock() }; return asked }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            lock.lock(); asked += 1; lock.unlock()
+            completionHandler(follows ? request : nil)
+        }
+    }
+    struct Outcome { var status = 0; var error: String?; var body = ""; var finished = false; var asked = 0 }
+    /// [EN] Sends `request` with a delegate that follows or refuses redirects; a task that does not end within 15 s is `finished == false`.
+    /// [CN] 用会跟随或拒绝重定向的代理发送请求；15 秒内未结束则 `finished == false`。
+    func outcome(_ request: URLRequest, _ configuration: CYLCurlConfiguration, follows: Bool) -> Outcome {
+        let session = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: session, with: configuration)
+        let delegate = RedirectDelegate(follows: follows)
+        let urlSession = URLSession(configuration: session, delegate: delegate, delegateQueue: nil)
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result = Outcome()
+        urlSession.dataTask(with: request) { data, response, error in
+            result.status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            result.error = (error as NSError?).map { "\($0.domain)/\($0.code)" }
+            result.body = String(decoding: data ?? Data(), as: UTF8.self)
+            result.finished = true
+            done.signal()
+        }.resume()
+        if done.wait(timeout: .now() + 15) == .timedOut { urlSession.invalidateAndCancel() }
+        result.asked = delegate.timesAsked
+        return result
+    }
+    /// [EN] A 3xx whose body arrives 300 ms after its headers, from a mapped host or not, for GET and DELETE.
+    /// [CN] 3xx 的响应体在响应头之后 300 毫秒才到，分别来自已映射主机和未映射主机，GET 与 DELETE。
+    func lateRedirects(_ configuration: (Bool) -> CYLCurlConfiguration) -> [(String, URLRequest)] {
+        var cases: [(String, URLRequest)] = []
+        for delay in [0, 300] {
+            for mapped in [false, true] {
+                for method in ["GET", "DELETE"] {
+                    let host = mapped ? "first.cyl.test" : "127.0.0.1"
+                    var request = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/late-redirect?code=303&to=/method&delay=\(delay)")!)
+                    request.httpMethod = method
+                    cases.append(("\(mapped ? "mapped " : "")\(method) body after \(delay) ms", request))
+                }
+            }
+        }
+        return cases
+    }
+    func lateConfiguration(redirection: Bool, mapped: Bool) -> CYLCurlConfiguration {
+        let configuration = mapped ? mapping(["first.cyl.test": "127.0.0.1"]) : Self.patient()
+        configuration.cacheEnabled = false
+        configuration.enableBuiltInRedirection = redirection
+        return configuration
+    }
+    /// [EN] Built-in redirection on: the app sees only the final response, and its delegate is not asked.
+    /// [CN] 内置重定向开启：应用只收到最终响应，代理不会被询问。
+    func testLateRedirectBodyWithBuiltInRedirection() throws {
+        try localOnly()
+        for (name, request) in lateRedirects({ _ in Self.patient() }) {
+            let result = outcome(request, lateConfiguration(redirection: true, mapped: name.contains("mapped")), follows: false)
+            XCTAssertTrue(result.finished, "\(name): did not end")
+            XCTAssertEqual(result.status, 200, name)
+            XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.body, "{\"method\": \"GET\"}", name)
+            XCTAssertEqual(result.asked, 0, "\(name): the app was asked about a built-in redirect")
+        }
+    }
+    /// [EN] Redirection off and the app follows: it gets the final response, and is asked once.
+    /// [CN] 关闭内置重定向且应用选择跟随：收到最终响应，代理恰好被询问一次。
+    func testLateRedirectBodyFollowedByTheApp() throws {
+        try localOnly()
+        for (name, request) in lateRedirects({ _ in Self.patient() }) {
+            let result = outcome(request, lateConfiguration(redirection: false, mapped: name.contains("mapped")), follows: true)
+            XCTAssertTrue(result.finished, "\(name): did not end")
+            XCTAssertEqual(result.status, 200, name)
+            XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.body, "{\"method\": \"GET\"}", name)
+            XCTAssertEqual(result.asked, 1, name)
+        }
+    }
+    /// [EN] Redirection off and the app refuses: it gets the 3xx with its body and an ending, never a hang or an empty response.
+    /// [CN] 关闭内置重定向且应用拒绝：收到 3xx 及其响应体并正常结束，不会挂起，也不会是空响应。
+    func testLateRedirectBodyRefusedByTheApp() throws {
+        try localOnly()
+        for (name, request) in lateRedirects({ _ in Self.patient() }) {
+            let result = outcome(request, lateConfiguration(redirection: false, mapped: name.contains("mapped")), follows: false)
+            XCTAssertTrue(result.finished, "\(name): did not end")
+            XCTAssertEqual(result.status, 303, name)
+            XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.body, "redirect body", name)
+            XCTAssertEqual(result.asked, 1, name)
+        }
+    }
+    func secondPort() throws -> Int {
+        let port = Fixtures.httpbin.port! + 1
+        try XCTSkipIf(status(URL(string: "http://127.0.0.1:\(port)/method")!, Self.patient()) != 200, "needs the second port of httpbin.py")
+        return port
+    }
+    /// [EN] A body is sent again after 307/308 (and after 301/302 for PUT): libcurl can rewind it. Also through the mapped route.
+    /// [CN] 307/308（PUT 还包括 301/302）重定向后请求体会重新发送：libcurl 能回退请求体。映射主机的路径同样如此。
+    func testBodyIsSentAgainAfterARedirectThatKeepsIt() throws {
+        try localOnly()
+        let cases: [(method: String, code: Int)] = [("POST", 307), ("POST", 308), ("PUT", 301), ("PUT", 302), ("PUT", 307),
+                                                    ("PATCH", 307), ("DELETE", 308)]
+        for mapped in [false, true] {
+            for (method, code) in cases {
+                let configuration = mapped ? mapping(["first.cyl.test": "127.0.0.1"]) : Self.patient()
+                configuration.cacheEnabled = false
+                let host = mapped ? "first.cyl.test" : "127.0.0.1"
+                var request = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/redirect-code?code=\(code)&to=/\(method.lowercased())")!)
+                request.httpMethod = method
+                request.httpBody = Data("payload-123".utf8)
+                let result = outcome(request, configuration, follows: true)
+                let name = "\(mapped ? "mapped " : "")\(method) \(code)"
+                XCTAssertEqual(result.status, 200, "\(name): \(result.error ?? "")")
+                XCTAssertTrue(result.body.contains("payload-123"), "\(name): \(result.body)")
+            }
+        }
+    }
+    /// [EN] A request with its own Cookie header stays at one Cookie header after a redirect that sets a cookie.
+    /// [CN] 请求自带 Cookie 头时，经过设置 Cookie 的重定向后仍只有一个 Cookie 头。
+    func testOwnCookieHeaderIsTheOnlyOneAfterARedirectThatSetsACookie() throws {
+        try localOnly()
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylhop" }.forEach(HTTPCookieStorage.shared.deleteCookie) }
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        var request = req(onLoopback("/hop-cookie?to=/cookie-count"))
+        request.setValue("own=1", forHTTPHeaderField: "Cookie")
+        XCTAssertEqual(fetch(request, configuration).body, "{\"count\": 1}")
+    }
+    /// [EN] Authorization and Cookie stay behind when a redirect goes to another port of the same host.
+    /// [CN] 重定向到同一主机的另一个端口时，不带 Authorization 与 Cookie。
+    func testCredentialsStayBehindOnAnotherPort() throws {
+        try localOnly()
+        _ = try secondPort()
+        for (name, method, mapped) in [("GET", "GET", false), ("mapped GET", "GET", true), ("DELETE", "DELETE", false)] {
+            let configuration = mapped ? mapping(["first.cyl.test": "127.0.0.1"]) : Self.patient()
+            configuration.cacheEnabled = false
+            let host = mapped ? "first.cyl.test" : "localhost"
+            var request = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/redirect-code?code=302&to=/headers&port=1")!)
+            request.httpMethod = method
+            request.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+            request.setValue("own=1", forHTTPHeaderField: "Cookie")
+            let result = fetch(request, configuration)
+            XCTAssertEqual(result.status, 200, name)
+            XCTAssertFalse(result.body.contains("Bearer secret"), "\(name): Authorization went to another port: \(result.body)")
+            XCTAssertFalse(result.body.contains("own=1"), "\(name): Cookie went to another port: \(result.body)")
+        }
+    }
+    /// [EN] A Host header of the caller is dropped when the redirect goes to another host.
+    /// [CN] 重定向到另一个主机时，调用方自带的 Host 头不再保留。
+    func testCallerHostHeaderIsDroppedOnACrossHostRedirect() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        var request = req(onLoopback("/redirect-code?code=302&to=/headers"))
+        request.httpMethod = "DELETE"
+        request.setValue("wrong.example", forHTTPHeaderField: "Host")
+        let result = fetch(request, configuration)
+        XCTAssertEqual(result.status, 200)
+        XCTAssertFalse(result.body.contains("wrong.example"), result.body)
+    }
+    /// [EN] A client with certificate checks off, or a proxy, neither stores in nor reads from the shared response cache.
+    /// [CN] 关闭证书校验或使用代理的客户端，既不写入也不读取共享响应缓存。
+    func testUnsafeOrProxiedClientsDoNotShareTheResponseCache() throws {
+        try localOnly()
+        func body(_ url: URL, _ configuration: CYLCurlConfiguration) -> String { fetch(req(url), configuration).body }
+        let port = Fixtures.httpbin.port!
+        func normal() -> CYLCurlConfiguration { let c = Self.patient(); c.cacheEnabled = true; return c }
+        func insecure() -> CYLCurlConfiguration { let c = normal(); c.certificateValidationEnabled = false; return c }
+        func unverified() -> CYLCurlConfiguration { let c = normal(); c.domainNameVerificationEnabled = false; return c }
+        for (name, other) in [("validation off", insecure), ("host name check off", unverified)] {
+            let stored = URL(string: "http://127.0.0.1:\(port)/cache-count/60?\(name.prefix(4))store")!
+            let first = body(stored, normal())
+            XCTAssertNotEqual(body(stored, other()), first, "\(name): read what a normal client stored")
+            let other = URL(string: "http://127.0.0.1:\(port)/cache-count/60?\(name.prefix(4))read")!
+            let second = body(other, insecure())
+            XCTAssertNotEqual(body(other, normal()), second, "\(name): read what an unchecked client stored")
+        }
+        let proxied = normal()
+        proxied.proxyServer = "http://127.0.0.1:\(port)"
+        let url = URL(string: "http://nonexistent.invalid/cache-count/60?proxy")!
+        XCTAssertFalse(body(url, proxied).isEmpty, "the proxy answers")
+        XCTAssertTrue(body(url, normal()).isEmpty, "a client without the proxy must not get the proxy's cached answer")
+    }
+    /// [EN] A 3xx whose Location is empty is the response itself, not a redirect.
+    /// [CN] Location 为空的 3xx 本身就是响应，不是重定向。
+    func testEmptyLocationIsNoRedirect() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        let result = outcome(req(onLoopback("/empty-location?code=302")), configuration, follows: true)
+        XCTAssertEqual(result.status, 302)
+        XCTAssertEqual(result.body, "empty location body")
+        XCTAssertNil(result.error)
+    }
+    /// [EN] A resolver set while a request waits for its response headers does not make both libcurl and the URL loading
+    /// system follow the redirect.
+    /// [CN] 请求等待响应头期间设置了域名解析器，不会让 libcurl 和 URL 加载系统同时跟随重定向。
+    func testResolverSetDuringARequestDoesNotFollowTwice() throws {
+        try localOnly()
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
+        let defaults = Self.patient()
+        defaults.cacheEnabled = false
+        CYLCurlProtocol.setDefaultConfiguration(defaults)
+        let session = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: session)
+        let delegate = RedirectDelegate(follows: true)
+        let urlSession = URLSession(configuration: session, delegate: delegate, delegateQueue: nil)
+        let done = expectation(description: "ended")
+        nonisolated(unsafe) var result = Outcome()
+        urlSession.dataTask(with: req(onLoopback("/late-redirect?code=303&to=/method&delay=0&wait=800"))) { data, response, error in
+            result.status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            result.body = String(decoding: data ?? Data(), as: UTF8.self)
+            result.error = (error as NSError?).map { "\($0.domain)/\($0.code)" }
+            done.fulfill()
+        }.resume()
+        Thread.sleep(forTimeInterval: 0.3)
+        CYLCurlProtocol.setDNSResolver(Loopback.self)
+        wait(for: [done], timeout: 20)
+        XCTAssertEqual(result.status, 200, result.error ?? "")
+        XCTAssertEqual(result.body, "{\"method\": \"GET\"}")
+        XCTAssertEqual(delegate.timesAsked, 0, "libcurl followed it; the app was not asked")
+    }
+    /// [EN] PATCH without a body but with `Content-Length: 0` sends that header.
+    /// [CN] 没有 body 但带 `Content-Length: 0` 的 PATCH 会发送该头。
+    func testPatchWithContentLengthZeroSendsIt() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        var request = req(onLoopback("/headers"))
+        request.httpMethod = "PATCH"
+        request.setValue("0", forHTTPHeaderField: "Content-Length")
+        XCTAssertTrue(fetch(request, configuration).body.contains("\"Content-Length\": \"0\""))
+    }
+    /// [EN] A cookie set by a host reached by IP address with a Host header is sent back with that Host header.
+    /// [CN] 用 IP 地址加 Host 头访问时，服务器设置的 Cookie 在带同一 Host 头的下一个请求中会发回。
+    func testCookiesFollowTheHostHeader() throws {
+        try localOnly()
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylhostc" }.forEach(HTTPCookieStorage.shared.deleteCookie) }
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        var request = req(onLoopback("/cookies/set/cylhostc/1"))
+        request.setValue("api.cyl.test", forHTTPHeaderField: "Host")
+        _ = fetch(request, configuration)
+        var again = req(onLoopback("/cookies"))
+        again.setValue("api.cyl.test", forHTTPHeaderField: "Host")
+        let result = fetch(again, configuration)
+        XCTAssertTrue(result.body.contains("cylhostc"), result.body)
+    }
     /// [EN] A mapping to an IPv6 address, and an IPv6 literal in the URL, work.
     /// [CN] 映射到 IPv6 地址，以及 URL 中的 IPv6 字面量，都能正常工作。
     func testIPv6MappingAndLiteral() throws {

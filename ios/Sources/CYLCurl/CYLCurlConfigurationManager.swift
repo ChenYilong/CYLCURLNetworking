@@ -70,6 +70,20 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
         }
     }
 
+    /// [EN] Changes the default configuration the only way a published one may change: copy, change the copy, replace the
+    /// default, all under one barrier. The object a request or a session holds is never changed under it, so it can be read
+    /// from any thread, and two setters never lose each other's change.
+    /// [CN] 以已发布配置唯一允许的方式修改默认配置：复制、修改副本、替换默认配置，全部在同一个 barrier 内。请求或会话持有的对象
+    /// 不会被就地修改，因此可在任意线程读取，两个 setter 也不会互相覆盖。
+    func updateDefault(_ change: (CYLCurlConfiguration) -> Void) {
+        queue.sync(flags: .barrier) {
+            let changed = (storedDefaultConfiguration.copy(with: nil) as? CYLCurlConfiguration) ?? storedDefaultConfiguration
+            change(changed)
+            storedDefaultConfiguration = changed
+            cylLogInfo("EC-ConfigManager", "Updated default configuration")
+        }
+    }
+
     // MARK: - Debug
 
     var description: String {

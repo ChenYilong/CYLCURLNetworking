@@ -5,7 +5,7 @@
 // 事件回报。这里不跟随重定向，由 `Request` 处理，所以 Cookie、redirect handler 与次数上限和 Cronet 一致。
 #if libcurl
 @_spi(CYLCURLNetworking) import CYLCronet
-import CYLCurl
+@_spi(CYLCURLNetworking) import CYLCurl
 import Foundation
 
 final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -26,15 +26,18 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
     private let lock = NSLock()
     private var states: [ObjectIdentifier: State] = [:]
     /// The session and the `CYLCurlProtocol` default configuration it was made from.
-    private var current: (session: URLSession, base: CYLCurlConfiguration, snapshot: CYLCurlConfiguration, configID: String)?
+    private var current: (session: URLSession, base: CYLCurlConfiguration, configID: String)?
+    /// The configuration ID each live session installed, removed when the session is invalid (no task is left that could need it).
+    private var configIDs: [ObjectIdentifier: String] = [:]
 
-    /// The session for the settings in force now. A later `CYLNetworkEngine.configure(_:)` replaces the default configuration,
-    /// and the `CYLCurlProtocol` setters (pinning, CA, proxy, redirection ...) change it in place: both make the next request
-    /// use a new session, found by comparing the default configuration with the copy this session was made from.
+    /// The session for the settings in force now. The default configuration is never changed in place: a `CYLCurlProtocol`
+    /// setter or `CYLNetworkEngine.configure(_:)` replaces it, so a session is current exactly while the default
+    /// configuration is the object it was made from. Nothing is compared, so nothing is read while a setter writes, and
+    /// the session is made from the very object that is remembered: a setter cannot fall between the two.
     /// Call with `lock` held.
     private func sessionLocked() -> (session: URLSession, configID: String) {
         let base = CYLCurlProtocol.defaultConfiguration()
-        if let current = current, current.base === base, base.isEqual(to: current.snapshot) {
+        if let current = current, current.base === base {
             return (current.session, current.configID)
         }
         // What `Request` does itself: redirects, cookies. No cache: the Cronet side has none.
@@ -49,9 +52,15 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         CYLCurlProtocol.install(into: configuration, with: curl)
         let configID = (configuration.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String) ?? ""
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+        configIDs[ObjectIdentifier(made)] = configID
         current?.session.finishTasksAndInvalidate()
-        current = (made, base, (base.copy(with: nil) as? CYLCurlConfiguration) ?? base, configID)
+        current = (made, base, configID)
         return (made, configID)
+    }
+
+    func urlSession(_ session: URLSession, didBecomeInvalidWithError _: Error?) {
+        let configID = locked { configIDs.removeValue(forKey: ObjectIdentifier(session)) }
+        if let configID, !configID.isEmpty { CYLCurlProtocol.removeConfiguration(forID: configID) }
     }
 
     /// Starts the request; the result cancels it.

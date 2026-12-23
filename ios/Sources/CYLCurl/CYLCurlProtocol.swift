@@ -44,6 +44,19 @@ private func isPotentiallyCacheableStatusCode(_ statusCode: Int) -> Bool {
     }
 }
 
+// How many redirects one request follows inside the protocol (built-in redirection with a host mapping or a custom method).
+private let kCYLCurlMaxFollowedRedirects = 20
+
+// With built-in redirection off the redirect is handed to the URL loading system, which gives no signal when the app
+// refuses it. If no `stopLoading` (the app follows) arrives within this time after the hand-over, the app refused: the
+// redirect response, its body and its ending are delivered as the response of the request (they are held until then).
+private let kCYLCurlRedirectDecisionGrace: TimeInterval = 0.5
+
+// Request bodies are kept while they are read, up to this size, so libcurl can send them again after a 307/308 redirect or a
+// retry on a new connection. A body that is larger cannot be sent again (the request then fails with
+// NSURLErrorRequestBodyStreamExhausted).
+private let kCYLCurlMaxReplayBodyBytes = 8 * 1024 * 1024
+
 private func isRedirectionStatusCode(_ statusCode: Int) -> Bool {
     switch statusCode {
     case 300, 301, 302, 303, 307, 308:
@@ -251,6 +264,23 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private let cancelled = CYLCurlAtomicFlag(false)      // 是否已触发取消
     private let cleanedUp = CYLCurlAtomicFlag(false)      // 资源是否已清理
     private var transactionMetricsResponse: HTTPURLResponse?
+    // Redirect hand-over. `handedOver`: this hop has sent its last word (a redirect) and its transfer only drains.
+    // `awaitingApp`: the redirect went to the URL loading system, whose answer (stopLoading when it follows) is not yet known.
+    private let handedOver = CYLCurlAtomicFlag(false)
+    private let awaitingApp = CYLCurlAtomicFlag(false)
+    private var redirectResponse: HTTPURLResponse?     // client thread only
+    private var redirectRefused = false                // client thread only: the grace period passed without `stopLoading`
+    private var heldRedirectBody = Data()              // client thread only: body of the redirect response, until it is decided
+    private var heldEnd: (succeed: Bool, error: NSError?)?  // client thread only: the transfer ended before it was decided
+    private var followedHop: CYLCurlProtocol?          // client thread only: the hop that follows this one inside the protocol
+    private var redirectDepth = 0
+    // The request body as far as it was read (network thread only), for `seekBody`.
+    private var bodyReplay = Data()
+    private var bodyPosition = 0
+    private var bodyReplayable = true
+    private var bodyReached = false  // the stream gave end of data
+    // Decided once, when the request starts: who follows redirects.
+    private var followsRedirects = false
 
     // MARK: - user API
 
@@ -279,25 +309,25 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // 设置支持的HTTP版本，默认HTTP2。HTTP3需要特殊的编译方式支持
     @objc(setHTTPVersion:)
     open class func setHTTPVersion(_ version: HTTPVersion) {
-        defaultConfig.httpVersion = version
+        CYLCurlConfigurationManager.shared.updateDefault { $0.httpVersion = version }
     }
 
     // 设置是否开启内部Gzip压缩（默认开启）
     @objc(setBuiltInGzipEnabled:)
     open class func setBuiltInGzipEnabled(_ enabled: Bool) {
-        defaultConfig.enableBuiltInGzip = enabled
+        CYLCurlConfigurationManager.shared.updateDefault { $0.enableBuiltInGzip = enabled }
     }
 
     // 设置CA证书文件路径，在使用自签名证书做测试时使用
     @objc(setSelfSignedCAFilePath:)
     open class func setSelfSignedCAFilePath(_ selfSignedCAFilePath: String) {
-        defaultConfig.caFilePath = selfSignedCAFilePath
+        CYLCurlConfigurationManager.shared.updateDefault { $0.caFilePath = selfSignedCAFilePath }
     }
 
     // 是否开启内部重定向支持
     @objc(setBuiltInRedirectionEnabled:)
     open class func setBuiltInRedirectionEnabled(_ enabled: Bool) {
-        defaultConfig.enableBuiltInRedirection = enabled
+        CYLCurlConfigurationManager.shared.updateDefault { $0.enableBuiltInRedirection = enabled }
     }
 
     // 设置是否开启调试日志 (保持向后兼容性)
@@ -309,7 +339,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // 设置DNS解析器
     @objc(setDNSResolver:)
     open class func setDNSResolver(_ dnsResolver: CYLCurlProtocolDNSResolver.Type) {
-        defaultConfig.dnsResolver = dnsResolver
+        CYLCurlConfigurationManager.shared.updateDefault { $0.dnsResolver = dnsResolver }
     }
 
     // 设置上传进度回调
@@ -362,59 +392,59 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // 设置连接超时，单位秒，默认2.5秒
     @objc(setConnectTimeoutInterval:)
     open class func setConnectTimeoutInterval(_ timeoutInterval: TimeInterval) {
-        defaultConfig.connectTimeoutInterval = timeoutInterval
+        CYLCurlConfigurationManager.shared.updateDefault { $0.connectTimeoutInterval = timeoutInterval }
         cylLogInfo("EC-Config", String(format: "Connect timeout set to %.1f seconds", timeoutInterval))
     }
 
     // 拦截域名白名单，传入nil时清除
     @objc(setHijackDomainWhiteList:)
     open class func setHijackDomainWhiteList(_ domainWhiteList: [String]?) {
-        defaultConfig.domainWhiteList = domainWhiteList
+        CYLCurlConfigurationManager.shared.updateDefault { $0.domainWhiteList = domainWhiteList }
     }
 
     // 拦截域名黑名单，传入nil时清除
     @objc(setHijackDomainBlackList:)
     open class func setHijackDomainBlackList(_ domainBlackList: [String]?) {
-        defaultConfig.domainBlackList = domainBlackList
+        CYLCurlConfigurationManager.shared.updateDefault { $0.domainBlackList = domainBlackList }
     }
 
     // 拦截URL路径黑名单，支持完全匹配、"/*"、"/**"，传入nil时清除
     @objc(setHijackUrlPathBlackList:)
     open class func setHijackUrlPathBlackList(_ urlPathBlackList: [String]?) {
-        defaultConfig.urlPathBlackList = urlPathBlackList
+        CYLCurlConfigurationManager.shared.updateDefault { $0.urlPathBlackList = urlPathBlackList }
     }
 
     // 公钥固定(Public Key Pinning)使用的 PEM 公钥文件路径，传入nil时清除。
     // 从证书提取公钥: openssl x509 -in your-cert.pem -pubkey -noout -out publickey.pem
     @objc(setPublicKeyPinningKeyPath:)
     open class func setPublicKeyPinningKeyPath(_ publicKeyPath: String?) {
-        defaultConfig.publicKeyPinningKeyPath = publicKeyPath
+        CYLCurlConfigurationManager.shared.updateDefault { $0.publicKeyPinningKeyPath = publicKeyPath }
     }
 
     // 设置是否开启证书校验，默认开启
     @objc(setCertificateValidationEnabled:)
     open class func setCertificateValidationEnabled(_ enabled: Bool) {
-        defaultConfig.certificateValidationEnabled = enabled
+        CYLCurlConfigurationManager.shared.updateDefault { $0.certificateValidationEnabled = enabled }
     }
 
     // 设置是否开启域名校验，默认开启
     @objc(setDomainNameVerificationEnabled:)
     open class func setDomainNameVerificationEnabled(_ enabled: Bool) {
-        defaultConfig.domainNameVerificationEnabled = enabled
+        CYLCurlConfigurationManager.shared.updateDefault { $0.domainNameVerificationEnabled = enabled }
     }
 
     // 设置手动代理服务器 [protocol://]user:password@host[:port]，传入nil时恢复系统代理设置
     @objc(setManualProxyServer:)
     open class func setManualProxyServer(_ proxyServerURL: String?) {
         _ = CYLCurlGlobal.setup
-        defaultConfig.proxyServer = proxyServerURL
+        CYLCurlConfigurationManager.shared.updateDefault { $0.proxyServer = proxyServerURL }
         CYLCurlProxySetting.setManualProxyServer(proxyServerURL)
     }
 
     // 设置是否启用HTTP缓存，默认启用
     @objc(setCacheEnabled:)
     open class func setCacheEnabled(_ enabled: Bool) {
-        defaultConfig.cacheEnabled = enabled
+        CYLCurlConfigurationManager.shared.updateDefault { $0.cacheEnabled = enabled }
     }
 
     // 设置单连接最大并发流数
@@ -601,6 +631,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let configuration = resolvedConfiguration!
         return configuration.cacheEnabled && configuration.dnsResolver == nil && configuration.dnsResolveHandler == nil
             && configuration.caFilePath == nil && configuration.publicKeyPinningKeyPath == nil
+            && configuration.certificateValidationEnabled && configuration.domainNameVerificationEnabled
+            && (configuration.proxyServer ?? "").isEmpty
     }
 
     private var isFrozenGET: Bool {
@@ -619,6 +651,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 解析此请求应使用的配置
         resolvedConfiguration = resolveConfiguration()
+        followsRedirects = decideWhoFollowsRedirects()
 
         // 检查是否启用缓存以及是否是可缓存的请求
         var hitCachedResponse: CachedURLResponse?
@@ -694,7 +727,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private func transferDidComplete(succeed: Bool, error: NSError?, metrics: CYLCurlMetricsData?) {
-        reportNetworkMetric(with: metrics, success: succeed, error: error)
+        // A hop that was handed on has done its work: the abort that follows `stopLoading` is not a failure of it.
+        let handed = handedOver.value
+        reportNetworkMetric(with: metrics, success: succeed || handed, error: handed ? nil : error)
 
         // 从 metrics 获取重定向信息（在 Manager 中 curl_easy_cleanup 之前已提取）
         let redirectCount = metrics?.redirectCount ?? 0
@@ -731,23 +766,31 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         invokeOnClientThread {
-            // 仅在尚未通知客户端时发送回调，但无论如何都要执行资源清理
-            if self.clientNotified.setIfNeeded() {
-                if self.cancelled.value {
-                    cylLogInfo("EC-Protocol", "Request cancelled, notifying client")
-                    self.client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
-                } else if succeed {
-                    cylLogDebug("EC-Protocol", "Request processing completed with status: \(self.currentResponse.statusCode)")
-                    self.client?.urlProtocolDidFinishLoading(self)
-                } else {
-                    let failure = error ?? NSError(domain: "CYLCurlManager", code: -1)
-                    let curlCode = failure.userInfo["CYLCurlErrorCodeKey"].map { "\($0)" } ?? "none"
-                    cylLogError("EC-Protocol", "Request failed: \(failure.localizedDescription) (NSURLError=\(failure.code), CURLcode=\(curlCode))")
-                    self.client?.urlProtocol(self, didFailWithError: failure)
-                }
+            if self.awaitingApp.value && !self.redirectRefused && !self.clientNotified.value {
+                // The app has not said yet whether it follows the redirect: the ending waits for that.
+                self.heldEnd = (succeed, error)
+            } else {
+                self.notifyEnd(succeed: succeed, error: error)
             }
             // 无论是否通知客户端，都必须清理资源（curl 此时已完成处理）
             self.cleanupIfNeeded()
+        }
+    }
+
+    /// 仅在尚未通知客户端时发送结束回调
+    private func notifyEnd(succeed: Bool, error: NSError?) {
+        guard clientNotified.setIfNeeded() else { return }
+        if cancelled.value {
+            cylLogInfo("EC-Protocol", "Request cancelled, notifying client")
+            client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        } else if succeed {
+            cylLogDebug("EC-Protocol", "Request processing completed with status: \(currentResponse.statusCode)")
+            client?.urlProtocolDidFinishLoading(self)
+        } else {
+            let failure = error ?? NSError(domain: "CYLCurlManager", code: -1)
+            let curlCode = failure.userInfo["CYLCurlErrorCodeKey"].map { "\($0)" } ?? "none"
+            cylLogError("EC-Protocol", "Request failed: \(failure.localizedDescription) (NSURLError=\(failure.code), CURLcode=\(curlCode))")
+            client?.urlProtocol(self, didFailWithError: failure)
         }
     }
 
@@ -761,10 +804,70 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 注意：这里不调用 cleanupIfNeeded，因为 curl 可能仍在访问 requestHeaderFields/resolveList，
         // 资源清理统一由 Manager 的 completion 回调触发，确保 curl 已完成处理
         invokeOnClientThread {
+            self.followedHop?.stopLoading()
+            if self.handedOver.value {
+                // After a redirect was handed on, this hop says nothing more: the app followed it (or cancelled the task).
+                _ = self.clientNotified.setIfNeeded()
+                return
+            }
             if !self.clientNotified.setIfNeeded() {
                 return
             }
             self.client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        }
+    }
+
+    /// [EN] The grace period after a hand-over passed and `stopLoading` did not come: the app refused the redirect. The
+    /// redirect response is delivered as the response of this request, then what was held (body, ending).
+    /// [CN] 交出重定向后的等待时间已过，且没有收到 `stopLoading`：应用拒绝了该重定向。把重定向响应作为本请求的响应交付，
+    /// 然后交付暂存的响应体和结束回调。
+    private func refuseRedirect() {
+        guard !clientNotified.value, !redirectRefused, let response = redirectResponse else { return }
+        redirectRefused = true
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !heldRedirectBody.isEmpty {
+            client?.urlProtocol(self, didLoad: heldRedirectBody)
+            heldRedirectBody = Data()
+        }
+        if let end = heldEnd {
+            heldEnd = nil
+            notifyEnd(succeed: end.succeed, error: end.error)
+        }
+    }
+
+    /// [EN] Follows a redirect inside this protocol: a new hop loads the target and reports to the same client, so the URL
+    /// loading system (and the app's redirect delegate) never sees the redirect.
+    /// [CN] 在协议内部跟随重定向：新的一跳加载目标并向同一个 client 汇报，URL 加载系统（以及应用的重定向代理）看不到这次重定向。
+    private func followRedirect(_ next: URLRequest) {
+        handedOver.value = true  // at once: the body of the redirect response follows on this thread
+        invokeOnClientThread {
+            guard self.clientNotified.setIfNeeded() else { return }
+            guard self.redirectDepth < kCYLCurlMaxFollowedRedirects else {
+                self.client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorHTTPTooManyRedirects))
+                return
+            }
+            let hop = CYLCurlProtocol(request: next, cachedResponse: nil, client: CYLCurlHopClient(owner: self))
+            hop.redirectDepth = self.redirectDepth + 1
+            self.followedHop = hop
+            hop.startLoading()
+        }
+    }
+
+    /// [EN] Hands a redirect to the URL loading system, which follows it (`stopLoading`) or refuses it (no call).
+    /// [CN] 把重定向交给 URL 加载系统：跟随则调用 `stopLoading`，拒绝则没有任何调用。
+    private func handOverRedirect(_ next: URLRequest, response: HTTPURLResponse) {
+        // At once, on this thread: the body of the redirect response follows, and must find these set.
+        handedOver.value = true
+        awaitingApp.value = true
+        invokeOnClientThread {
+            guard !self.clientNotified.value else { return }
+            self.redirectResponse = response
+            self.client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
+            // No `stopLoading` within the grace period: the app refused (the URL loading system says nothing then).
+            self.perform(#selector(CYLCurlProtocol.invokeBlockOnClientThread(_:)),
+                         with: CYLCurlBox({ self.refuseRedirect() }),
+                         afterDelay: kCYLCurlRedirectDecisionGrace,
+                         inModes: self.clientRunLoopModes.isEmpty ? [RunLoop.Mode.default] : self.clientRunLoopModes.map { RunLoop.Mode($0) })
         }
     }
 
@@ -1100,6 +1203,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_INFILESIZE_LARGE, 0)
             } else if method == kCYLHTTPMethodPost {
                 cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_POSTFIELDSIZE_LARGE, 0)
+            } else if method != kCYLHTTPMethodGet && method != kCYLHTTPMethodHead,
+                      (request.value(forHTTPHeaderField: "Content-Length") ?? "")
+                        .trimmingCharacters(in: .whitespaces) == "0" {
+                // PATCH or another method with an explicit `Content-Length: 0`: sent as an empty upload, so the length goes out
+                cylcurl_easy_setopt_long(easyHandle, CURLOPT_UPLOAD, 1)
+                cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_INFILESIZE_LARGE, 0)
             }
             return
         }
@@ -1109,6 +1218,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 用read_cb回调函数来读取需要传输的数据
         cylcurl_easy_setopt_read_callback(easyHandle, CURLOPT_READFUNCTION, cylCurlReadCallback)
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_READDATA, opaqueSelf)
+        cylcurl_easy_setopt_seek_callback(easyHandle, CURLOPT_SEEKFUNCTION, cylCurlSeekCallback)
+        cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SEEKDATA, opaqueSelf)
 
         // Every method with a body other than POST sends it as an upload; CURLOPT_CUSTOMREQUEST keeps the method name.
         let sendsAsUpload = method != kCYLHTTPMethodPost && method != kCYLHTTPMethodPut
@@ -1125,6 +1236,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return
         }
 
+        // No `Expect: 100-continue` either with a length (libcurl adds it above 1 MiB): NSURLSession does not send it, and a
+        // server that answers 417 would otherwise give the app two responses.
+        appendRequestHeader("Expect:")
         let length = (contentLength as NSString).longLongValue
         totalBytesExpected = length
 
@@ -1222,19 +1336,19 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 设置cookie
         if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage {
             let hasOwnCookieHeader = frozenRequest.value(forHTTPHeaderField: "Cookie") != nil
-            if followsRedirectsItself {
+            if hasOwnCookieHeader {
+                // The caller's Cookie header is the only one: the engine of libcurl stays off (it would add a second Cookie
+                // header from the cookies a redirect response sets), and no stored cookie is added.
+            } else if followsRedirectsItself {
                 // libcurl follows redirects itself: CURLOPT_COOKIE would go to every host on the way, so use its cookie
                 // engine, which sends a cookie only to the host, path and scheme it belongs to, and which also keeps
-                // the cookies a redirect response sets for the next hop. It is always on, and seeded with every stored
-                // cookie (the redirect target may be another host). A request with its own Cookie header gets no stored
-                // cookies, so the server never sees two Cookie headers.
+                // the cookies a redirect response sets for the next hop. It is seeded with every stored cookie (the
+                // redirect target may be another host).
                 cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIEFILE, "")
-                if !hasOwnCookieHeader {
-                    for line in CYLCurlCookieStorage.shared.netscapeLines() {
-                        cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
-                    }
+                for line in CYLCurlCookieStorage.shared.netscapeLines() {
+                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
                 }
-            } else if !hasOwnCookieHeader, let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
+            } else if let cookieString = CYLCurlCookieStorage.shared.cookieString(for: cookieURL(frozenRequest.url)) {
                 cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIE, cookieString)
             }
         }
@@ -1304,7 +1418,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     /// for every hop, with the method, body and credentials corrected by `redirectRequest`.
     /// [CN] 是否由 libcurl 自己跟随重定向。配置关闭、自定义方法（303 后 libcurl 仍保留 DELETE/PATCH）、或设置了域名映射
     /// （libcurl 会用系统 DNS 解析下一跳）时都不是：此时重定向交给 URL 加载系统，每一跳重新走本协议。
-    private var followsRedirectsItself: Bool {
+    private var followsRedirectsItself: Bool { followsRedirects }
+
+    private func decideWhoFollowsRedirects() -> Bool {
         let configuration: CYLCurlConfiguration = resolvedConfiguration
         guard configuration.enableBuiltInRedirection else { return false }
         if configuration.dnsResolver != nil || configuration.dnsResolveHandler != nil { return false }
@@ -1318,6 +1434,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     /// when the host changes or https becomes http; a 303 (and a POST after 301 or 302) becomes a GET without a body.
     /// [CN] 重定向后的请求，规则与 Cronet 一侧（`CYLHop`）一致：主机变化或 https 降为 http 时丢弃凭据；303（以及 301/302 后的
     /// POST）改为不带 body 的 GET。
+    private func keepsCredentials(from source: URL?, to target: URL) -> Bool {
+        guard let source, let sourceHost = source.host?.lowercased(), let targetHost = target.host?.lowercased(),
+              sourceHost == targetHost else { return false }
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        let from = source.scheme?.lowercased(), to = target.scheme?.lowercased()
+        if from == to { return port(source) == port(target) }
+        return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
+    }
+
     private func redirectRequest(to target: URL, status: Int, from source: URL?) -> URLRequest {
         let redirected = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
         URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: redirected)
@@ -1330,11 +1455,30 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Content-Type")
             redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
         }
-        if target.host != source?.host || (source?.scheme == "https" && target.scheme != "https") {
+        // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed): the
+        // rule of libcurl (Curl_auth_allowed_to_host) and of `CYLHop`. A Host header of the caller belongs to the first host.
+        if !keepsCredentials(from: source, to: target) {
             redirected.setValue(nil, forHTTPHeaderField: "Authorization")
             redirected.setValue(nil, forHTTPHeaderField: "Cookie")
         }
+        if target.host?.lowercased() != source?.host?.lowercased() {
+            redirected.setValue(nil, forHTTPHeaderField: "Host")
+        }
+        // The stream of the request was read: a request that keeps its body gets it again, from what was read.
+        if redirected.httpBodyStream != nil, bodyReplayable, bodyReached {
+            redirected.httpBodyStream = InputStream(data: bodyReplay)
+        }
         return redirected as URLRequest
+    }
+
+    /// [EN] The URL a `Location` value points to, or nil when it is not a usable URL (the 3xx is then the response itself).
+    /// A value with characters the URL parser refuses (a space, raw non-ASCII) is percent-encoded first, as libcurl does.
+    /// [CN] `Location` 指向的 URL；不是可用 URL 时为 nil（此时 3xx 本身就是响应）。含解析器拒绝的字符（空格、原始非 ASCII）时先做百分号编码，与 libcurl 一致。
+    private func redirectTarget(_ location: String, relativeTo base: URL?) -> URL? {
+        if let url = URL(string: location, relativeTo: base)?.absoluteURL { return url }
+        let encoded = location.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed.union(CharacterSet(charactersIn: "%#"))
+            .union(.urlPathAllowed).union(.urlHostAllowed))
+        return encoded.flatMap { URL(string: $0, relativeTo: base)?.absoluteURL }
     }
 
     private func preResolveDomain(_ easyHandle: UnsafeMutableRawPointer) -> Bool {
@@ -1394,9 +1538,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             // the next when one fails. So the target is a generated name that exists only for this address list, and only
             // that name gets the resolve entry: the shared DNS cache holds nothing under the real host name.
             // The name hashes the sorted list (a resolver that rotates its answers keeps one name and its connections); the
-            // entry keeps the resolver's order, and the leading "+" makes it permanent so one name costs one cache entry.
+            // entry keeps the resolver's order. No leading "+": that would make the entry expire (60 s), and a late retry on a
+            // new connection would then look the generated name up in the system DNS (lib/hostip.c, Curl_loadhostpairs).
             target = "cylmap-\(cylStableHash("\(host):\(resolvedPort):\(addresses.sorted().joined(separator: ","))")).invalid"
-            mappedResolveList = curl_slist_append(mappedResolveList, "+\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
+            mappedResolveList = curl_slist_append(mappedResolveList, "\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
             guard mappedResolveList != nil else { return false }
             cylcurl_easy_setopt_slist(easyHandle, CURLOPT_RESOLVE, mappedResolveList)
         }
@@ -1539,6 +1684,25 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     /// [EN] The URL whose response is being read: the redirect target once libcurl has followed one.
     /// [CN] 当前响应所属的 URL：libcurl 跟随重定向后是目标地址。
     private func currentHopURL() -> URL? {
+        return cookieURL(effectiveHopURL())
+    }
+
+    /// [EN] The URL cookies are kept under: with a Host header of the caller (an IP address in the URL, the name in the header,
+    /// the HTTPDNS form) the host of the header, as libcurl's cookie engine matches by it. After a redirect to another host
+    /// the header is gone and the URL itself counts.
+    /// [CN] Cookie 的归属 URL：调用方带 Host 头（URL 是 IP、头里是域名，即 HTTPDNS 的用法）时用头里的主机，libcurl 的
+    /// Cookie 引擎也按它匹配；重定向到其他主机后该头已去掉，直接用 URL。
+    private func cookieURL(_ url: URL?) -> URL? {
+        guard let url, let header = frozenRequest.value(forHTTPHeaderField: "Host"), !header.isEmpty,
+              url.host?.lowercased() == frozenRequest.url?.host?.lowercased(),
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        let parts = header.split(separator: ":", maxSplits: 1).map(String.init)
+        guard let name = parts.first, !name.isEmpty, !name.contains("[") else { return url }
+        components.host = name
+        return components.url ?? url
+    }
+
+    private func effectiveHopURL() -> URL? {
         var effective: UnsafeMutablePointer<CChar>?
         if let easyHandle, cylcurl_easy_getinfo_string(easyHandle, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK,
            let effective, let url = URL(string: String(cString: effective)) {
@@ -1581,33 +1745,25 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return
         }
 
-        if isRedirectionStatusCode(statusCode) {
-            let location = currentResponse.headers.first {
-                $0.key.caseInsensitiveCompare("Location") == .orderedSame
-            }?.value
-            // A 3xx without Location (304, 300) is the response itself: it is delivered, whoever follows redirects.
-            if let location {
-                if followsRedirectsItself {
-                    // libcurl follows it: this is an intermediate response
-                    currentResponse.reset()
-                    return
-                }
-                // The redirect goes to the URL loading system, which follows it or not.
-                cylLogDebug("EC-Response", "Handling redirect to: \(location)")
-                let redirectedRequest = redirectRequest(to: URL(string: location, relativeTo: url)?.absoluteURL ?? url,
-                                                        status: statusCode, from: url)
-                // The hand-over is this request's last word to its client: `clientNotified` is set with it, so the
-                // completion of the transfer (it usually ends right after a redirect response) cannot send "finished"
-                // or a failure after it. Without that, the URL loading system could end the task with the redirect
-                // response and an empty body instead of following the redirect.
-                invokeOnClientThread {
-                    if self.clientNotified.setIfNeeded() {
-                        self.client?.urlProtocol(self, wasRedirectedTo: redirectedRequest, redirectResponse: httpResponse)
-                    }
-                }
-                currentResponse.reset()
-                return
+        let location = currentResponse.headers.first {
+            $0.key.caseInsensitiveCompare("Location") == .orderedSame
+        }?.value.trimmingCharacters(in: .whitespaces)
+        // libcurl follows any 3xx that has a Location with a value; an empty one is no Location, and the 3xx is the response.
+        if let location, !location.isEmpty, followsRedirectsItself, (300..<400).contains(statusCode) {
+            currentResponse.reset()
+            return
+        }
+        if isRedirectionStatusCode(statusCode), let location, !location.isEmpty,
+           let target = redirectTarget(location, relativeTo: url) {
+            cylLogDebug("EC-Response", "Handling redirect to: \(location)")
+            let redirectedRequest = redirectRequest(to: target, status: statusCode, from: url)
+            if resolvedConfiguration.enableBuiltInRedirection {
+                followRedirect(redirectedRequest)
+            } else {
+                handOverRedirect(redirectedRequest, response: httpResponse)
             }
+            currentResponse.reset()
+            return
         }
 
         invokeOnClientThread {
@@ -1662,6 +1818,19 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             }
         }
 
+        // The body of a redirect response that went to the URL loading system: it is the app's if the app refuses the redirect.
+        if awaitingApp.value && !currentResponse.isFinalResponse {
+            invokeOnClientThread {
+                guard !self.clientNotified.value else { return }
+                if self.redirectRefused {
+                    self.client?.urlProtocol(self, didLoad: data)
+                } else {
+                    self.heldRedirectBody.append(data)
+                }
+            }
+            return
+        }
+
         // 只有确认已经读取了最后一个响应，接受的数据才视为有效数据
         if currentResponse.isFinalResponse {
             // 将客户端回调切回协议调度线程
@@ -1678,6 +1847,16 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return Int(CURL_READFUNC_ABORT)
         }
 
+        // After a rewind (`seekBody`) the bytes that were read already come from the copy.
+        if bodyPosition < bodyReplay.count {
+            let count = min(maxLength, bodyReplay.count - bodyPosition)
+            bodyReplay.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), from: bodyPosition..<(bodyPosition + count))
+            bodyPosition += count
+            totalBytesSent += Int64(count)
+            uploadProgressUpdateBlock?(frozenRequest, Int64(count), totalBytesSent, totalBytesExpected)
+            return count
+        }
+
         if inputStream.streamStatus == .notOpen {
             inputStream.open()
         }
@@ -1685,6 +1864,18 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let bytesRead = inputStream.read(buffer.assumingMemoryBound(to: UInt8.self), maxLength: maxLength)
         if bytesRead < 0 {
             return Int(CURL_READFUNC_ABORT)
+        }
+        if bytesRead == 0 {
+            bodyReached = true
+        } else if bodyReplayable {
+            if bodyReplay.count + bytesRead <= kCYLCurlMaxReplayBodyBytes {
+                bodyReplay.append(buffer.assumingMemoryBound(to: UInt8.self), count: bytesRead)
+                bodyPosition = bodyReplay.count
+            } else {
+                bodyReplayable = false
+                bodyReplay = Data()
+                bodyPosition = 0
+            }
         }
 
         totalBytesSent += Int64(bytesRead)
@@ -1694,6 +1885,17 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return bytesRead
     }
 
+    /// [EN] libcurl rewinds the body (307/308 redirect, retry on a new connection): possible as far as it was kept.
+    /// [CN] libcurl 需要回退请求体（307/308 重定向、在新连接上重试）：只要请求体仍保留着就可以。
+    fileprivate func seekBody(offset: Int64, origin: Int32) -> Int32 {
+        guard origin == SEEK_SET, bodyReplayable, offset >= 0, offset <= Int64(bodyReplay.count) else {
+            return Int32(CURL_SEEKFUNC_CANTSEEK)
+        }
+        bodyPosition = Int(offset)
+        totalBytesSent = offset
+        return Int32(CURL_SEEKFUNC_OK)
+    }
+
     fileprivate var isCancelRequested: Bool {
         return shouldCancel.value
     }
@@ -1701,7 +1903,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // MARK: - 调度线程封装与清理
 
     @objc(_invokeBlockOnClientThread:)
-    private func invokeBlockOnClientThread(_ box: Any) {
+    fileprivate func invokeBlockOnClientThread(_ box: Any) {
         (box as? CYLCurlBox<() -> Void>)?.value()
     }
 
@@ -1780,10 +1982,20 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         CYLCurlConfigurationManager.shared.defaultConfiguration = configuration.copy()
     }
 
-    /// 获取当前默认配置
+    /// [EN] The default configuration in force now. The library never changes a published configuration in place: the setters
+    /// and `setDefaultConfiguration(_:)` replace it with a changed copy. Changing the returned object yourself is not
+    /// supported (sessions already made from it do not notice); use the setters or `setDefaultConfiguration(_:)`.
+    /// [CN] 当前生效的默认配置。库不会就地修改已发布的配置：setter 与 `setDefaultConfiguration(_:)` 都是换成修改后的副本。
+    /// 自行修改返回的对象不受支持（已由它创建的 session 不会察觉）；请使用 setter 或 `setDefaultConfiguration(_:)`。
     @objc(defaultConfiguration)
     open class func defaultConfiguration() -> CYLCurlConfiguration {
         return CYLCurlConfigurationManager.shared.defaultConfiguration
+    }
+
+    /// Removes the configuration that `install(into:with:)` stored under this ID.
+    @_spi(CYLCURLNetworking)
+    public class func removeConfiguration(forID configID: String) {
+        CYLCurlConfigurationManager.shared.removeConfiguration(forID: configID)
     }
 }
 
@@ -1824,6 +2036,12 @@ private func cylCurlReadCallback(_ buffer: UnsafeMutablePointer<CChar>?, _ size:
     }
 }
 
+// seek回调：libcurl 重发请求体前回退
+private func cylCurlSeekCallback(_ userp: UnsafeMutableRawPointer?, _ offset: curl_off_t, _ origin: Int32) -> Int32 {
+    guard let userp else { return Int32(CURL_SEEKFUNC_FAIL) }
+    return cylCurlProtocol(userp).seekBody(offset: Int64(offset), origin: origin)
+}
+
 // progress回调：检查是否取消传输
 private func cylCurlProgressCallback(_ clientp: UnsafeMutableRawPointer?, _: curl_off_t, _: curl_off_t,
                                      _: curl_off_t, _: curl_off_t) -> Int32 {
@@ -1860,4 +2078,39 @@ private func cylCurlDebugCallback(_: UnsafeMutableRawPointer?, _ type: curl_info
     }
     cylLogDebug("EC-libcurl", line)
     return 0
+}
+
+
+/// [EN] The client of a hop that a `CYLCurlProtocol` follows inside itself: everything the hop reports goes to the client of the
+/// request that started it, under the identity of that request.
+/// [CN] 由 `CYLCurlProtocol` 在内部跟随的那一跳的 client：这一跳的所有回调都以发起请求的身份转给原来的 client。
+private final class CYLCurlHopClient: NSObject, URLProtocolClient, @unchecked Sendable {
+    private weak var owner: CYLCurlProtocol?
+    init(owner: CYLCurlProtocol) { self.owner = owner }
+    private var target: (CYLCurlProtocol, URLProtocolClient)? { owner.flatMap { owner in owner.client.map { (owner, $0) } } }
+
+    func urlProtocol(_ protocol: URLProtocol, wasRedirectedTo request: URLRequest, redirectResponse: URLResponse) {
+        target.map { $1.urlProtocol($0, wasRedirectedTo: request, redirectResponse: redirectResponse) }
+    }
+    func urlProtocol(_ protocol: URLProtocol, cachedResponseIsValid cachedResponse: CachedURLResponse) {
+        target.map { $1.urlProtocol($0, cachedResponseIsValid: cachedResponse) }
+    }
+    func urlProtocol(_ protocol: URLProtocol, didReceive response: URLResponse, cacheStoragePolicy policy: URLCache.StoragePolicy) {
+        target.map { $1.urlProtocol($0, didReceive: response, cacheStoragePolicy: policy) }
+    }
+    func urlProtocol(_ protocol: URLProtocol, didLoad data: Data) {
+        target.map { $1.urlProtocol($0, didLoad: data) }
+    }
+    func urlProtocolDidFinishLoading(_ protocol: URLProtocol) {
+        target.map { $1.urlProtocolDidFinishLoading($0) }
+    }
+    func urlProtocol(_ protocol: URLProtocol, didFailWithError error: Error) {
+        target.map { $1.urlProtocol($0, didFailWithError: error) }
+    }
+    func urlProtocol(_ protocol: URLProtocol, didReceive challenge: URLAuthenticationChallenge) {
+        target.map { $1.urlProtocol($0, didReceive: challenge) }
+    }
+    func urlProtocol(_ protocol: URLProtocol, didCancel challenge: URLAuthenticationChallenge) {
+        target.map { $1.urlProtocol($0, didCancel: challenge) }
+    }
 }

@@ -237,4 +237,71 @@ final class CYLSessionEngineTests: XCTestCase {
             XCTAssertEqual(response.response?.statusCode, code, "status \(code): \(String(describing: response.error))")
         }
     }
+
+    /// [EN] `CYLNetworkEngine.configure` with an untouched connect timeout keeps the `.libcurl` session at 30 s: a connect to a
+    /// black hole is still waiting after 5 s.
+    /// [CN] 连接超时未改动时调用 `CYLNetworkEngine.configure`，`.libcurl` 会话仍是 30 秒：连向黑洞地址 5 秒后仍在等待。
+    func testConfigureWithTheUntouchedTimeoutKeepsTheLibcurlSessionAt30Seconds() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        try CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        nonisolated(unsafe) var ended = false
+        let request = session().request(URL(string: "http://192.0.2.1:81/")!)
+        request.response { _ in ended = true }
+        try await Task.sleep(nanoseconds: 5_000_000_000)
+        let early = ended
+        request.cancel()
+        XCTAssertFalse(early, "the connect timeout of the session was 2.5 s")
+    }
+
+    /// [EN] A connect timeout of 2.5 s assigned after the first request applies to the next one.
+    /// [CN] 首次请求之后设置的 2.5 秒连接超时，对下一次请求生效。
+    func testConnectTimeoutAssignedAfterTheFirstRequestApplies() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
+        CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+        let first = await session().request(url("/")).serializingString().response
+        XCTAssertEqual(first.response?.statusCode, 200)
+        CYLCurlProtocol.setConnectTimeoutInterval(2.5)
+        nonisolated(unsafe) var ended = false
+        let request = session().request(URL(string: "http://192.0.2.1:81/")!)
+        request.response { _ in ended = true }
+        try await Task.sleep(nanoseconds: 9_000_000_000)
+        let late = ended
+        request.cancel()
+        XCTAssertTrue(late, "an assigned 2.5 s connect timeout was ignored by the session built before")
+    }
+
+    /// [EN] A published default configuration is never changed: a setter replaces it.
+    /// [CN] 已发布的默认配置不会被修改：setter 会换成新对象。
+    func testSettersReplaceTheDefaultConfigurationInsteadOfChangingIt() throws {
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
+        let before = CYLCurlProtocol.defaultConfiguration()
+        let proxyBefore = before.proxyServer
+        CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1")
+        XCTAssertFalse(before === CYLCurlProtocol.defaultConfiguration())
+        XCTAssertEqual(before.proxyServer, proxyBefore, "the published object was changed in place")
+        XCTAssertEqual(CYLCurlProtocol.defaultConfiguration().proxyServer, "http://127.0.0.1:1")
+    }
+
+    /// [EN] A setter that runs while the first request builds its session is never lost: afterwards every request uses it.
+    /// [CN] 首个请求创建会话期间执行的 setter 不会丢失：之后每个请求都使用它。
+    func testSetterDuringSessionBuildIsNotLost() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
+        var lost = 0
+        for _ in 0..<60 {
+            CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+            async let first = session().request(url("/")).serializingString().response
+            let setter = Task.detached { CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1") }
+            _ = await first
+            await setter.value
+            let after = await session().request(url("/")).serializingString().response
+            if after.error == nil { lost += 1 }
+        }
+        XCTAssertEqual(lost, 0, "requests after the setter went out without the dead proxy")
+    }
 }

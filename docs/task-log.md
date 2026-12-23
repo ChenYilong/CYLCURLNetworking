@@ -541,5 +541,14 @@
 
 - **Prompt (summary) / 摘要:** Four reviewers and a refuter found 5 major and many minor problems at 5c2d1ef; fix them on the same branch (iOS, docs, CI files), with a failing test first for each behaviour bug, one push, no merge, no scoring.
 - **Done / 完成:** CYLCurl: no second Cookie header when the request has its own; libcurl's cookie engine always on with built-in redirection and seeded with every stored cookie; DELETE/PATCH after 303 become GET; credentials and POST handled on a hop with redirection off; a 3xx without Location is delivered with built-in redirection too; `.libcurl` session follows later `CYLCurlProtocol` setters, takes the task and runs the accept check under one lock; `CYLCurlEngine.data` makes the task under the lock; mapping name hashes the sorted list, IP literals are not mapped, a client with mapping, CA or pinning bypasses the shared cache; bodies of PATCH, DELETE and other custom methods carry a Content-Length. Earlier on 2026-12-23 (5c2d1ef): cookies stay with their host across redirects, `.libcurl` refuses requests CYLCurl does not take, host mappings through `CURLOPT_CONNECT_TO` with a generated name for several addresses, Android pool of idle handles. ios result: see the PR comment for the commit and the log lines.
-- **Not done / 未完成:** the curl 8.17.0 upgrade (separate pull request); merging #28 after this one (conflicts expected in CHANGELOG.md, ci.yml, docs/Test-Handoff.md); HarmonyOS and Android files belong to the Windows bot.
+- **Not done / 未完成:** the curl 8.17.0 upgrade for iOS (pull request 30; Android and HarmonyOS are on 8.24.0); merging #28 after this one (conflicts expected in CHANGELOG.md, ci.yml, docs/Test-Handoff.md); HarmonyOS and Android files belong to the Windows bot.
 - **Status / 状态:** not DONE; not scored.
+
+
+## TODO (2026-12-24): redirect hand-over and the reviewers' iOS findings (pull request 29)
+
+- **Prompt (summary) / 摘要:** Three reviewers and a refuter read 5c2d1ef..dc7b18b (36 findings, none refuted). A: the redirect hand-over (items 1, 2, 3, 11, M5); B: M1, 5/12, 20/21/13/22, 9, 4/16, 6/15, 8, 10, 14, M3, each with a test that fails first; C: 7, 17, 18, 19, 23, M2, M4 fixed if small, else under "Known limits" in `docs/Network-Engines.md` (24). Same branch, one push.
+- **Rubric:** 100 = a refused redirect with redirection off ends with the 3xx and its body (ce919d5 hung: confirmed); with redirection on the app sees only the final response; each B item has a failing test first and passes after; loops of 200 pass; `unit.sh` and `run.sh` pass on the pushed commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).
+

@@ -88,6 +88,7 @@ private func convertCurlCodeToNSURLErrorCode(_ curlCode: CURLcode) -> Int? {
     case CURLE_SSL_CERTPROBLEM: return NSURLErrorClientCertificateRejected            // 58 → -1205
     case CURLE_PEER_FAILED_VERIFICATION: return NSURLErrorServerCertificateUntrusted  // 60 → -1202
     case CURLE_BAD_CONTENT_ENCODING: return NSURLErrorCannotDecodeContentData         // 61 → -1016
+    case CURLE_SEND_FAIL_REWIND: return NSURLErrorRequestBodyStreamExhausted            // 65 → -1021
     case CURLE_FILESIZE_EXCEEDED: return NSURLErrorDataLengthExceedsMaximum           // 63 → -1103
     case CURLE_LOGIN_DENIED: return NSURLErrorUserAuthenticationRequired              // 67 → -1013
     case CURLE_SSL_PINNEDPUBKEYNOTMATCH: return NSURLErrorServerCertificateUntrusted  // 90 → -1202

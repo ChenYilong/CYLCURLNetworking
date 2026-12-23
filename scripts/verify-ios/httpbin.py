@@ -10,6 +10,16 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+COUNTER = [0]  # requests answered by /cache-count
+
+
+class Answer:
+    """What a route answers: status, header fields, body, raw header lines, and seconds to wait before the headers / the body."""
+
+    def __init__(self):
+        self.status, self.headers, self.body, self.raw = 200, [], b"", []
+        self.pause = 0.0  # between the header block and the body
+        self.wait = 0.0  # before the header block
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,59 +36,108 @@ class Handler(BaseHTTPRequestHandler):
         self.rfile.readline()
         return b"".join(chunks)
 
+    # One small method per route keeps `reply` simple. A route changes the `Answer` it is given.
+    def route_root(self, answer, query, received):
+        answer.body = b"<title>Example Domain</title>"
+
+    def route_redirect_to(self, answer, query, received):  # to this server only: the request chooses the path, not the host
+        target = urllib.parse.urlsplit(query["url"][0]).path
+        answer.status, answer.headers = 302, [("Location", f"http://localhost:{PORT}{urllib.parse.quote(target)}")]
+
+    def route_cookie_count(self, answer, query, received):  # how many Cookie header lines arrived
+        answer.body = json.dumps({"count": len(self.headers.get_all("Cookie") or [])}).encode()
+
+    def route_method(self, answer, query, received):
+        answer.body = json.dumps({"method": self.command}).encode()
+
+    def route_redirect_code(self, answer, query, received):  # ?code=303&to=/method: that status, to this server
+        answer.status = int(query["code"][0])
+        port = PORT + int(query.get("port", ["0"])[0])  # `port=1`: the second listening port
+        answer.headers = [("Location", f"http://localhost:{port}{urllib.parse.quote(query['to'][0])}")]
+
+    def route_late_redirect(self, answer, query, received):  # ?code=&to=&delay=ms: the body follows the headers late
+        self.route_redirect_code(answer, query, received)
+        answer.body, answer.pause = b"redirect body", int(query["delay"][0]) / 1000
+        answer.wait = int(query.get("wait", ["0"])[0]) / 1000
+
+    def route_hop_cookie(self, answer, query, received):  # 302 that sets a cookie, then on to `to` (same host)
+        answer.status, answer.headers = 302, [("Set-Cookie", "cylhop=new; Path=/"), ("Location", query["to"][0])]
+
+    def route_empty_location(self, answer, query, received):  # a 3xx whose Location has no value
+        answer.status, answer.headers, answer.body = int(query["code"][0]), [("Location", "")], b"empty location body"
+
+    def route_cache_count(self, answer, query, received):  # cacheable; the body counts how often the server was asked
+        COUNTER[0] += 1
+        seconds = int(self.path_only[len("/cache-count/"):])
+        answer.headers, answer.body = [("Cache-Control", f"public, max-age={seconds}")], str(COUNTER[0]).encode()
+
+    def route_raw_headers(self, answer, query, received):  # a header line without a space after the colon, and one in Latin-1
+        answer.raw.append(b"X-No-Space:tight\r\n")
+        answer.headers = [("X-Latin1", "caf\u00e9")]
+
+    def route_not_modified(self, answer, query, received):  # a 3xx without Location
+        answer.status = 304
+
+    def route_status(self, answer, query, received):  # any status, no Location
+        answer.status = int(self.path_only[len("/status/"):])
+
+    def route_gzip(self, answer, query, received):
+        answer.headers, answer.body = [("Content-Encoding", "gzip")], gzip.compress(b'{"gzipped": true}')
+
+    def route_cookies_set(self, answer, query, received):
+        name, value = (urllib.parse.quote(part) for part in self.path_only.split("/")[3:5])
+        answer.status = 302
+        answer.headers = [("Set-Cookie", f"{name}={value}; Path=/"), ("Location", "/cookies")]
+
+    def route_cookies(self, answer, query, received):
+        pairs = (item.strip().partition("=") for item in self.headers.get("Cookie", "").split(";") if item)
+        answer.body = json.dumps({"cookies": {html.escape(name): html.escape(value) for name, _, value in pairs}}).encode()
+
+    def route_cache(self, answer, query, received):
+        seconds = self.path_only[len("/cache/"):]
+        answer.headers = [("Cache-Control", f"public, max-age={int(seconds)}")] if seconds else []
+
+    def route_delay(self, answer, query, received):
+        time.sleep(min(int(self.path_only[len("/delay/"):]), 10))
+
+    def route_echo(self, answer, query, received):  # /headers, /post, /put, /patch, /delete
+        echoed = {html.escape(name): html.escape(value) for name, value in self.headers.items()}
+        answer.body = json.dumps({"headers": echoed, "data": html.escape(received.decode("utf-8", "replace"))}).encode()
+
+    EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
+             "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
+             "/hop-cookie": route_hop_cookie, "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
+             "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
+             "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
+    # Longer prefixes first: "/cache-count/" before "/cache".
+    PREFIXES = [("/cache-count/", route_cache_count), ("/status/", route_status), ("/cookies/set/", route_cookies_set),
+                ("/cache", route_cache), ("/delay/", route_delay)]
+
     def reply(self):
         received = self.body()
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
-        status, headers, body = 200, [], b""
-        raw = []  # header lines written as they are
-        if path == "/":
-            body = b"<title>Example Domain</title>"
-        elif path == "/redirect-to":  # to this server only: the request chooses the path, not the host
-            target = urllib.parse.urlsplit(query["url"][0]).path
-            status, headers = 302, [("Location", f"http://localhost:{PORT}{urllib.parse.quote(target)}")]
-        elif path == "/cookie-count":  # how many Cookie header lines arrived
-            body = json.dumps({"count": len(self.headers.get_all("Cookie") or [])}).encode()
-        elif path == "/method":
-            body = json.dumps({"method": self.command}).encode()
-        elif path == "/redirect-code":  # ?code=303&to=/method: that status, to this server (host `localhost`)
-            status = int(query["code"][0])
-            headers = [("Location", f"http://localhost:{PORT}{urllib.parse.quote(query['to'][0])}")]
-        elif path == "/raw-headers":  # a header line without a space after the colon, and one in Latin-1
-            raw.append(b"X-No-Space:tight\r\n")
-            headers = [("X-Latin1", "caf\u00e9")]
-        elif path == "/not-modified":  # a 3xx without Location
-            status = 304
-        elif path.startswith("/status/"):  # any status, no Location
-            status = int(path[len("/status/"):])
-        elif path == "/gzip":
-            headers, body = [("Content-Encoding", "gzip")], gzip.compress(b'{"gzipped": true}')
-        elif path.startswith("/cookies/set/"):
-            name, value = (urllib.parse.quote(part) for part in path.split("/")[3:5])
-            status, headers = 302, [("Set-Cookie", f"{name}={value}; Path=/"), ("Location", "/cookies")]
-        elif path == "/cookies":
-            pairs = (item.strip().partition("=") for item in self.headers.get("Cookie", "").split(";") if item)
-            body = json.dumps({"cookies": {html.escape(name): html.escape(value) for name, _, value in pairs}}).encode()
-        elif path.startswith("/cache"):
-            seconds = path[len("/cache/"):]
-            headers = [("Cache-Control", f"public, max-age={int(seconds)}")] if seconds else []
-        elif path.startswith("/delay/"):
-            time.sleep(min(int(path[len("/delay/"):]), 10))
-        elif path in ("/headers", "/post", "/put", "/patch", "/delete"):
-            echoed = {html.escape(name): html.escape(value) for name, value in self.headers.items()}
-            body = json.dumps({"headers": echoed, "data": html.escape(received.decode("utf-8", "replace"))}).encode()
+        self.path_only = path
+        answer = Answer()
+        handler = self.EXACT.get(path) or next((route for prefix, route in self.PREFIXES if path.startswith(prefix)), None)
+        if handler:
+            handler(self, answer, query, received)
         else:
-            status = 404
-        self.send_response(status)
+            answer.status = 404
+        if answer.wait:
+            time.sleep(answer.wait)
+        self.send_response(answer.status)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("X-Content-Type-Options", "nosniff")
-        for header, value in headers:
+        for header, value in answer.headers:
             self.send_header(header, value)
-        for line in raw:
+        for line in answer.raw:
             self._headers_buffer.append(line)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(len(answer.body)))
         self.end_headers()
-        self.wfile.write(body)
+        if answer.pause:
+            time.sleep(answer.pause)
+        self.wfile.write(answer.body)
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_QUERY = reply
 
@@ -100,4 +159,9 @@ class ServerV6(Server):
 # Plain HTTP on purpose, on loopback only: the proxy test needs it, and the tests trust no certificate here.
 for server in (Server(("127.0.0.1", PORT), Handler), ServerV6(("::1", PORT), Handler)):
     threading.Thread(target=server.serve_forever, daemon=True).start()
+try:  # a second port, for a redirect to another port of the same host (the test skips itself without it)
+    for server in (Server(("127.0.0.1", PORT + 1), Handler), ServerV6(("::1", PORT + 1), Handler)):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+except OSError:
+    pass
 threading.Event().wait()
