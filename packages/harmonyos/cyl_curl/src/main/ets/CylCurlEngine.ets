@@ -12,8 +12,9 @@ export interface CylCurlEngineOptions {
   /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (path unverified). */
   caCertificatesPem?: string;
   /**
-   * The read timeout: a transfer that receives less than 1 byte a second for this long fails with `curl error 28`.
-   * Milliseconds, rounded up to whole seconds; default 60000, 0 means no limit. A negative value throws.
+   * The read timeout: once connected, a transfer that sends and receives nothing for this long fails with
+   * `curl error 28`. Milliseconds; default 60000, 0 means no limit. A negative value throws. Connecting is bounded by
+   * the client's connect timeout.
    */
   readTimeoutMillis?: number;
 }
@@ -57,7 +58,7 @@ export class CylCurlEngine implements CylNetworkEngine {
     return new CurlExchange(this.name, request, args);
   }
 
-  /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
+  /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.10 zlib/1.3 nghttp2/1.71.0`. */
   static version(): string {
     return curl.version();
   }
@@ -149,7 +150,7 @@ function connectToLines(hostMappings: Record<string, string>): string[] {
 }
 
 /**
- * The URL as curl needs it (the same rule as `CYLCurlEngine.encodeUrl` on Android): a space, a non-ASCII character or
+ * The URL as curl needs it (as `CYLCurlEngine.encodeUrl` on Android): a space, a non-ASCII character or
  * another character a URL cannot hold becomes its UTF-8 percent escapes; an existing `%XX` and the URL's own delimiters
  * stay, and a non-ASCII host becomes punycode.
  */
@@ -182,12 +183,20 @@ function encodeUrl(url: string): string {
   return out;
 }
 
-/** An ASCII host stays as it is; a non-ASCII one is lower-cased and its non-ASCII labels become `xn--` punycode. */
+/**
+ * An ASCII host stays as it is. Another one is mapped as UTS #46 nontransitional does for the usual spellings, the rule
+ * of OkHttp and the Android engine (NFKC, which also turns full-width letters and dots into plain ones; lower case; the
+ * ideographic full stop separates labels; `ß` stays), and its non-ASCII labels become `xn--` punycode. This is not the
+ * whole mapping table of the standard.
+ */
 function asciiHost(host: string): string {
   if (isAscii(host)) {
     return host;
   }
-  return host.toLowerCase().split('.')
+  // Code points the standard ignores: soft hyphen, zero width space, word joiner, variation selectors, BOM.
+  const kept = host.replace(/[\u00ad\u200b\u2060\ufe00-\ufe0f\ufeff]/g, '');
+  // toLowerCase would turn a capital sigma at the end of a word into the final form, which the standard does not.
+  return kept.normalize('NFKC').replace(/\u03a3/g, '\u03c3').toLowerCase().split(/[.\u3002]/)
     .map((label: string): string => isAscii(label) ? label : 'xn--' + punycode(label))
     .join('.');
 }

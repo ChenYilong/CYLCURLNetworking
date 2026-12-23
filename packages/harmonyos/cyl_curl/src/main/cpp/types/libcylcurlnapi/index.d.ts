@@ -5,7 +5,7 @@ export interface CurlArgs {
   headers: string[];
   body?: ArrayBuffer;
   connectTimeoutMs: number;
-  /** No byte for this long ends the transfer (rounded up to seconds); 0: no limit. */
+  /** Once connected, a transfer that sends and receives nothing for this long fails; 0: no limit. */
   readTimeoutMs: number;
   followRedirects: boolean;
   /** CA certificates in PEM; absent: the system path. */

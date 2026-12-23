@@ -8,6 +8,7 @@ import com.chenyilong.cylnetworking.CYLNetworkEngine
 import com.chenyilong.cylnetworking.CYLRequest
 import com.chenyilong.cylnetworking.CYLResponse
 import com.chenyilong.cylnetworking.CYLResponseBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import java.security.KeyStore
 import java.security.cert.Certificate
@@ -24,9 +25,9 @@ import java.security.cert.Certificate
  * [CN] HTTPDNS：域名到 IP 的映射，对所有端口和重定向生效；Host、SNI 与证书校验仍使用原域名。
  * @param http3 try HTTP/3 first and fall back to HTTP/2 or 1.1 (default false: HTTP/2 over TCP). Needs a libcurl built
  * with HTTP/3 (`HTTP3=1` in `scripts/build-libcurl-android.sh`); with another one it is ignored.
- * @param readTimeoutMillis a transfer that receives less than 1 byte a second for this long fails with
- * `curl error 28`; rounded up to whole seconds, default 60000, 0 means no limit.
- * [CN] 读超时：这么久内每秒收到不足 1 字节即失败；按整秒向上取整，默认 60000，0 表示不限。
+ * @param readTimeoutMillis once connected, a transfer that sends and receives nothing for this long fails with
+ * `curl error 28`; default 60000, 0 means no limit. Connecting is bounded by the client's connect timeout.
+ * [CN] 读超时：连接建立后这么久没有收发任何字节即失败；默认 60000，0 表示不限。建立连接由连接超时限制。
  * @throws IllegalArgumentException if `readTimeoutMillis` is negative, or a host is empty or has `:` or white space, or an address is empty or has
  * white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
  */
@@ -122,8 +123,7 @@ class CYLCurlEngine @JvmOverloads constructor(
                 }
                 val target = if (':' in address) "[$address]" else address
                 // curl gets the URL's host in punycode (encodeUrl), so the mapping needs the same form.
-                val name = if (host.any { it.code >= 128 }) java.net.IDN.toASCII(host) else host
-                "${name.lowercase()}::$target:"
+                "${asciiHost(host).lowercase()}::$target:"
             }.toTypedArray()
         }
 
@@ -140,8 +140,7 @@ class CYLCurlEngine @JvmOverloads constructor(
             val hostPort = authority.substring(at + 1)
             val portAt = hostPort.lastIndexOf(':').takeIf { it > hostPort.lastIndexOf(']') } ?: -1
             val host = if (portAt >= 0) hostPort.substring(0, portAt) else hostPort
-            val asciiHost = if (host.any { it.code >= 128 }) java.net.IDN.toASCII(host) else host
-            val rebuilt = authority.substring(0, at + 1) + asciiHost + hostPort.substring(host.length)
+            val rebuilt = authority.substring(0, at + 1) + asciiHost(host) + hostPort.substring(host.length)
             val out = StringBuilder(url.substring(0, schemeEnd)).append(rebuilt)
             val rest = url.substring(authorityEnd)
             for (ch in rest.toByteArray(Charsets.UTF_8)) {
@@ -150,6 +149,16 @@ class CYLCurlEngine @JvmOverloads constructor(
                 else out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
             }
             return out.toString()
+        }
+
+        /**
+         * An ASCII host as it is; another one as OkHttp converts it (UTS #46 nontransitional: `ß` stays, full-width
+         * letters and dots are mapped), so the engines reach the same domain.
+         */
+        private fun asciiHost(host: String): String {
+            if (host.all { it.code < 128 }) return host
+            val converted = if (host.none { it in "/?#@\\" }) "http://$host/".toHttpUrlOrNull()?.host else null
+            return requireNotNull(converted) { "invalid host: $host" }
         }
 
         /**
@@ -226,7 +235,7 @@ internal object CYLCurlNative {
 
     @JvmStatic external fun destroy(handle: Long)
 
-    /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
+    /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.10 zlib/1.3 nghttp2/1.71.0`. */
     @JvmStatic external fun version(): String
 
     private const val FOLLOW_REDIRECTS = 1

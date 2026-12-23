@@ -7,7 +7,9 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -24,6 +26,8 @@ const char *const kSystemCaFile = "/etc/ssl/certs/cacert.pem";
 struct Task {
     std::atomic<bool> canceled{false};
     napi_async_work work = nullptr; // Set while the transfer is queued or running; JS thread only.
+    std::mutex wake_mutex;
+    CURLM *multi = nullptr; // The multi handle of the running transfer, for cancel to wake; guarded by wake_mutex.
 };
 
 // The transfers between create() and their completion, by id; used from the JS thread.
@@ -97,16 +101,14 @@ struct Call {
 
 size_t Append(char *chunk, size_t size, size_t count, void *user) {
     auto *target = static_cast<std::string *>(user);
+    // An ArrayBuffer and a string take an int32 length; a larger one would be cut or not made, without an error.
+    if (size * count > static_cast<size_t>(INT32_MAX) - target->size()) return 0;
     try {
         target->append(chunk, size * count);
     } catch (const std::bad_alloc &) {
         return 0; // curl stops with CURLE_WRITE_ERROR.
     }
     return size * count;
-}
-
-int Progress(void *user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    return static_cast<Task *>(user)->canceled.load() ? 1 : 0; // Non-zero aborts the transfer.
 }
 
 // False when a line cannot be added: a shorter list would silently drop headers or host mappings.
@@ -117,6 +119,87 @@ bool AppendAll(const std::vector<std::string> &lines, struct curl_slist **list) 
         *list = next;
     }
     return true;
+}
+
+// The read timeout of one transfer. It runs from the moment a connection is ready for the request (also after a
+// redirect) and restarts with every byte sent or received; before that the connect timeout applies.
+struct ReadClock {
+    CURL *curl = nullptr;
+    bool connected = false;
+    long redirects = 0; // CURLINFO_REDIRECT_COUNT when the connection became ready.
+    curl_off_t bytes = 0;
+    std::chrono::steady_clock::time_point last_byte;
+};
+
+int Connected(void *user, char *, char *, int, int) {
+    auto *clock = static_cast<ReadClock *>(user);
+    clock->connected = true;
+    curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &clock->redirects);
+    clock->last_byte = std::chrono::steady_clock::now();
+    return CURL_PREREQFUNC_OK;
+}
+
+// Milliseconds left before the read timeout, or 1000 while it is not running.
+long ReadTimeLeft(ReadClock *clock, const std::string &headers, long timeout_ms) {
+    long redirects = 0;
+    curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &redirects);
+    if (timeout_ms <= 0 || !clock->connected || redirects != clock->redirects) return 1000;
+    curl_off_t received = 0;
+    curl_off_t sent = 0;
+    curl_easy_getinfo(clock->curl, CURLINFO_SIZE_DOWNLOAD_T, &received);
+    curl_easy_getinfo(clock->curl, CURLINFO_SIZE_UPLOAD_T, &sent);
+    const curl_off_t bytes = received + sent + static_cast<curl_off_t>(headers.size());
+    const auto now = std::chrono::steady_clock::now();
+    if (bytes != clock->bytes) {
+        clock->bytes = bytes;
+        clock->last_byte = now;
+    }
+    const auto idle = std::chrono::duration_cast<std::chrono::milliseconds>(now - clock->last_byte).count();
+    return timeout_ms - static_cast<long>(idle);
+}
+
+// curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
+// not stop DNS, connect or the TLS handshake. This loop looks at the flag on every turn and cancel wakes the poll.
+CURLcode Run(CURLM *multi, CURL *curl, Task *task, long read_timeout_ms, const std::string &headers, char *error) {
+    if (task->canceled.load()) return CURLE_ABORTED_BY_CALLBACK;
+    ReadClock clock;
+    clock.curl = curl;
+    curl_easy_setopt(curl, CURLOPT_PREREQFUNCTION, Connected);
+    curl_easy_setopt(curl, CURLOPT_PREREQDATA, &clock);
+    if (curl_multi_add_handle(multi, curl) != CURLM_OK) return CURLE_FAILED_INIT;
+    {
+        std::scoped_lock lock(task->wake_mutex);
+        task->multi = multi;
+    }
+    CURLcode result = CURLE_OK;
+    int running = 1;
+    while (running != 0 && result == CURLE_OK) {
+        if (task->canceled.load()) {
+            result = CURLE_ABORTED_BY_CALLBACK;
+        } else if (curl_multi_perform(multi, &running) != CURLM_OK) {
+            result = CURLE_RECV_ERROR;
+        } else if (running != 0) {
+            const long left = ReadTimeLeft(&clock, headers, read_timeout_ms);
+            if (left <= 0) {
+                std::snprintf(error, CURL_ERROR_SIZE, "read timeout: no data for %ld ms", read_timeout_ms);
+                result = CURLE_OPERATION_TIMEDOUT;
+            } else if (curl_multi_poll(multi, nullptr, 0, static_cast<int>(left < 1000 ? left : 1000), nullptr) != CURLM_OK) {
+                result = CURLE_RECV_ERROR;
+            }
+        }
+    }
+    if (running == 0) {
+        int queued = 0;
+        while (const CURLMsg *message = curl_multi_info_read(multi, &queued)) {
+            if (message->msg == CURLMSG_DONE) result = message->data.result;
+        }
+    }
+    {
+        std::scoped_lock lock(task->wake_mutex);
+        task->multi = nullptr;
+    }
+    curl_multi_remove_handle(multi, curl);
+    return result;
 }
 
 void Perform(Call *call) {
@@ -146,8 +229,6 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error.data());
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    // Without it curl_easy_cleanup joins a hanging DNS lookup, which holds up cancel and the timeouts.
-    curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     // HTTPDNS: connect to the mapped address on any port, also after a redirect; Host, SNI and the certificate keep the name.
     if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
@@ -162,11 +243,6 @@ void Perform(Call *call) {
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
     }
     if (request.connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
-    // Read timeout: fewer than 1 byte a second for this long ends the transfer. curl counts whole seconds, so round up.
-    if (request.read_timeout_ms > 0) {
-        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (request.read_timeout_ms - 1) / 1000 + 1);
-    }
     if (request.has_ca) {
         struct curl_blob blob;
         blob.data = call->request.ca_pem.data(); // curl copies it (CURL_BLOB_COPY).
@@ -191,11 +267,21 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response.body);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, Append);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response.headers);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, Progress);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, call->task.get());
 
-    if (const CURLcode code = curl_easy_perform(curl);
+    CURLM *multi = curl_multi_init();
+    if (multi == nullptr) {
+        response.error = "curl_multi_init failed";
+        curl_easy_cleanup(curl);
+        curl_slist_free_all(header_list);
+        curl_slist_free_all(connect_to_list);
+        return;
+    }
+#if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
+    // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
+    curl_multi_setopt(multi, CURLMOPT_QUICK_EXIT, 1L);
+#endif
+    if (const CURLcode code =
+            Run(multi, curl, call->task.get(), request.read_timeout_ms, response.headers, error.data());
         code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
@@ -210,6 +296,7 @@ void Perform(Call *call) {
         response.ok = true;
     }
     curl_easy_cleanup(curl);
+    curl_multi_cleanup(multi);
     curl_slist_free_all(header_list);
     curl_slist_free_all(connect_to_list);
 }
@@ -307,7 +394,8 @@ void Complete(napi_env env, napi_status status, void *data) {
         Reject(env, call->deferred, "Canceled");
     } else if (!response.ok) {
         Reject(env, call->deferred, response.error.c_str());
-    } else if (napi_create_arraybuffer(env, response.body.size(), &buffer_data, &body) != napi_ok) {
+    } else if (napi_create_arraybuffer(env, response.body.size(), &buffer_data, &body) != napi_ok ||
+               (buffer_data == nullptr && !response.body.empty())) { // OpenHarmony can answer napi_ok without a buffer.
         napi_value pending = nullptr;
         napi_get_and_clear_last_exception(env, &pending);
         Reject(env, call->deferred, "out of memory");
@@ -382,9 +470,15 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     napi_get_cb_info(env, info, &argc, argv.data(), nullptr, nullptr);
     int64_t id = 0;
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
-    if (auto task = Tasks().Find(id)) { // An unknown id is a no-op.
-        task->canceled.store(true);
-        // A queued transfer is taken out of the queue; a running one refuses, and the progress callback stops it.
+    auto task = Tasks().Find(id); // An unknown id is a no-op.
+    // Only the first cancel goes on: OpenHarmony answers napi_ok to a second napi_cancel_async_work for the same queued
+    // work, which must not get the chance to complete (and free) the call twice.
+    if (task != nullptr && !task->canceled.exchange(true)) {
+        {
+            std::scoped_lock lock(task->wake_mutex);
+            if (task->multi != nullptr) curl_multi_wakeup(task->multi);
+        }
+        // A queued transfer is taken out of the queue; a running one refuses, and its loop stops it.
         if (task->work != nullptr) napi_cancel_async_work(env, task->work);
     }
     return nullptr;

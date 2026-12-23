@@ -39,6 +39,11 @@ cd repo
 status=0
 xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -derivedDataPath "$work/dd" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300 > "$work/test.log" 2>&1 || status=$?
+# One summary line first (a runner may cut the long log): exit code and test cases, each counted once.
+read -r passed skipped failed < <(grep -Eo "Test Case '[^']*' (passed|failed|skipped)" "$work/test.log" | sort -u \
+  | awk '{n[$NF]++} END {print n["passed"] + 0, n["skipped"] + 0, n["failed"] + 0}')
+echo "run.sh: xcodebuild exit $status; $((passed + skipped + failed)) run, $passed passed, $skipped skipped, $failed failed"
+if [ "$status" -eq 0 ] && [ "$passed" -eq 0 ]; then echo "run.sh: no test case passed"; status=1; fi
 grep -E "CYLVERIFY|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
 # The demo app, pointed at this copy of the package instead of the released one, sends one request with a resolve header.
 python3 -I - CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj <<'PY'

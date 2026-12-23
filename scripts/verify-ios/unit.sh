@@ -50,6 +50,11 @@ TEST_RUNNER_CYL_TEST_EXAMPLE="http://localhost:$port/" TEST_RUNNER_CYL_TEST_HTTP
   xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -derivedDataPath "$work/dd" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300 \
   -only-testing:CYLCurlTests -only-testing:CYLSessionEngineTests "$@" > "$work/test.log" 2>&1 || status=$?
+# One summary line first (a runner may cut the long log): exit code and test cases, each counted once.
+read -r passed skipped failed < <(grep -Eo "Test Case '[^']*' (passed|failed|skipped)" "$work/test.log" | sort -u \
+  | awk '{n[$NF]++} END {print n["passed"] + 0, n["skipped"] + 0, n["failed"] + 0}')
+echo "unit.sh: xcodebuild exit $status; $((passed + skipped + failed)) run, $passed passed, $skipped skipped, $failed failed"
+if [ "$status" -eq 0 ] && [ "$passed" -eq 0 ]; then echo "unit.sh: no test case passed"; status=1; fi
 grep -E "RESULT|WARNING: ThreadSanitizer|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
 echo "work folder: $work (xcodebuild exit $status)"
 exit $status

@@ -19,6 +19,7 @@ typedef struct {
     void *ca_pem; // A copy, NULL for plain HTTP.
     size_t ca_size;
     struct curl_slist *connect_to; // CURLOPT_CONNECT_TO lines from the host mappings, or NULL.
+    CURLM *multi; // The multi handle of the running transfer, for cancel to wake; guarded by cyl_wake_lock.
 } cyl_handle;
 
 typedef struct {
@@ -31,6 +32,10 @@ typedef struct {
 static size_t cyl_append(const char *chunk, size_t size, size_t count, void *user) {
     cyl_buffer *buffer = user;
     size_t length = size * count;
+    if (length > (size_t) INT32_MAX - buffer->size) { // More than a Java array holds.
+        buffer->failed = 1;
+        return 0;
+    }
     if (buffer->size + length > buffer->capacity) {
         // Doubled: growing by each chunk would copy a large body thousands of times.
         size_t capacity = buffer->capacity * 2 > buffer->size + length ? buffer->capacity * 2 : buffer->size + length;
@@ -45,11 +50,6 @@ static size_t cyl_append(const char *chunk, size_t size, size_t count, void *use
     memcpy(buffer->data + buffer->size, chunk, length);
     buffer->size += length;
     return length;
-}
-
-static int cyl_progress(void *user, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow) {
-    (void) dltotal; (void) dlnow; (void) ultotal; (void) ulnow;
-    return atomic_load(&((cyl_handle *) user)->canceled); // Non-zero aborts the transfer.
 }
 
 static void cyl_throw(JNIEnv *env, const char *message) {
@@ -82,54 +82,161 @@ static jobject cyl_integer(JNIEnv *env, long value) {
 #define CYL_POOL_MAX 8
 // A handle idle this long is closed (the age after which curl itself no longer reuses a connection).
 #define CYL_POOL_IDLE_SECONDS 118
-static struct {
-    CURL *curl;
+// The open connections belong to the multi handle that ran the transfer, so the two are pooled together.
+typedef struct {
+    CURLM *multi;
+    CURL *easy;
     time_t released;
-} cyl_pool[CYL_POOL_MAX];
+} cyl_connection;
+static cyl_connection cyl_pool[CYL_POOL_MAX];
 static int cyl_pool_size;
 static pthread_mutex_t cyl_pool_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t cyl_wake_lock = PTHREAD_MUTEX_INITIALIZER; // cyl_handle.multi
 
-static time_t cyl_now(void) {
+static struct timespec cyl_clock(void) {
     struct timespec now = {0};
 #ifdef CLOCK_BOOTTIME
     clock_gettime(CLOCK_BOOTTIME, &now); // Counts the time the device sleeps.
 #else
     clock_gettime(CLOCK_MONOTONIC, &now); // curl-host.sh on a Mac.
 #endif
-    return now.tv_sec;
+    return now;
 }
 
-static CURL *cyl_acquire(void) {
-    CURL *curl = NULL;
-    CURL *expired[CYL_POOL_MAX];
+// For the read timeout: time the device sleeps is not time the server was silent.
+static int64_t cyl_millis(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t) now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static void cyl_close(cyl_connection connection) {
+    if (connection.easy != NULL) curl_easy_cleanup(connection.easy);
+    if (connection.multi != NULL) curl_multi_cleanup(connection.multi);
+}
+
+// Both members are NULL when a new connection could not be made.
+static cyl_connection cyl_acquire(void) {
+    cyl_connection connection = {0};
+    cyl_connection expired[CYL_POOL_MAX];
     int expired_count = 0;
-    const time_t now = cyl_now();
+    const time_t now = cyl_clock().tv_sec;
     pthread_mutex_lock(&cyl_pool_lock);
     int kept = 0;
     for (int i = 0; i < cyl_pool_size; i++) {
-        if (now - cyl_pool[i].released > CYL_POOL_IDLE_SECONDS) expired[expired_count++] = cyl_pool[i].curl;
+        if (now - cyl_pool[i].released > CYL_POOL_IDLE_SECONDS) expired[expired_count++] = cyl_pool[i];
         else cyl_pool[kept++] = cyl_pool[i];
     }
     cyl_pool_size = kept;
-    if (cyl_pool_size > 0) curl = cyl_pool[--cyl_pool_size].curl;
+    if (cyl_pool_size > 0) connection = cyl_pool[--cyl_pool_size];
     pthread_mutex_unlock(&cyl_pool_lock);
     // Closing a connection can block, so outside the lock.
-    for (int i = 0; i < expired_count; i++) curl_easy_cleanup(expired[i]);
-    return curl != NULL ? curl : curl_easy_init();
+    for (int i = 0; i < expired_count; i++) cyl_close(expired[i]);
+    if (connection.easy != NULL) return connection;
+    connection.multi = curl_multi_init();
+    connection.easy = curl_easy_init();
+    if (connection.multi == NULL || connection.easy == NULL) {
+        cyl_close(connection);
+        return (cyl_connection) {0};
+    }
+#if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
+    // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
+    curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
+#endif
+    return connection;
 }
 
-static void cyl_release(CURL *curl, int reusable) {
+static void cyl_release(cyl_connection connection, int reusable) {
     if (reusable) {
-        curl_easy_reset(curl); // clears the options, keeps the open connections
+        curl_easy_reset(connection.easy); // clears the options; the multi handle keeps the open connections
+        connection.released = cyl_clock().tv_sec;
         pthread_mutex_lock(&cyl_pool_lock);
         if (cyl_pool_size < CYL_POOL_MAX) {
-            cyl_pool[cyl_pool_size].curl = curl;
-            cyl_pool[cyl_pool_size++].released = cyl_now();
-            curl = NULL;
+            cyl_pool[cyl_pool_size++] = connection;
+            connection = (cyl_connection) {0};
         }
         pthread_mutex_unlock(&cyl_pool_lock);
     }
-    if (curl != NULL) curl_easy_cleanup(curl);
+    cyl_close(connection);
+}
+
+// The read timeout of one transfer. It runs from the moment a connection is ready for the request (also after a
+// redirect) and restarts with every byte sent or received; before that the connect timeout applies.
+typedef struct {
+    CURL *easy;
+    int connected;
+    long redirects; // CURLINFO_REDIRECT_COUNT when the connection became ready.
+    curl_off_t bytes;
+    int64_t last_byte_millis;
+} cyl_read_clock;
+
+static int cyl_connected(void *user, char *remote_ip, char *local_ip, int remote_port, int local_port) {
+    (void) remote_ip; (void) local_ip; (void) remote_port; (void) local_port;
+    cyl_read_clock *clock = user;
+    clock->connected = 1;
+    curl_easy_getinfo(clock->easy, CURLINFO_REDIRECT_COUNT, &clock->redirects);
+    clock->last_byte_millis = cyl_millis();
+    return CURL_PREREQFUNC_OK;
+}
+
+// Milliseconds left before the read timeout, or 1000 while it is not running.
+static int64_t cyl_read_time_left(cyl_read_clock *clock, const cyl_buffer *headers, long timeout_ms) {
+    long redirects = 0;
+    curl_easy_getinfo(clock->easy, CURLINFO_REDIRECT_COUNT, &redirects);
+    if (timeout_ms <= 0 || !clock->connected || redirects != clock->redirects) return 1000;
+    curl_off_t received = 0;
+    curl_off_t sent = 0;
+    curl_easy_getinfo(clock->easy, CURLINFO_SIZE_DOWNLOAD_T, &received);
+    curl_easy_getinfo(clock->easy, CURLINFO_SIZE_UPLOAD_T, &sent);
+    const curl_off_t bytes = received + sent + (curl_off_t) headers->size;
+    const int64_t now = cyl_millis();
+    if (bytes != clock->bytes) {
+        clock->bytes = bytes;
+        clock->last_byte_millis = now;
+    }
+    return clock->last_byte_millis + timeout_ms - now;
+}
+
+// curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
+// not stop DNS, connect or the TLS handshake. This loop looks at the flag on every turn and cancel wakes the poll.
+static CURLcode cyl_run(cyl_connection connection, cyl_handle *handle, const cyl_buffer *headers, char *error) {
+    if (atomic_load(&handle->canceled)) return CURLE_ABORTED_BY_CALLBACK;
+    cyl_read_clock clock = {.easy = connection.easy};
+    curl_easy_setopt(connection.easy, CURLOPT_PREREQFUNCTION, cyl_connected);
+    curl_easy_setopt(connection.easy, CURLOPT_PREREQDATA, &clock);
+    if (curl_multi_add_handle(connection.multi, connection.easy) != CURLM_OK) return CURLE_FAILED_INIT;
+    pthread_mutex_lock(&cyl_wake_lock);
+    handle->multi = connection.multi;
+    pthread_mutex_unlock(&cyl_wake_lock);
+    CURLcode result = CURLE_OK;
+    int running = 1;
+    while (running && result == CURLE_OK) {
+        if (atomic_load(&handle->canceled)) {
+            result = CURLE_ABORTED_BY_CALLBACK;
+        } else if (curl_multi_perform(connection.multi, &running) != CURLM_OK) {
+            result = CURLE_RECV_ERROR;
+        } else if (running) {
+            const int64_t left = cyl_read_time_left(&clock, headers, handle->read_timeout_ms);
+            if (left <= 0) {
+                snprintf(error, CURL_ERROR_SIZE, "read timeout: no data for %ld ms", handle->read_timeout_ms);
+                result = CURLE_OPERATION_TIMEDOUT;
+            } else if (curl_multi_poll(connection.multi, NULL, 0, left < 1000 ? (int) left : 1000, NULL) != CURLM_OK) {
+                result = CURLE_RECV_ERROR;
+            }
+        }
+    }
+    if (!running) {
+        int queued = 0;
+        const CURLMsg *message;
+        while ((message = curl_multi_info_read(connection.multi, &queued)) != NULL) {
+            if (message->msg == CURLMSG_DONE) result = message->data.result;
+        }
+    }
+    pthread_mutex_lock(&cyl_wake_lock);
+    handle->multi = NULL;
+    pthread_mutex_unlock(&cyl_wake_lock);
+    curl_multi_remove_handle(connection.multi, connection.easy);
+    return result;
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
@@ -147,7 +254,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_create(JNIEnv *env, jclass 
 }
 
 JNIEXPORT void JNICALL
-Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_setReadTimeout(JNIEnv *env, jclass type, jlong handle, jlong millis) {
+Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_setReadTimeout(const JNIEnv *env, jclass type, jlong handle, jlong millis) {
     (void) env; (void) type;
     ((cyl_handle *) (intptr_t) handle)->read_timeout_ms = (long) millis;
 }
@@ -155,7 +262,11 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_setReadTimeout(JNIEnv *env,
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_cancel(JNIEnv *env, jclass type, jlong handle) {
     (void) env; (void) type;
-    atomic_store(&((cyl_handle *) (intptr_t) handle)->canceled, 1);
+    cyl_handle *state = (cyl_handle *) (intptr_t) handle;
+    atomic_store(&state->canceled, 1);
+    pthread_mutex_lock(&cyl_wake_lock);
+    if (state->multi != NULL) curl_multi_wakeup(state->multi);
+    pthread_mutex_unlock(&cyl_wake_lock);
 }
 
 JNIEXPORT void JNICALL
@@ -243,11 +354,6 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L); // The same limit as OkHttp.
     }
     if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
-    // Read timeout: fewer than 1 byte a second for this long ends the transfer. curl counts whole seconds, so round up.
-    if (handle->read_timeout_ms > 0) {
-        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (handle->read_timeout_ms - 1) / 1000 + 1);
-    }
     if (handle->ca_pem != NULL) {
         struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_COPY}; // The cached connection outlives this handle (and its engine).
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
@@ -312,9 +418,10 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         jbyteArray body) {
     (void) type;
     cyl_handle *handle = (cyl_handle *) (intptr_t) handle_value;
-    CURL *curl = cyl_acquire();
+    const cyl_connection connection = cyl_acquire();
+    CURL *curl = connection.easy;
     if (curl == NULL) {
-        cyl_throw(env, "curl_easy_init failed");
+        cyl_throw(env, "curl init failed");
         return NULL;
     }
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
@@ -341,23 +448,19 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &received_body);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_append);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &received_headers);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, cyl_progress);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, handle);
-
-    CURLcode code = curl_easy_perform(curl);
+    CURLcode code = cyl_run(connection, handle, &received_headers, error);
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");
+    } else if (received_body.failed || received_headers.failed) {
+        cyl_throw(env, "out of memory, or a response of 2 GiB or more");
     } else if (code != CURLE_OK) {
         cyl_throw_curl(env, code, error);
-    } else if (received_body.failed || received_headers.failed) {
-        cyl_throw(env, "out of memory");
     } else {
         result = cyl_response(env, curl, url_chars, &received_headers, &received_body);
     }
 
 release:
-    cyl_release(curl, result != NULL);
+    cyl_release(connection, result != NULL);
     curl_slist_free_all(header_list);
     free(received_headers.data);
     free(received_body.data);

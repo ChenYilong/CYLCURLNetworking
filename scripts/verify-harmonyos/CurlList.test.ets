@@ -1,9 +1,34 @@
 // Entry of the cyl_curl module's ohosTest. The builder checks run in RcpList.test.ets only.
 import { describe, it, expect } from '@ohos/hypium';
-import { CylHttpClientBuilder, CylNetworkEngine, CylRequest, CylRequestBuilder } from 'cyl-curl-networking';
+import {
+  CylCall, CylHttpClient, CylHttpClientBuilder, CylNetworkEngine, CylRequest, CylRequestBody, CylRequestBuilder
+} from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
 import { CA_PEM, SERVER_IP } from './VerifyConfig';
+
+// The message of the failure, or '' for a response, and how long it took.
+class Ended {
+  message: string = '';
+  millis: number = 0;
+}
+
+async function end(call: CylCall): Promise<Ended> {
+  const ended = new Ended();
+  const started = Date.now();
+  try {
+    await call.execute();
+  } catch (e) {
+    ended.message = (e as Error).message;
+  }
+  ended.millis = Date.now() - started;
+  return ended;
+}
+
+function plainClient(readTimeoutMillis: number): CylHttpClient {
+  const engine = new CylCurlEngine({ readTimeoutMillis: readTimeoutMillis });
+  return new CylHttpClientBuilder().engine(engine).build();
+}
 
 export default function curlListTest(): void {
   engineTests('libcurl', (hostMappings: Record<string, string>, caPem: string | undefined): CylNetworkEngine => {
@@ -54,6 +79,64 @@ export default function curlListTest(): void {
       expect(response.url).assertEqual('https://api.cyl.test:18443/json%20a%20b/%E2%82%AC');
     });
 
+    // stall.py: 18447 accepts and never answers (a TLS handshake that never ends); 18448 is plain HTTP.
+    it('libcurl_call_timeout_ends_a_stalled_tls_handshake', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(60000).newBuilder().callTimeout(300).build();
+      const ended = await end(client.newCall(new CylRequestBuilder().url('https://127.0.0.1:18447/').build()));
+      expect(ended.message).assertEqual('timeout');
+      expect(ended.millis < 1500 ? 0 : ended.millis).assertEqual(0);
+    });
+
+    it('libcurl_cancel_ends_a_stalled_tls_handshake', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const call = plainClient(60000).newCall(new CylRequestBuilder().url('https://127.0.0.1:18447/').build());
+      const pending = end(call);
+      setTimeout((): void => {
+        call.cancel();
+      }, 300);
+      const ended = await pending;
+      expect(ended.message).assertEqual('Canceled');
+      expect(ended.millis < 1800 ? 0 : ended.millis).assertEqual(0);
+    });
+
+    it('libcurl_read_timeout_after_body_data_is_on_time', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/stall').build();
+      const ended = await end(plainClient(1000).newCall(request));
+      expect(ended.message.startsWith('curl error 28') ? '' : 'got: ' + ended.message).assertEqual('');
+      expect(ended.millis < 2500 ? 0 : ended.millis).assertEqual(0);
+    });
+
+    it('libcurl_read_timeout_of_a_post_to_a_silent_server_is_on_time', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/silent')
+        .post(CylRequestBody.create('x', 'text/plain')).build();
+      const ended = await end(plainClient(1000).newCall(request));
+      expect(ended.message.startsWith('curl error 28') ? '' : 'got: ' + ended.message).assertEqual('');
+      expect(ended.millis < 2500 ? 0 : ended.millis).assertEqual(0);
+    });
+
+    it('libcurl_non_ascii_hosts_follow_uts46', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const mappings: Record<string, string> = {};
+      mappings['fa\u00df.test'] = SERVER_IP;
+      const client = new CylHttpClientBuilder().engine(new CylCurlEngine({ hostMappings: mappings })).build();
+      const url = 'http://\uff26\uff21\u00df\u3002TEST:18448/host';
+      const response = await client.newCall(new CylRequestBuilder().url(url).build()).execute();
+      expect(response.body.string()).assertEqual('xn--fa-hia.test:18448');
+    });
+
     // The test certificate names api.cyl.test only, so error 60 shows the mapping was used (without it: error 6).
     it('libcurl_non_ascii_host_mapping_applies', 0, async (): Promise<void> => {
       const mappings: Record<string, string> = {};
@@ -67,6 +150,40 @@ export default function curlListTest(): void {
         message = (e as Error).message;
       }
       expect(message.startsWith('curl error 60') ? '' : 'got: ' + message).assertEqual('');
+    });
+
+    // More slow calls than the async-work pool runs at once, so the last one is queued when it is canceled twice. A guard
+    // against a second completion: on the x86_64 emulator the old bridge passed too (OpenHarmony answered napi_ok to
+    // the second cancel but completed the work once).
+    it('libcurl_cancel_twice_of_a_queued_call', 0, async (): Promise<void> => {
+      const mappings: Record<string, string> = {};
+      mappings['api.cyl.test'] = SERVER_IP;
+      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM });
+      const client = new CylHttpClientBuilder().engine(engine).build();
+      const slow: CylRequest = new CylRequestBuilder().url('https://api.cyl.test:18443/slow').build();
+      const calls: CylCall[] = [];
+      const pending: Promise<Ended>[] = [];
+      for (let i = 0; i < 100; i++) {
+        const call = client.newCall(slow);
+        calls.push(call);
+        pending.push(end(call));
+      }
+      const queued = client.newCall(slow);
+      const last = end(queued);
+      queued.cancel();
+      queued.cancel();
+      expect((await last).message).assertEqual('Canceled');
+      calls.forEach((call: CylCall) => {
+        call.cancel();
+        call.cancel();
+      });
+      for (let i = 0; i < pending.length; i++) {
+        await pending[i];
+      }
+      // The process is still there and the engine still answers.
+      const response = await client.newCall(
+        new CylRequestBuilder().url('https://api.cyl.test:18443/json').build()).execute();
+      expect(response.code).assertEqual(200);
     });
   });
 }
