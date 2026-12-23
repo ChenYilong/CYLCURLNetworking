@@ -79,13 +79,13 @@ export default function curlListTest(): void {
       expect(response.url).assertEqual('https://api.cyl.test:18443/json%20a%20b/%E2%82%AC');
     });
 
-    // stall.py: 18446 accepts and never answers (a TLS handshake that never ends); 18447 is plain HTTP.
+    // stall.py: 18447 accepts and never answers (a TLS handshake that never ends); 18448 is plain HTTP.
     it('libcurl_call_timeout_ends_a_stalled_tls_handshake', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
         return;
       }
       const client = plainClient(60000).newBuilder().callTimeout(300).build();
-      const ended = await end(client.newCall(new CylRequestBuilder().url('https://127.0.0.1:18446/').build()));
+      const ended = await end(client.newCall(new CylRequestBuilder().url('https://127.0.0.1:18447/').build()));
       expect(ended.message).assertEqual('timeout');
       expect(ended.millis < 1500 ? 0 : ended.millis).assertEqual(0);
     });
@@ -94,7 +94,7 @@ export default function curlListTest(): void {
       if (SERVER_IP !== '127.0.0.1') {
         return;
       }
-      const call = plainClient(60000).newCall(new CylRequestBuilder().url('https://127.0.0.1:18446/').build());
+      const call = plainClient(60000).newCall(new CylRequestBuilder().url('https://127.0.0.1:18447/').build());
       const pending = end(call);
       setTimeout((): void => {
         call.cancel();
@@ -108,7 +108,7 @@ export default function curlListTest(): void {
       if (SERVER_IP !== '127.0.0.1') {
         return;
       }
-      const request = new CylRequestBuilder().url('http://127.0.0.1:18447/stall').build();
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/stall').build();
       const ended = await end(plainClient(1000).newCall(request));
       expect(ended.message.startsWith('curl error 28') ? '' : 'got: ' + ended.message).assertEqual('');
       expect(ended.millis < 2500 ? 0 : ended.millis).assertEqual(0);
@@ -118,7 +118,7 @@ export default function curlListTest(): void {
       if (SERVER_IP !== '127.0.0.1') {
         return;
       }
-      const request = new CylRequestBuilder().url('http://127.0.0.1:18447/silent')
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/silent')
         .post(CylRequestBody.create('x', 'text/plain')).build();
       const ended = await end(plainClient(1000).newCall(request));
       expect(ended.message.startsWith('curl error 28') ? '' : 'got: ' + ended.message).assertEqual('');
@@ -132,9 +132,9 @@ export default function curlListTest(): void {
       const mappings: Record<string, string> = {};
       mappings['fa\u00df.test'] = SERVER_IP;
       const client = new CylHttpClientBuilder().engine(new CylCurlEngine({ hostMappings: mappings })).build();
-      const url = 'http://\uff26\uff21\u00df\u3002TEST:18447/host';
+      const url = 'http://\uff26\uff21\u00df\u3002TEST:18448/host';
       const response = await client.newCall(new CylRequestBuilder().url(url).build()).execute();
-      expect(response.body.string()).assertEqual('xn--fa-hia.test:18447');
+      expect(response.body.string()).assertEqual('xn--fa-hia.test:18448');
     });
 
     // The test certificate names api.cyl.test only, so error 60 shows the mapping was used (without it: error 6).
