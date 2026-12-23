@@ -192,6 +192,9 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L); // The same limit as OkHttp.
     }
     if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
+    // A silent server must not hold a worker for ever: fewer than 1 byte a second for 60 s ends the transfer.
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
     if (handle->ca_pem != NULL) {
         struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_COPY}; // The cached connection outlives this handle (and its engine).
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);

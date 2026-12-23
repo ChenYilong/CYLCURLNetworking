@@ -77,7 +77,7 @@ if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declara
   NO_PROXY="*" no_proxy="*" node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
     "$port" "$((port + 1))" || fail "addon test"
   kill "$server_pid" "$server2_pid" 2>/dev/null
-  if grep -q LEAK "$work/server.log"; then fail "LEAK in server.log"; fi
+  if grep -q LEAK "$work/server.log" "$work/server2.log"; then fail "LEAK in a server log"; fi
 else
   fail "cyl_curl_napi.cpp does not build"
 fi

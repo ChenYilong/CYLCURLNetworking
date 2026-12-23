@@ -155,6 +155,9 @@ void Perform(Call *call) {
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
     }
     if (request.connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
+    // A silent server must not hold a worker for ever: fewer than 1 byte a second for 60 s ends the transfer.
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
     if (request.has_ca) {
         struct curl_blob blob;
         blob.data = call->request.ca_pem.data(); // curl copies it (CURL_BLOB_COPY).
