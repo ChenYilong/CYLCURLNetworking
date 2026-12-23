@@ -191,6 +191,19 @@ export function checkRequest(request: CylRequest): void {
   if (problem) throw new CylIOException('invalid_argument', problem);
 }
 
+function toResponse(raw: Awaited<ReturnType<CylTransport['execute']>>): CylResponse {
+  const data = fromBase64(raw.bodyBase64);
+  const lines = raw.headers;
+  return {
+    code: raw.code, message: raw.message, url: raw.url, protocol: raw.protocol, engine: raw.engine,
+    isSuccessful: raw.code >= 200 && raw.code < 300,
+    headers: lines,
+    header: (name) => [...lines].reverse().find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1],
+    bytes: () => data.slice(),
+    text: () => utf8Decode(data),
+  };
+}
+
 export class CylCall {
   private executed = false;
   private canceled = false;
@@ -237,25 +250,20 @@ export class CylCall {
         );
       };
       const raw = await Promise.race([send(), expired]);
-      const data = fromBase64(raw.bodyBase64);
-      const lines = raw.headers;
-      return {
-        code: raw.code, message: raw.message, url: raw.url, protocol: raw.protocol, engine: raw.engine,
-        isSuccessful: raw.code >= 200 && raw.code < 300,
-        headers: lines,
-        header: (name) => [...lines].reverse().find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1],
-        bytes: () => data.slice(),
-        text: () => utf8Decode(data),
-      };
+      return toResponse(raw);
     } catch (e) {
-      if (e instanceof CylIOException) throw e;
-      const code = (e as { code?: string })?.code;
-      if (this.timedOut) throw new CylIOException('timeout', 'call timed out');
-      if (this.canceled || code === 'canceled') throw new CylIOException('canceled', 'canceled');
-      throw new CylIOException((code as CylErrorCode) ?? 'network', (e as Error)?.message ?? 'request failed');
+      throw this.failure(e);
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  private failure(e: unknown): CylIOException {
+    if (e instanceof CylIOException) return e;
+    const code = (e as { code?: string })?.code;
+    if (this.timedOut) return new CylIOException('timeout', 'call timed out');
+    if (this.canceled || code === 'canceled') return new CylIOException('canceled', 'canceled');
+    return new CylIOException((code as CylErrorCode) ?? 'network', (e as Error)?.message ?? 'request failed');
   }
 
   cancel(): void {
