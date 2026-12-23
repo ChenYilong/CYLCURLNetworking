@@ -47,6 +47,7 @@ cp "$here/verify_test.dart" integration_test/
 
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
+xcrun simctl bootstatus "$udid" -b > /dev/null   # boots the simulator if something shut it down during the build
 xcrun simctl keychain "$udid" add-root-cert ca.pem
 python3 "$here/../verify-ios/server.py" "$port" leaf.pem leaf.key server.log &
 server=$!
