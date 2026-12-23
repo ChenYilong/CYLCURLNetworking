@@ -2,12 +2,13 @@
 # Builds the React Native module into a new app and runs it on an iOS simulator against a local TLS server.
 # Usage: scripts/verify-react-native/run.sh <booted simulator UDID> [libcurl|cronet]. Needs Node and network access to npm.
 # The second argument is the CYLCURLNetworking package trait under test (default libcurl); run both. The app runs the
-# Cronet module and then every case of createClient() (App.tsx). ENGINES=0 leaves the CylHttpClient bridge out of the
-# build, so the cases fail with `unsupported` (only for a look at that failure); the default copies
-# Package.engines.swift over Package.swift in the throwaway copy, as the README of the package says.
+# Cronet module and then every case of createClient() (App.tsx). The bridge is switched on the way the README of the
+# package says: the environment variable CYL_NETWORKING_ENGINES, which this script sets to the trait.
+# CYL_VERIFY_PORT changes the port of the local server (default 18443). ENGINES=0 leaves it unset, so the cases fail with `unsupported` (only for a look at that failure).
 set -euo pipefail
 udid=${1:?simulator UDID}
 trait=${2:-libcurl}
+port=${CYL_VERIFY_PORT:-18443}   # another run on this computer may hold the default
 case "$trait" in
   libcurl) engine=libcurl ;;
   cronet) engine=Cronet ;;
@@ -19,7 +20,9 @@ repo="$work/CYLCURLNetworking"
 rsync -a --exclude '._*' --exclude .git --exclude .build --exclude node_modules "$here/../../" "$repo/"
 
 if [[ "${ENGINES:-1}" == 1 ]]; then
-  cp "$repo/packages/react-native/ios/Package.engines.swift" "$repo/packages/react-native/ios/Package.swift"
+  export CYL_NETWORKING_ENGINES=$trait
+else
+  unset CYL_NETWORKING_ENGINES
 fi
 
 # The working copy as a Git repository, in place of the package on GitHub.
@@ -27,10 +30,9 @@ git -C "$repo" init -q -b master
 git -C "$repo" add -A
 git -C "$repo" -c user.name=verify -c user.email=verify@localhost commit -q -m verify
 manifest="$repo/packages/react-native/ios/Package.swift"
-traits=""
-if [[ "$trait" == cronet ]]; then traits=', traits: ["Cronet"]'; fi
-sed -i '' "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", [^)]*)|.package(url: \"file://$repo\", branch: \"master\"$traits)|" \
-  "$manifest"
+# The working copy in place of the package on GitHub: its URL, and a branch in place of the pinned revision or version.
+sed -i '' -e "s|https://github.com/ChenYilong/CYLCURLNetworking.git|file://$repo|g" \
+  -e 's|revision: "[0-9a-f]*"|branch: "master"|' -e 's|exact: "[0-9.]*"|branch: "master"|' "$manifest"
 grep -q "file://$repo" "$manifest" || { echo "the package URL was not replaced"; exit 1; }
 
 cd "$work"
@@ -40,7 +42,7 @@ npx --yes --ignore-scripts @react-native-community/cli@latest init CylVerify --s
 cd CylVerify
 npm install --ignore-scripts > ../npm.log 2>&1
 npm install --ignore-scripts ../cyl-curl-networking-react-native-*.tgz >> ../npm.log 2>&1
-sed "s|__EXPECTED_ENGINE__|$engine|" "$here/App.tsx" > App.tsx
+sed -e "s|__EXPECTED_ENGINE__|$engine|" -e "s|__SERVER_PORT__|$port|" "$here/App.tsx" > App.tsx
 node_modules/.bin/react-native spm add --deintegrate --yes > ../spm.log 2>&1
 xcodebuild -project ios/CylVerify.xcodeproj -scheme CylVerify -configuration Release -destination "id=$udid" \
   -derivedDataPath "$work/dd" build > ../build.log 2>&1
@@ -48,7 +50,7 @@ xcodebuild -project ios/CylVerify.xcodeproj -scheme CylVerify -configuration Rel
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
 xcrun simctl keychain "$udid" add-root-cert ca.pem
-python3 "$here/../verify-ios/server.py" 18443 leaf.pem leaf.key server.log &
+python3 "$here/../verify-ios/server.py" "$port" leaf.pem leaf.key server.log &
 server=$!
 trap 'kill $server' EXIT
 

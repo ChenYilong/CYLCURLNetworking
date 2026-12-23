@@ -1,11 +1,12 @@
 // Run only through run.sh: the app reports each case to the local server as the path of a request, and run.sh
-// reads the server log. run.sh replaces EXPECTED_ENGINE with `libcurl` or `Cronet` (the package trait under test).
+// reads the server log. run.sh replaces EXPECTED_ENGINE with `libcurl` or `Cronet` (the package trait under test) and
+// SERVER_PORT with the port of the local server.
 import React, {useEffect, useState} from 'react';
 import {Text, View} from 'react-native';
 import CylCronet, {createClient} from 'cyl-curl-networking-react-native';
 
 const EXPECTED_ENGINE: string = '__EXPECTED_ENGINE__';
-const base = 'https://api.cyl.test:18443';
+const base = 'https://api.cyl.test:__SERVER_PORT__';
 const toA = {'api.cyl.test': '127.0.0.1'};
 const toB = {'api.cyl.test': '::1'};
 const jsonTarget = `${base}/json`;
@@ -121,8 +122,9 @@ const cases: Array<[string, () => Promise<string>]> = [
         const request = {url: `${base}/goto?url=${jsonTarget}`};
         if (EXPECTED_ENGINE === 'Cronet') {
           // Cronet's wrapper always follows: the client says so instead of ignoring the setting.
-          const code = await codeOf(client.newCall(request).execute());
-          check(code === 'unsupported', `Cronet: ${code}, expected unsupported`);
+          const error = await client.newCall(request).execute().then(() => undefined, (e: unknown) => e as Error & {code?: string});
+          check(error?.code === 'unsupported', `Cronet: ${error?.code}, expected unsupported`);
+          check(/redirect/i.test(error?.message ?? ''), `the reason is not the redirects: ${error?.message}`);
           return 'unsupported';
         }
         const r = await client.newCall(request).execute();
@@ -166,25 +168,77 @@ const cases: Array<[string, () => Promise<string>]> = [
   [
     'second-client',
     async () => {
+      // The paths end in "close": the server closes the connection, so the next call does not reuse one that another
+      // client opened (libcurl's connection pool is shared and keyed by host and port, not by the mapped address).
+      const url = `${base}/close`;
       const first = createClient({hostMappings: toA});
       const second = createClient({hostMappings: toB});
       try {
-        const a1 = await first.newCall({url: jsonTarget}).execute();
-        const b = await second.newCall({url: jsonTarget}).execute();
-        const a2 = await first.newCall({url: jsonTarget}).execute();
-        check(a1.text().includes('"server":"A"'), `first client: ${a1.text()}`);
-        check(b.text().includes('"server":"B"'), `second client: ${b.text()}`);
-        check(a2.text().includes('"server":"A"'), `first client after the second: ${a2.text()}`);
+        const a1 = await first.newCall({url}).execute();
+        const b = await second.newCall({url}).execute();
+        const a2 = await first.newCall({url}).execute();
+        check(a1.text() === 'A:0', `first client: ${a1.text()}`);
+        check(b.text() === 'B:0', `second client: ${b.text()}`);
+        check(a2.text() === 'A:0', `first client after the second: ${a2.text()}`);
       } finally {
         await second.close();
         await first.close();
       }
       // A client made after the others were closed, and after CylCronet.start.
       return using(createClient({hostMappings: toB}), async third => {
-        const r = await third.newCall({url: jsonTarget}).execute();
-        check(r.text().includes('"server":"B"'), `third client: ${r.text()}`);
+        const r = await third.newCall({url}).execute();
+        check(r.text() === 'B:0', `third client: ${r.text()}`);
         return 'A_B_A_B';
       });
+    },
+  ],
+  [
+    'mapping-isolation',
+    async () => {
+      // A mapping belongs to its client. Both checks need libcurl to keep mappings out of its shared DNS and connection
+      // caches (CURLOPT_CONNECT_TO instead of CURLOPT_RESOLVE, as on Android).
+      const first = createClient({hostMappings: toA});
+      const other = createClient({hostMappings: {'proxy.cyl.test': '::1', 'api.cyl.test': '::1'}});
+      try {
+        // 1. A host only another client maps does not resolve for this one.
+        const proxyUrl = `${base}/close`.replace('api.', 'proxy.');
+        const mapped = await other.newCall({url: proxyUrl}).execute();
+        check(mapped.text() === 'B:0', `the client that maps proxy.cyl.test: ${mapped.text()}`);
+        const leaked = await codeOf(first.newCall({url: proxyUrl}).execute());
+        check(leaked === 'network', `the first client resolved a host it does not map: ${leaked}`);
+        // 2. The same host name with two addresses: a connection kept alive for one client is not used by the other.
+        const a = await first.newCall({url: jsonTarget}).execute();
+        const b = await other.newCall({url: jsonTarget}).execute();
+        check(a.text().includes('"server":"A"'), `first client: ${a.text()}`);
+        check(b.text().includes('"server":"B"'), `other client reused the first client's connection: ${b.text()}`);
+        return 'isolated';
+      } finally {
+        await other.close();
+        await first.close();
+      }
+    },
+  ],
+  [
+    'settings-per-client',
+    async () => {
+      if (EXPECTED_ENGINE !== 'libcurl') {
+        return 'redirect setting is libcurl only'; // Cronet's wrapper always follows (see redirects-off)
+      }
+      const follows = createClient({hostMappings: toA});
+      const stops = createClient({hostMappings: toA, followRedirects: false});
+      try {
+        const request = {url: `${base}/goto?url=${jsonTarget}`};
+        const a = await follows.newCall(request).execute();
+        const b = await stops.newCall(request).execute();
+        const c = await follows.newCall(request).execute();
+        check(a.code === 200, `the first client, before the second ran: ${a.code}`);
+        check(b.code === 302, `the second client: ${b.code}`);
+        check(c.code === 200, `the first client, after the second ran: ${c.code}`);
+        return 'follow_stop_follow';
+      } finally {
+        await stops.close();
+        await follows.close();
+      }
     },
   ],
 ];

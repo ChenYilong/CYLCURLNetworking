@@ -1,12 +1,13 @@
-// Run only through run.sh: the host runs the server on port 18443, and run.sh passes the package trait under test
-// as --dart-define=EXPECTED_ENGINE=libcurl or Cronet.
+// Run only through run.sh: the host runs the server, and run.sh passes the port as --dart-define=PORT=<port> and the
+// package trait under test as --dart-define=EXPECTED_ENGINE=libcurl or Cronet.
 import 'package:cyl_curl_networking/cyl_curl_networking.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 const expectedEngine = String.fromEnvironment('EXPECTED_ENGINE');
-const base = 'https://api.cyl.test:18443';
+const port = String.fromEnvironment('PORT', defaultValue: '18443');
+const base = 'https://api.cyl.test:$port';
 const jsonTarget = '$base/json';
 const toA = {'api.cyl.test': '127.0.0.1'};
 const toB = {'api.cyl.test': '::1'};
@@ -41,21 +42,18 @@ void main() {
 
   testWidgets('IP direct connection through the plugin', (tester) async {
     await expectLater(
-      CylCronet.request('https://api.cyl.test:18443/close'),
+      CylCronet.request('$base/close'),
       throwsA(
         isA<PlatformException>().having((e) => e.code, 'code', 'not_started'),
       ),
     );
     await CylCronet.start(const CylCronetOptions(hostMappings: toA));
-    final response = await CylCronet.request(
-      'https://api.cyl.test:18443/close',
-      method: 'POST',
-    );
+    final response = await CylCronet.request('$base/close', method: 'POST');
     expect(response.status, 200);
     expect(String.fromCharCodes(response.body), 'A:0');
 
     await CylCronet.setHostMappings(toB);
-    final moved = await CylCronet.request('https://api.cyl.test:18443/close');
+    final moved = await CylCronet.request('$base/close');
     expect(String.fromCharCodes(moved.body), 'B:0');
     await CylCronet.setHostMappings(toA);
   });
@@ -121,7 +119,14 @@ void main() {
     final call = client.newCall(CylRequest('$base/goto?url=$jsonTarget'));
     if (expectedEngine == 'Cronet') {
       // Cronet's wrapper always follows: the client says so instead of ignoring the setting.
-      expect(await codeOf(call.execute()), 'unsupported');
+      await expectLater(
+        call.execute(),
+        throwsA(
+          isA<CylIOException>()
+              .having((e) => e.code, 'code', 'unsupported')
+              .having((e) => e.message, 'message', contains('redirect')),
+        ),
+      );
     } else {
       final r = await call.execute();
       expect(r.code, 302);
@@ -157,20 +162,68 @@ void main() {
   });
 
   testWidgets('second client', (tester) async {
+    // The paths end in "close": the server closes the connection, so the next call does not reuse one that another
+    // client opened (libcurl's connection pool is shared and keyed by host and port, not by the mapped address).
+    const url = '$base/close';
     final first = clientFor(toA);
     final second = clientFor(toB);
-    expect((await get(first, jsonTarget)).text(), contains('"server":"A"'));
-    expect((await get(second, jsonTarget)).text(), contains('"server":"B"'));
+    expect((await get(first, url)).text(), 'A:0');
+    expect((await get(second, url)).text(), 'B:0');
     expect(
-      (await get(first, jsonTarget)).text(),
-      contains('"server":"A"'),
+      (await get(first, url)).text(),
+      'A:0',
       reason: 'the second client must not change the first',
     );
     await second.close();
     await first.close();
     // A client made after the others were closed, and after CylCronet.start.
     final third = clientFor(toB);
-    expect((await get(third, jsonTarget)).text(), contains('"server":"B"'));
+    expect((await get(third, url)).text(), 'B:0');
     await third.close();
+  });
+
+  testWidgets('mapping isolation', (tester) async {
+    // A mapping belongs to its client. Both checks need libcurl to keep mappings out of its shared DNS and connection
+    // caches (CURLOPT_CONNECT_TO instead of CURLOPT_RESOLVE, as on Android).
+    final first = clientFor(toA);
+    final other = clientFor(const {
+      'proxy.cyl.test': '::1',
+      'api.cyl.test': '::1',
+    });
+    // 1. A host only another client maps does not resolve for this one.
+    final proxyUrl = '$base/close'.replaceFirst('api.', 'proxy.');
+    expect((await get(other, proxyUrl)).text(), 'B:0');
+    expect(
+      await codeOf(get(first, proxyUrl)),
+      'network',
+      reason: 'the first client resolved a host it does not map',
+    );
+    // 2. The same host name with two addresses: a connection kept alive for one client is not used by the other.
+    expect((await get(first, jsonTarget)).text(), contains('"server":"A"'));
+    expect(
+      (await get(other, jsonTarget)).text(),
+      contains('"server":"B"'),
+      reason: "the other client reused the first client's connection",
+    );
+    await other.close();
+    await first.close();
+  });
+
+  testWidgets('settings belong to their client', (tester) async {
+    if (expectedEngine != 'libcurl') {
+      return; // Cronet's wrapper always follows redirects (see redirects off)
+    }
+    final follows = clientFor(toA);
+    final stops = clientFor(toA, followRedirects: false);
+    const target = '$base/goto?url=$jsonTarget';
+    expect((await get(follows, target)).code, 200);
+    expect((await get(stops, target)).code, 302);
+    expect(
+      (await get(follows, target)).code,
+      200,
+      reason: 'the second client must not change the first',
+    );
+    await stops.close();
+    await follows.close();
   });
 }
