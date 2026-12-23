@@ -16,7 +16,7 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 |:---|:---|:---|:---|
 | HAR / package | `cyl_cronet` / `cyl-curl-networking` | `cyl_curl` / `cyl-curl-networking-engine-curl` | not available / 不可用 |
 | Engine class / 引擎类 | `CylRcpEngine` | `CylCurlEngine` | none: there is no Cronet build for HarmonyOS ([cross-platform-feasibility.md](cross-platform-feasibility.md)) |
-| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.9, nghttp2 through a Node-API module | |
+| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
 | Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
@@ -74,16 +74,19 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 - [EN] `response.message` and `response.protocol` are empty on RCP unless the RCP d.ts exposes them; libcurl gives `http/1.1`
   or `h2` (the HarmonyOS libcurl is built without HTTP/3).
   [CN] RCP 的 `message` 与 `protocol` 暂为空字符串。
-- [EN] Cancel on libcurl takes effect within about a second (curl's progress callback); a request still queued for a
-  thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its thread
-  (`CURLOPT_QUICK_EXIT`), so it cannot hold up cancel or a timeout.
-  [CN] libcurl 取消在约 1 秒内生效；仍在排队的请求立即移出队列。卡住的 DNS 查询会留在其线程中，不拖住取消与超时。
-- [EN] libcurl read timeout: less than 1 byte a second for `readTimeoutMillis` (default 60000, rounded up to whole
-  seconds, 0 off) fails with `curl error 28`, also when `callTimeout` is longer or 0.
-  [CN] libcurl 读超时：默认 60 秒，0 为不限，超时为 `curl error 28`。
+- [EN] libcurl: Cancel and `callTimeout` take effect within about a second at any stage, DNS, connect and TLS handshake
+  included: each transfer is driven by its own `curl_multi` loop, which `cancel` wakes.
+  A request still queued for a thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its
+  thread (`CURLMOPT_QUICK_EXIT`), so it cannot hold up cancel or a timeout.
+  [CN] libcurl：取消与 `callTimeout` 在任何阶段（含 DNS、TCP 连接与 TLS 握手）约 1 秒内生效：每个请求由自己的 `curl_multi` 循环驱动，`cancel` 会唤醒它。仍在排队的请求立即移出队列。卡住的 DNS 查询会留在其线程中。
+- [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
+  `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
+  It applies also when `callTimeout` is longer or 0.
+  [CN] libcurl 读超时：连接就绪后（重定向后同样），这么久内没有发送或接收任何数据即以 `curl error 28` 失败；默认 60000 毫秒，0 为不限。建立连接阶段由连接超时约束。
 - [EN] The libcurl engine percent-encodes what a URL cannot hold (as the Android engine does) and turns a non-ASCII host,
-  in the URL and in `hostMappings`, into punycode.
-  [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode。
+  in the URL and in `hostMappings`, into punycode: NFKC, lower case and the ideographic full stop as a label separator,
+  `ß` kept. This matches UTS #46 nontransitional (the Android engine) for the usual spellings, not the whole mapping table.
+  [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode（NFKC、小写、句号 `。` 分隔标签、保留 `ß`），常见写法与 Android 引擎一致，并非完整映射表。
 - [EN] Limit: each libcurl request runs on the runtime's shared async-work thread pool for its whole duration, so many slow
   requests at once can delay other modules' async work. A later version can run one `curl_multi` loop on its own thread.
   [CN] 限制：每个 libcurl 请求在运行时共享的异步线程池上执行，大量慢请求会拖慢其他模块的异步任务；以后可改为独立线程上的 `curl_multi`。
@@ -120,11 +123,12 @@ have not been run against released files.
 ## libcurl binary / libcurl 二进制
 
 [EN] `scripts/build-libcurl-harmonyos.sh` builds `Binaries/harmonyos/libcurl/<abi>/libcylcurl.so` (`arm64-v8a`, `x86_64`)
-and the headers from the same curl, nghttp2 and OpenSSL as Android (curl 8.24.0), with the OpenHarmony NDK (zlib from its sysroot).
+and the headers from the same curl, nghttp2 and OpenSSL as Android (curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0; only `http` and `https`), with the OpenHarmony NDK (zlib from its sysroot).
+OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in 3.5.11, which had no tag on 2026-12-24.
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
 committed binaries were built on Windows from a clean work dir (2026-12-24), with no local path recorded; licence texts are in
 `Binaries/harmonyos/libcurl/licenses`. The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` was not run.
-[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-24），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
+[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-24），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
 
 ### Building on Windows / 在 Windows 上构建
 

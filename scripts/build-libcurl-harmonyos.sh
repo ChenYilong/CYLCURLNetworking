@@ -5,10 +5,12 @@
 # Usage: OHOS_NDK_HOME=<.../sdk/default/openharmony/native> scripts/build-libcurl-harmonyos.sh <work dir>
 #        (needs cmake, make, perl; the work dir is emptied)
 set -euo pipefail
+# OpenSSL records the compiler flags it is given, with any path in them.
+unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS
 
 CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe     # curl 8.24.0 (tag curl-8_24_0)
-NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
-OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
+NGHTTP2_REF=80dcb8140af050fac91a7e6af4fc6dd013404bd1  # nghttp2 1.71.0
+OPENSSL_REF=938b2b47eb2a7c2d12fd0f23aa14b560249883ca  # openssl-3.5.10 (LTS)
 ABIS="arm64-v8a x86_64"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,6 +41,12 @@ fetch openssl https://github.com/openssl/openssl.git "$OPENSSL_REF"
 
 # Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
 export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR=;-DCMAKE_C_FLAGS="
+
+# HTTP and HTTPS only: curl 8.24.0 has no HTTP_ONLY, so each other protocol is turned off.
+only_http=()
+for protocol in DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMTP TELNET TFTP WEBSOCKETS; do
+    only_http+=("-DCURL_DISABLE_$protocol=ON")
+done
 
 for abi in $ABIS; do
     case $abi in
@@ -80,24 +88,31 @@ for abi in $ABIS; do
     # OpenSSL and nghttp2 are linked in and hidden, unused sections dropped.
     cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" \
         -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcylcurl -DCURL_LIBCURL_SOVERSION=OFF \
-        -DHTTP_ONLY=ON -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
-        -DENABLE_CURL_MANUAL=OFF -DCURL_DISABLE_LDAP=ON -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
+        "${only_http[@]}" -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
+        -DENABLE_CURL_MANUAL=OFF -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
         -DCURL_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF \
         -DCURL_USE_OPENSSL=ON -DOPENSSL_INCLUDE_DIR="$ssl/include" \
         -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.a" \
         -DUSE_NGHTTP2=ON -DNGHTTP2_INCLUDE_DIR="$out/include" -DNGHTTP2_LIBRARY="$out/lib/libnghttp2.a" \
         -DCURL_CA_BUNDLE=none -DCURL_CA_PATH=none \
         -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--exclude-libs,ALL -Wl,--gc-sections" >> "$log"
-    grep -q 'Protocols:.*https' "$log" || { echo "curl configured without TLS ($abi)" >&2; exit 1; }
+    grep -Eq $'^-- Protocols: http https\r?$' "$log" || { echo "curl configured with other protocols than http and https, or without TLS ($abi)" >&2; exit 1; }
     grep -q 'Features:.*HTTP2' "$log" || { echo "curl configured without HTTP/2 ($abi)" >&2; exit 1; }
     cmake --build "$out/build-curl" --target install -j"$jobs" >> "$log"
     "$llvm/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
     # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
     printable=$("$llvm/llvm-strings" "$out/lib/libcylcurl.so")
     paths="$work|$work_logical|$work_native|$ndk|$ndk_native|/Users/|/home/|/tmp/|/private/"
+    paths+="|/Applications/|/opt/|/Volumes/"
     paths+="|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl"
     if grep -E "$paths" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
+        exit 1
+    fi
+    # Messages that exist only in the code of the protocols turned off above.
+    if grep -E 'EPSV reply|TFTP filename|MQTT topic|MAIL FROM|telnet TTYPE|RTSP SETUP|DICT request|gopher selector|pop3-server response|APPEND without a mailbox|\[WS\] ' \
+        <<< "$printable"; then
+        echo "libcylcurl.so holds code of another protocol than http and https ($abi)" >&2
         exit 1
     fi
     dynamic=$("$llvm/llvm-readelf" -d "$out/lib/libcylcurl.so")
@@ -121,4 +136,6 @@ for licences in "$dest/licenses" "$repo/packages/harmonyos/cyl_curl/third-party-
     cp "$work/nghttp2/COPYING" "$licences/nghttp2-COPYING"
     cp "$work/openssl/LICENSE.txt" "$licences/openssl-LICENSE.txt"
 done
+# curl compiles its own inet_pton and inet_ntop: their ISC notice is kept in the repository.
+cp "$repo/packages/harmonyos/cyl_curl/third-party-licenses/curl-ISC.txt" "$dest/licenses/"
 echo "written: Binaries/harmonyos/libcurl"

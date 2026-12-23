@@ -216,6 +216,12 @@ class CYLCurlEngineTest {
             listOf("xn--bcher-kva.cyl.test::203.0.113.7:"),
             CYLCurlEngine.connectToLines(mapOf("B\u00fccher.cyl.test" to "203.0.113.7"))!!.toList(),
         )
+        // UTS #46 nontransitional, as OkHttp: the sharp s stays, full-width letters and the ideographic dot are mapped.
+        assertEquals(
+            listOf("xn--fa-hia.test::203.0.113.7:"),
+            CYLCurlEngine.connectToLines(mapOf("\uff26\uff21\u00df\u3002test" to "203.0.113.7"))!!.toList(),
+        )
+        assertEquals("http://xn--fa-hia.test/", CYLCurlEngine.encodeUrl("http://fa\u00df.test/"))
         assertEquals(
             listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
             CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),

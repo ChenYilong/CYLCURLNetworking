@@ -15,8 +15,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -137,6 +139,97 @@ class CurlBridgeVerifyTest {
                 assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
             }
             assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 4)
+        }
+    }
+
+    // A listening socket that never answers: TCP connects, the TLS handshake never ends.
+    private fun silentServer() = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+
+    private fun millisSince(started: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+
+    @Test
+    fun callTimeoutEndsAStalledTlsHandshake() {
+        silentServer().use { server ->
+            val certificate = certificate()
+            val client = client(CYLCurlEngine(pem(certificate))).newBuilder().callTimeout(300, TimeUnit.MILLISECONDS).build()
+            val started = System.nanoTime()
+            try {
+                client.get("https://127.0.0.1:${server.localPort}/")
+                fail("the call timeout did not fire")
+            } catch (e: InterruptedIOException) {
+                assertEquals("timeout", e.message)
+            }
+            assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+        }
+    }
+
+    @Test
+    fun cancelEndsAStalledTlsHandshake() {
+        silentServer().use { server ->
+            val certificate = certificate()
+            val call = client(CYLCurlEngine(pem(certificate)))
+                .newCall(CYLRequest.Builder().url("https://127.0.0.1:${server.localPort}/").build())
+            var failure: Throwable? = null
+            val worker = thread { failure = runCatching { call.execute() }.exceptionOrNull() }
+            server.accept().use { socket ->
+                socket.getInputStream().read() // the ClientHello: the handshake is under way
+                val started = System.nanoTime()
+                call.cancel()
+                worker.join(20_000)
+                assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+            }
+            assertEquals("Canceled", failure?.message)
+        }
+    }
+
+    /** Answers one request with [answer] and then stays silent, the connection open. */
+    private fun stallingServer(answer: String, test: (port: Int) -> Unit) {
+        silentServer().use { server ->
+            var accepted: Socket? = null
+            val writer = thread {
+                runCatching {
+                    accepted = server.accept().also {
+                        it.getInputStream().read(ByteArray(4096))
+                        it.getOutputStream().write(answer.toByteArray())
+                    }
+                }
+            }
+            try {
+                test(server.localPort)
+            } finally {
+                writer.join(5_000)
+                accepted?.close()
+            }
+        }
+    }
+
+    private fun assertReadTimeout(request: CYLRequest.Builder, port: Int) {
+        val started = System.nanoTime()
+        try {
+            client(CYLCurlEngine(readTimeoutMillis = 1000)).newCall(request.url("http://127.0.0.1:$port/").build()).execute()
+            fail("the read timeout did not fire")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
+        }
+        assertTrue("took ${millisSince(started)} ms", millisSince(started) < 2500)
+    }
+
+    @Test
+    fun readTimeoutAfterBodyDataIsOnTime() = stallingServer(
+        "HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n" + "x".repeat(1024),
+    ) { assertReadTimeout(CYLRequest.Builder(), it) }
+
+    @Test
+    fun readTimeoutOfAPostToASilentServerIsOnTime() = stallingServer("") {
+        assertReadTimeout(CYLRequest.Builder().post(CYLRequestBody(null, ByteArray(2048))), it)
+    }
+
+    @Test
+    fun nonAsciiHostsFollowOkHttp() {
+        answering { body(it.headers["Host"].orEmpty()) }.use { server ->
+            val engine = CYLCurlEngine(hostMappings = mapOf("fa\u00df.test" to "127.0.0.1"))
+            val answer = client(engine).get("http://\uff26\uff21\u00df\u3002TEST:${server.port}/").body.string()
+            assertEquals("xn--fa-hia.test:${server.port}", answer)
         }
     }
 

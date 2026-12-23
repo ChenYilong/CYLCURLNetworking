@@ -38,7 +38,7 @@ prepare)
   # Java resources of a library are inside the AAR's classes.jar.
   unzip -p "$aar" classes.jar > "$work/classes.jar"
   entries=$(unzip -Z1 "$work/classes.jar")
-  for licence in curl-COPYING openssl-LICENSE.txt nghttp2-COPYING nghttp3-COPYING ngtcp2-COPYING; do
+  for licence in curl-COPYING curl-ISC.txt openssl-LICENSE.txt nghttp2-COPYING nghttp3-COPYING ngtcp2-COPYING; do
     grep -qx "META-INF/licenses/cylcurl/$licence" <<< "$entries" || { echo "the libcurl AAR lacks $licence"; exit 1; }
   done
   manifest=$(unzip -p "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" AndroidManifest.xml)

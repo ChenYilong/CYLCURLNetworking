@@ -5,10 +5,12 @@
 # Usage: ANDROID_NDK_HOME=<NDK r27+> scripts/build-libcurl-android.sh <work dir>   (needs cmake, make, perl; the work dir is emptied)
 # On Windows (Git Bash) it also needs the workarounds listed in docs/Network-Engines-Android.md.
 set -euo pipefail
+# OpenSSL records the compiler flags it is given, with any path in them.
+unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS
 
 CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe     # curl 8.24.0 (tag curl-8_24_0)
-NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
-OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
+NGHTTP2_REF=80dcb8140af050fac91a7e6af4fc6dd013404bd1  # nghttp2 1.71.0
+OPENSSL_REF=938b2b47eb2a7c2d12fd0f23aa14b560249883ca  # openssl-3.5.10 (LTS)
 NGHTTP3_REF=f6368f1b7a43e6884c8a66fbd03058fcbab62350   # nghttp3 1.20.0 (unless HTTP3=0)
 NGTCP2_REF=82fb36443a820bf4af7d7749f955e4351aaada18    # ngtcp2 1.27.0 (unless HTTP3=0)
 HTTP3=${HTTP3:-1}                                      # 1 (default, as in the committed binaries): HTTP/3 through ngtcp2 and nghttp3 on OpenSSL 3.5 QUIC; 0 builds without
@@ -47,6 +49,12 @@ if [[ "$HTTP3" = 1 ]]; then
     git -C "$work/nghttp3" submodule update -q --init --depth 1
     fetch ngtcp2 https://github.com/ngtcp2/ngtcp2.git "$NGTCP2_REF"
 fi
+
+# HTTP and HTTPS only: curl 8.24.0 has no HTTP_ONLY, so each other protocol is turned off.
+only_http=()
+for protocol in DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMTP TELNET TFTP WEBSOCKETS; do
+    only_http+=("-DCURL_DISABLE_$protocol=ON")
+done
 
 for abi in $ABIS; do
     case $abi in
@@ -101,16 +109,16 @@ for abi in $ABIS; do
     # One shared library named libcylcurl.so, so it cannot clash with another libcurl.so in the app.
     # OpenSSL and nghttp2 are linked in and hidden, unused sections dropped; 16 KB pages for Android 15+ devices.
     cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" \
-        -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcylcurl -DHTTP_ONLY=ON \
+        -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcylcurl "${only_http[@]}" \
         -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF \
-        -DCURL_DISABLE_LDAP=ON -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
+        -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
         -DCURL_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF \
         -DCURL_USE_OPENSSL=ON -DOPENSSL_INCLUDE_DIR="$ssl/include" \
         -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.a" \
         -DUSE_NGHTTP2=ON -DNGHTTP2_INCLUDE_DIR="$out/include" -DNGHTTP2_LIBRARY="$out/lib/libnghttp2.a" ${h3[@]+"${h3[@]}"} \
         -DCURL_CA_BUNDLE=none -DCURL_CA_PATH=none \
         -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,-z,max-page-size=16384" >> "$log"
-    grep -q 'Protocols:.*https' "$log" || { echo "curl configured without TLS ($abi)" >&2; exit 1; }
+    grep -Eq $'^-- Protocols: http https\r?$' "$log" || { echo "curl configured with other protocols than http and https, or without TLS ($abi)" >&2; exit 1; }
     grep -q 'Features:.*HTTP2' "$log" || { echo "curl configured without HTTP/2 ($abi)" >&2; exit 1; }
     if [[ "$HTTP3" = 1 ]]; then grep -q 'Features:.*HTTP3' "$log" || { echo "curl configured without HTTP/3 ($abi)" >&2; exit 1; }; fi
     cmake --build "$out/build-curl" --target install -j"$jobs" >> "$log"
@@ -118,9 +126,16 @@ for abi in $ABIS; do
     # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
     printable=$("$toolchain/bin/llvm-strings" "$out/lib/libcylcurl.so")
     paths="$work|$work_logical|$work_native|$ndk|$ndk_native|/Users/|/home/|/tmp/|/private/"
+    paths+="|/Applications/|/opt/|/Volumes/"
     paths+="|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl"
     if grep -E "$paths" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
+        exit 1
+    fi
+    # Messages that exist only in the code of the protocols turned off above.
+    if grep -E 'EPSV reply|TFTP filename|MQTT topic|MAIL FROM|telnet TTYPE|RTSP SETUP|DICT request|gopher selector|pop3-server response|APPEND without a mailbox|\[WS\] ' \
+        <<< "$printable"; then
+        echo "libcylcurl.so holds code of another protocol than http and https ($abi)" >&2
         exit 1
     fi
 done

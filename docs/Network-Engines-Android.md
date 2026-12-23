@@ -13,7 +13,7 @@ artifact（相当于 trait：只打包加入的引擎），运行时用 `Builder
 |:---|:---|:---|:---|
 | Gradle module / artifact | `:cylnetworking` / `cyl-curl-networking` | `:cylnetworking-curl` / `cyl-curl-networking-engine-curl` | `:cylnetworking-cronet` / `cyl-curl-networking-engine-cronet` |
 | Engine class / 引擎类 | `CYLOkHttpEngine` | `CYLCurlEngine` | `CYLCronetEngine` |
-| Stack / 网络栈 | OkHttp 5.3.2 | curl 8.24.0, OpenSSL 3.5.9, nghttp2, nghttp3, ngtcp2 | Cronet 155 (`CYLCronet`) |
+| Stack / 网络栈 | OkHttp 5.3.2 | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3, ngtcp2 | Cronet 155 (`CYLCronet`) |
 | Protocols / 协议 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2, QUIC |
 | Before the first request / 首次请求前 | nothing | nothing | `CYLCronet.start(context, options)` |
 | HTTPDNS | your `OkHttpClient`'s `Dns` | `CYLCurlEngine(hostMappings = …)` (`CURLOPT_CONNECT_TO`) | `CYLCronetOptions.hostMappings` |
@@ -82,9 +82,9 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   off. Cronet: a body without `Content-Type` is sent as `application/octet-stream` (Cronet requires one).
   [CN] libcurl 不会自动添加表单类型；Cronet 必须有 `Content-Type`，缺省为 `application/octet-stream`。
 - [EN] libcurl does not use the app's network security config or user-added CAs: it trusts the system CAs (read once per
-  engine) or the PEM given to `CYLCurlEngine(caCertificatesPem)`. Cancel takes effect within about a second (curl's
-  progress callback).
-  [CN] libcurl 不读取 network security config 与用户安装的 CA，只信任系统 CA 或传入的 PEM；取消在约 1 秒内生效。
+  engine) or the PEM given to `CYLCurlEngine(caCertificatesPem)`. Cancel and `callTimeout` take effect within about a second at any stage, DNS, connect and TLS handshake
+  included: each transfer is driven by its own `curl_multi` loop, which `cancel` wakes.
+  [CN] libcurl 不读取 network security config 与用户安装的 CA，只信任系统 CA 或传入的 PEM；取消与 `callTimeout` 在任何阶段（含 DNS、TCP 连接与 TLS 握手）约 1 秒内生效：每个请求由自己的 `curl_multi` 循环驱动，`cancel` 会唤醒它。
 - [EN] libcurl `hostMappings` (HTTPDNS): a mapped host connects to the given IPv4 or IPv6 address on every port and after
   redirects; the host name is still the `Host` header, the SNI and the certificate name. Other hosts use system DNS.
   [CN] libcurl 的 `hostMappings`：映射的域名在所有端口和重定向后都连接到给定 IP；Host、SNI、证书校验仍用原域名，其余域名走系统 DNS。
@@ -94,15 +94,22 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
 - [EN] libcurl keeps connections in a pool of at most 8 idle handles: a request takes one (or makes one), so one thread owns a handle and its connections at a time. A handle idle for more than 118 s is closed by the next request. libcurl never reuses a connection whose CA, certificate checks or host mapping differ. [CN] libcurl 在最多 8 个空闲 handle 的池中保留连接：请求取出一个（没有则新建），同一时刻只有一个线程拥有它；空闲超过 118 秒的 handle 由下一个请求关闭；CA、证书校验或域名映射不同的连接不会被复用。
 - [EN] `http3 = true` races QUIC against TCP. Where the host has an IPv6 address that the network cannot reach, the request can end up on HTTP/2: on an x86_64 emulator libcurl 8.24.0 did so for a dual-stack host and used HTTP/3 once the host was mapped to its IPv4 address (8.17.0 used HTTP/3 without the mapping). [CN] `http3 = true` 时 QUIC 与 TCP 竞速：若主机的 IPv6 地址在当前网络不可达，请求可能落到 HTTP/2；在 x86_64 模拟器上 libcurl 8.24.0 对双栈主机即如此，映射到 IPv4 地址后使用 HTTP/3（8.17.0 无需映射）。
-- [EN] libcurl read timeout: a transfer that receives less than 1 byte a second for `readTimeoutMillis` (default 60000, rounded up to whole seconds, 0 off) fails with `curl error 28`. [CN] libcurl 读超时：这么久内每秒不足 1 字节即以 `curl error 28` 失败；默认 60000 毫秒，按整秒向上取整，0 为不限。
+- [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
+  `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
+  [CN] libcurl 读超时：连接就绪后（重定向后同样），这么久内没有发送或接收任何数据即以 `curl error 28` 失败；默认 60000 毫秒，0 为不限。建立连接阶段由连接超时约束。
+- [EN] A non-ASCII host is encoded as OkHttp does (UTS #46 nontransitional: `ß` stays, so `faß.de` is `xn--fa-hia.de`), in URLs and in `hostMappings`.
+  [CN] 非 ASCII 域名按 OkHttp 的规则（UTS #46 nontransitional，保留 `ß`）转为 punycode，URL 与 `hostMappings` 相同。
+- [EN] A response body or header block of 2 GiB or more fails the request.
+  [CN] 响应体或响应头达到 2 GiB 时请求失败。
 
 ## libcurl binary / libcurl 二进制
 
 [EN] `Binaries/android/libcurl/<ABI>/libcylcurl.so` and its headers are built from source by
-`scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, HTTP only,
-no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
-so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, nghttp2, nghttp3, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
-[CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。
+`scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, only the `http` and `https`
+protocols, no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
+so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, its ISC-licensed `inet_pton` / `inet_ntop`, nghttp2, nghttp3, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
+Versions: curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3 1.20.0, ngtcp2 1.27.0. OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in 3.5.11, which had no tag on 2026-12-24.
+[CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。协议只有 `http` 与 `https`。OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。
 
 ### Building libcurl on Windows / 在 Windows 上构建 libcurl
 

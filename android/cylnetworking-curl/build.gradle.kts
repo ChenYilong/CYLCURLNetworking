@@ -37,8 +37,22 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 // The licence texts of what libcylcurl.so links in, as META-INF/licenses/cylcurl/ in the AAR's classes.jar.
 val licenceResources = layout.buildDirectory.dir("generated/cylLicences")
+// From the module's own folder: an app that includes this module as a subproject has another rootDir.
+val licenceSources = projectDir.resolve("../../third-party-licenses")
+val checkLicences = tasks.register("checkCylCurlLicences") {
+    group = "verification"
+    description = "Fails when a licence text of the libraries linked into libcylcurl.so is missing."
+    doLast {
+        val names = listOf("curl-COPYING", "curl-ISC.txt", "nghttp2-COPYING", "nghttp3-COPYING", "ngtcp2-COPYING", "openssl-LICENSE.txt")
+        val missing = names.filterNot { licenceSources.resolve(it).isFile }
+        check(missing.isEmpty()) { "missing licence texts in $licenceSources: $missing" }
+    }
+}
 val copyLicences = tasks.register<Copy>("copyCylCurlLicences") {
-    from(rootDir.resolve("../third-party-licenses"))
+    group = "build"
+    description = "Copies the licence texts of the bundled libraries into the AAR's resources."
+    dependsOn(checkLicences)
+    from(licenceSources)
     into(licenceResources.map { it.dir("META-INF/licenses/cylcurl") })
 }
 android.sourceSets.getByName("main").resources.srcDir(licenceResources)
@@ -66,6 +80,7 @@ publishing {
                     license { name.set("MIT"); url.set("https://opensource.org/licenses/MIT") }
                     // Linked into libcylcurl.so.
                     license { name.set("curl"); url.set("https://curl.se/docs/copyright.html") }
+                    license { name.set("ISC (curl inet_pton, inet_ntop)"); url.set("https://opensource.org/license/isc-license-txt") }
                     license { name.set("Apache-2.0 (OpenSSL)"); url.set("https://www.apache.org/licenses/LICENSE-2.0") }
                     license { name.set("MIT (nghttp2)"); url.set("https://github.com/nghttp2/nghttp2/blob/master/COPYING") }
                     license { name.set("MIT (nghttp3)"); url.set("https://github.com/ngtcp2/nghttp3/blob/main/COPYING") }
