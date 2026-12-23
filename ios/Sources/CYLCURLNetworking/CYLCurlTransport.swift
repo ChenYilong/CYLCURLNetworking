@@ -70,7 +70,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
                 NSLocalizedDescriptionKey: "The libcurl engine does not handle this request (domain allow or deny list, or intercept switched off)",
             ])
             queue.addOperation { events.finish(error) }
-            return {}
+            return { /* nothing started, so nothing to cancel */ }
         }
         let task = session().dataTask(with: request)
         locked { states[ObjectIdentifier(task)] = State(events) }
