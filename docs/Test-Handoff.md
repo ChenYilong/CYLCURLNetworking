@@ -1,6 +1,6 @@
 # Verification / 验证
 
-中英文对照。仓库没有 CI workflow，PR 由 SonarCloud 分析。 / No CI workflow; SonarCloud analyzes pull requests.
+中英文对照。`ci.yml` 在每个 PR 上跑 Linux 检查（脚本、Android 单元测试、三个包的测试），SonarCloud 分析代码；设备验证在本地。 / `ci.yml` runs the Linux checks on each pull request (scripts, Android unit tests, the three packages' tests) and SonarCloud analyzes it; device verification is local.
 
 Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet platform state: the table in the README.
 
@@ -16,22 +16,38 @@ scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an 
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
 
-## 交付给人工的验证 / Hand-off for manual verification (React Native, Flutter, mini program)
+## React Native、Flutter、小程序的验证 / Verification of React Native, Flutter and the mini program
 
-静态写成，只跑了下面标 ✔ 的；其余由你在装了对应工具链的机器上执行。 / Written statically; only ✔ ran. The rest runs on a machine with the toolchain. 100 = every command below passes.
+2026-12-23，Windows 11。100 = 下表全部通过。 / 2026-12-23, Windows 11. 100 = every row passes.
 
-| 平台 / Platform | 命令 / Command (macOS or Linux) | PowerShell (Windows) | 状态 / State |
-|:---|:---|:---|:---|
-| React Native JS | `cd packages/react-native && npm install && npm test` | same | ✔ 11 tests (tsc against a stub of `react-native`) |
-| Mini program | `cd packages/miniprogram && npm test` | same | ✔ 9 tests (mocked `wx`) |
-| Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | same | 未跑 / not run |
-| RN Android native | `scripts/verify-react-native/run.sh` builds the example; add `cylEnginesVersion=<ver>` to that app's `android/gradle.properties` first, then `./gradlew assembleDebug` in its `android/` | same line in `gradle.properties`, then `.\gradlew.bat assembleDebug` | 未编译 / not compiled |
-| Flutter Android native | add `cylEnginesVersion=<ver>` to `packages/flutter/cyl_cronet/example/android/gradle.properties`, then `cd packages/flutter/cyl_cronet/example && flutter build apk` | same | 未编译 / not compiled |
-| RN iOS native | copy `ios/Package.engines.swift` over `ios/Package.swift`, then `scripts/verify-react-native/run.sh <simulator UDID>` | macOS only | 未编译 / not compiled |
-| Flutter iOS native | copy `ios/cyl_curl_networking/Package.engines.swift` over `Package.swift`, then `scripts/verify-flutter/run.sh <simulator UDID>` | macOS only | 未编译 / not compiled |
-| Mini program in WeChat | open `packages/miniprogram` in WeChat DevTools and call `new CylHttpClient().newCall(...)` | same | 未跑 / not run |
+| 平台 / Platform | 命令 / Command | 状态 / State |
+|:---|:---|:---|
+| React Native JS | `cd packages/react-native && npm install && npm test` | ✔ 17 |
+| Mini program | `cd packages/miniprogram && npm test` | ✔ 12（模拟的 / mocked `wx`） |
+| Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | ✔ 14，analyze 无问题 / clean (Flutter 3.50.0) |
+| Flutter Android | 见下 / below, `flutter build apk --release` | ✔ API 34 模拟器上跑通 / ran on an API 34 emulator (R8) |
+| RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1，同上 / same |
+| RN iOS | `ios/Package.engines.swift` + `scripts/verify-react-native/run.sh <UDID>` | 需要 macOS，未跑 / needs macOS, not run |
+| Flutter iOS | `ios/cyl_curl_networking/Package.engines.swift` + `scripts/verify-flutter/run.sh <UDID>` | 需要 macOS，未跑 / needs macOS, not run |
+| Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | 未跑 / not run |
 
-`<ver>`: the engine artifacts are not in release 0.3.0; publish them from `android/` to `mavenLocal` first (see [Network-Engines-Android.md](Network-Engines-Android.md)). 同样 iOS 要提交固定的 revision。 / iOS pins a commit.
+### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
+
+引擎制品不在 0.3.0 发布版里，先从本仓库发布到 `Binaries\android\maven`。请在仓库副本里做，因为会改动受版本控制的目录；需要 JDK 17、Android SDK/NDK、Gradle 8.14。
+The engine artifacts are not in release 0.3.0: publish them from this repository into `Binaries\android\maven` first. Use a copy of the repository, because that directory is tracked. Needs JDK 17, the Android SDK and NDK, and Gradle 8.14.
+
+```powershell
+cd <copy>\android
+gradle :cylnetworking:publishAllPublicationsToRepoRepository :cylnetworking-curl:publishAllPublicationsToRepoRepository :cylnetworking-cronet:publishAllPublicationsToRepoRepository
+```
+
+- Flutter：在 `packages\flutter\cyl_cronet\example\android\gradle.properties` 加 `cylEnginesVersion=0.3.0`，再到 `example` 目录运行 `flutter build apk --release`。 / Add that line, then build in `example`.
+- React Native：在应用里 `npm install <copy>\packages\react-native`（或 `npm pack` 的包），在应用的 `android\gradle.properties` 加下面两行，再运行 `.\gradlew.bat assembleRelease`。 / Install the package in an app, add the two lines, build:
+
+```properties
+cylEnginesVersion=0.3.0
+cylCronetMavenUrl=file:///C:/path/to/copy/Binaries/android/maven
+```
 
 “Windows / other” 没有指定平台和技术栈，没有为它写代码。 / "Windows / other" named no platform or stack, so no code was written for it.
 

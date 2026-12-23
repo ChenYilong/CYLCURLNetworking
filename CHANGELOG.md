@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **[EN]** React Native, Flutter and mini program: an OkHttp-style client (`createClient` / `CylHttpClient`, `newCall`, `execute`, `cancel`) with the same host-mapping rules as Android and HarmonyOS. Additive; `CylCronet` is unchanged. **UNVERIFIED:** the JS tests (11 + 9) pass against fakes; the Dart tests, the Kotlin and Swift bridges were never run or compiled ([Test-Handoff.md](docs/Test-Handoff.md)). Android needs `-PcylEnginesVersion`, iOS needs `Package.engines.swift`; the mini program has only `wx.request`.
-  **[CN]** React Native、Flutter、小程序：OkHttp 风格客户端，主机映射规则与 Android、鸿蒙一致；新增、不改 `CylCronet`。**未验证**：JS 测试通过（假实现）；Dart 测试和 Kotlin、Swift 桥未运行、未编译，见 Test-Handoff.md。
+- **[EN]** React Native, Flutter and mini program: an OkHttp-style client (`createClient` / `CylHttpClient`, `newCall`, `execute`, `cancel`) with the same host-mapping rules and request checks as Android. Additive; `CylCronet` is unchanged. Android ran on an emulator for Flutter and React Native; **iOS was never compiled and the mini program was never run in WeChat** ([Test-Handoff.md](docs/Test-Handoff.md)). Android needs `cylEnginesVersion`, iOS needs `Package.engines.swift`; the mini program has only `wx.request`.
+  **[CN]** React Native、Flutter、小程序：OkHttp 风格客户端，主机映射规则与请求检查同 Android；新增、不改 `CylCronet`。Flutter 与 React Native 的 Android 在模拟器上跑通；**iOS 未编译，小程序未在微信中运行**，见 Test-Handoff.md。
 
 - The Claude plugin (`.claude-plugin/plugin.json`) and the skill carry the release version; a mirror tag must match it.
   插件与 skill 使用发布版本号，镜像标签必须一致。
