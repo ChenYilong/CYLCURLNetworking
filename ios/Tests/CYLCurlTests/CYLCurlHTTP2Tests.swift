@@ -2,7 +2,7 @@
 #if libcurl && !Cronet
 import CryptoKit
 import XCTest
-import CYLCurl
+@_spi(CYLCURLNetworking) import CYLCurl
 
 /// [EN] HTTP/2 over the shipped libcurl and nghttp2: negotiation, large bodies, streams of one connection.
 /// [CN] 发布的 libcurl 与 nghttp2 上的 HTTP/2：协商、大请求体与响应体、同一连接上的多个流。
@@ -216,6 +216,55 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         }
     }
 
+    /// The connection dies without a reset, as after a change from Wi-Fi to mobile data. The request on it times out
+    /// (libcurl's idle time); the next one must not take the same connection.
+    func testADeadConnectionIsNotReusedAfterATimeout() throws {
+        try checkDeadConnection { request in
+            request.timeoutInterval = 60
+            CYLCurlProtocol.setIdleTimeout(2, for: request)
+        }
+    }
+
+    /// The same when the URL loading system times the task out, which reaches the protocol as a cancel.
+    func testADeadConnectionIsNotReusedAfterTheLoadersTimeout() throws {
+        try checkDeadConnection { $0.timeoutInterval = 3 }
+    }
+
+    private func checkDeadConnection(_ limit: (NSMutableURLRequest) -> Void) throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let proxy = StallingProxy(to: 19448)
+        defer { proxy.stop() }
+        let url = URL(string: "https://127.0.0.1:\(proxy.port)/hello")!
+        func answer(_ request: URLRequest) -> Answer {
+            let box = Box()
+            let done = DispatchSemaphore(value: 0)
+            client.dataTask(with: request) { data, response, error in
+                box[0] = Answer(status: (response as? HTTPURLResponse)?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0,
+                                body: data ?? Data(),
+                                session: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "x-session") ?? "")
+                done.signal()
+            }.resume()
+            XCTAssertEqual(done.wait(timeout: .now() + 60), .success)
+            return box[0]
+        }
+        let first = answer(URLRequest(url: url))
+        XCTAssertEqual(first.status, 200, "error \(first.error)")
+        // A transfer to another server that runs across the timeout must end as usual.
+        let other = expectation(description: "other server")
+        client.dataTask(with: Fixtures.httpbin("delay/10")) { _, response, error in
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, String(describing: error))
+            other.fulfill()
+        }.resume()
+        proxy.stall()
+        let request = NSMutableURLRequest(url: url)
+        limit(request)
+        XCTAssertEqual(answer(request as URLRequest).error, NSURLErrorTimedOut)
+        let second = answer(URLRequest(url: url, timeoutInterval: 8))
+        XCTAssertEqual(second.status, 200, "the next request, error \(second.error)")
+        XCTAssertNotEqual(second.session, first.session, "it must have a new connection")
+        wait(for: [other], timeout: 30)
+    }
+
     /// One stream is cancelled while others wait for their answers on the same connection.
     func testCancelledStreamLeavesTheOthersCorrect() {
         let session = load("hello").session
@@ -234,6 +283,68 @@ final class CYLCurlHTTP2Tests: XCTestCase {
             XCTAssertEqual(box[index].session, session, "stream \(index) went to another connection")
         }
         XCTAssertEqual(load("hello").session, session, "the connection did not survive the cancel")
+    }
+}
+
+/// A TCP forwarder on a free port. `stall` stops forwarding the connections open then, without closing them.
+private final class StallingProxy: @unchecked Sendable {
+    let port: UInt16
+    private let listener: Int32
+    private let lock = NSLock()
+    private var sockets: [Int32] = []
+    private var stalled: Set<Int32> = []
+
+    init(to target: UInt16) {
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        self.listener = listener
+        var address = Self.loopback(0)
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                XCTAssertEqual(bind(listener, $0, length), 0)
+                XCTAssertEqual(listen(listener, 8), 0)
+                XCTAssertEqual(getsockname(listener, $0, &length), 0)
+            }
+        }
+        port = UInt16(bigEndian: address.sin_port)
+        Thread.detachNewThread { [self, listener] in
+            while case let client = accept(listener, nil, nil), client >= 0 {
+                let server = socket(AF_INET, SOCK_STREAM, 0)
+                var there = Self.loopback(target)
+                _ = withUnsafePointer(to: &there) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(server, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+                }
+                var one: Int32 = 1  // a write to a socket the other side closed must not end the test process
+                for socket in [client, server] { setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &one, 4) }
+                lock.withLock { sockets += [client, server] }
+                Thread.detachNewThread { self.pump(client, server) }
+                Thread.detachNewThread { self.pump(server, client) }
+            }
+        }
+    }
+
+    private static func loopback(_ port: UInt16) -> sockaddr_in {
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = port.bigEndian
+        return address
+    }
+
+    private func pump(_ from: Int32, _ to: Int32) {
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while case let count = read(from, &buffer, buffer.count), count > 0 {
+            if lock.withLock({ stalled.contains(from) }) { continue }
+            _ = buffer.withUnsafeBytes { write(to, $0.baseAddress, count) }
+        }
+        if !lock.withLock({ stalled.contains(from) }) { shutdown(to, SHUT_WR) }
+    }
+
+    func stall() { lock.withLock { stalled.formUnion(sockets) } }
+
+    func stop() {
+        lock.withLock { sockets.forEach { shutdown($0, SHUT_RDWR) } }
+        close(listener)
     }
 }
 #endif

@@ -762,7 +762,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
-        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
+        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }

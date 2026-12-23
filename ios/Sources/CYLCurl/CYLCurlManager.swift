@@ -114,13 +114,16 @@ private final class CYLCurlRequest {
     let easy: UnsafeMutableRawPointer
     /// The request's URL, for what libcurl cannot name itself: it has no URL of its own for one it refused.
     let url: String
+    /// The `timeoutInterval` of the request: how long the URL loading system waits before it cancels.
+    let loaderTimeout: TimeInterval
     let enqueued = DispatchTime.now()
     let isCancelled: () -> Bool
     let completion: CYLCurlManager.Completion
 
-    init(easy: UnsafeMutableRawPointer, url: String, isCancelled: @escaping () -> Bool, completion: @escaping CYLCurlManager.Completion) {
+    init(easy: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval, isCancelled: @escaping () -> Bool, completion: @escaping CYLCurlManager.Completion) {
         self.easy = easy
         // It goes into the log and the error, and libcurl never names a password there either.
+        self.loaderTimeout = loaderTimeout
         self.url = url.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@", with: "$1", options: .regularExpression)
         self.isCancelled = isCancelled
         self.completion = completion
@@ -187,11 +190,11 @@ final class CYLCurlManager: @unchecked Sendable {
         cylcurl_share_setopt_lock_function(share, CURLSHOPT_LOCKFUNC, shareLockCallback)
         cylcurl_share_setopt_unlock_function(share, CURLSHOPT_UNLOCKFUNC, shareUnlockCallback)
 
-        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS)
+        // Connections and the DNS cache stay the multi handle's own, which all requests run on: the share handle would
+        // put them where CURLMOPT_NETWORK_CHANGED does not reach (see `dropPooledConnections`).
         cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION)
-        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT)
 
-        cylLogDebug("EC-Manager", "Configured share handle for DNS, SSL sessions, and connections")
+        cylLogDebug("EC-Manager", "Configured share handle for SSL sessions")
 
         let networkThread = Thread { self.networkThreadEntry() }
         networkThread.qualityOfService = .userInitiated
@@ -200,10 +203,10 @@ final class CYLCurlManager: @unchecked Sendable {
         cylLogInfo("EC-Manager", "CYLCurlManager initialized successfully with network thread started")
     }
 
-    func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, isCancelled: @escaping () -> Bool, completion: @escaping Completion) {
+    func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval = 0, isCancelled: @escaping () -> Bool, completion: @escaping Completion) {
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SHARE, shareHandle)
 
-        let request = CYLCurlRequest(easy: easyHandle, url: url, isCancelled: isCancelled, completion: completion)
+        let request = CYLCurlRequest(easy: easyHandle, url: url, loaderTimeout: loaderTimeout, isCancelled: isCancelled, completion: completion)
 
         condition.lock()
         pendingAddQueue.append(request)
@@ -276,6 +279,13 @@ final class CYLCurlManager: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    // A connection can die without a reset (Wi-Fi to mobile data, a NAT that drops the flow), and libcurl 8.24.0 keeps a
+    // multiplexed one in the pool after a transfer on it ended early: the next request would take it and time out too.
+    // Running transfers go on; only idle connections are closed and busy ones are not handed out again.
+    private func dropPooledConnections() {
+        cylcurl_multi_setopt_long(multiHandle, CURLMOPT_NETWORK_CHANGED, Int(CURLMNWC_CLEAR_CONNS | CURLMNWC_CLEAR_DNS))
     }
 
     // libcurl refuses curl_multi_setopt while another multi call runs, so only this thread makes it.
@@ -384,6 +394,13 @@ final class CYLCurlManager: @unchecked Sendable {
         }
 
         curl_multi_remove_handle(multiHandle, easy)
+        // The URL loading system's timeout arrives as a cancel: no response after that long counts as one.
+        let gaveUp = code == CURLE_ABORTED_BY_CALLBACK && responseCode == 0 && request.map {
+            $0.loaderTimeout > 0 && Double(DispatchTime.now().uptimeNanoseconds - $0.enqueued.uptimeNanoseconds) / 1e9 >= $0.loaderTimeout - 0.5
+        } == true
+        if code == CURLE_OPERATION_TIMEDOUT || gaveUp {
+            dropPooledConnections()
+        }
         // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁
         curl_easy_cleanup(easy)
         cylLogDebug("EC-Manager", "Removed easy handle from multi handle (remaining: \(requestsByHandle.count))")
