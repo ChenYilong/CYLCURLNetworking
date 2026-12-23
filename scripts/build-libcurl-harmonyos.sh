@@ -136,6 +136,9 @@ for licences in "$dest/licenses" "$repo/packages/harmonyos/cyl_curl/third-party-
     cp "$work/nghttp2/COPYING" "$licences/nghttp2-COPYING"
     cp "$work/openssl/LICENSE.txt" "$licences/openssl-LICENSE.txt"
 done
-# curl compiles its own inet_pton and inet_ntop: their ISC notice is kept in the repository.
-cp "$repo/packages/harmonyos/cyl_curl/third-party-licenses/curl-ISC.txt" "$dest/licenses/"
+# Notices that the sources' COPYING files do not hold are kept in the repository: curl's own inet_pton and inet_ntop
+# (ISC) and nghttp2's lib/sfparse.c.
+for notice in curl-ISC.txt nghttp2-sfparse.txt; do
+    cp "$repo/packages/harmonyos/cyl_curl/third-party-licenses/$notice" "$dest/licenses/"
+done
 echo "written: Binaries/harmonyos/libcurl"

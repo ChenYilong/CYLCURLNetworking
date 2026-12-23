@@ -43,7 +43,7 @@ val checkLicences = tasks.register("checkCylCurlLicences") {
     group = "verification"
     description = "Fails when a licence text of the libraries linked into libcylcurl.so is missing."
     doLast {
-        val names = listOf("curl-COPYING", "curl-ISC.txt", "nghttp2-COPYING", "nghttp3-COPYING", "ngtcp2-COPYING", "openssl-LICENSE.txt")
+        val names = listOf("curl-COPYING", "curl-ISC.txt", "nghttp2-COPYING", "nghttp2-sfparse.txt", "nghttp3-COPYING", "ngtcp2-COPYING", "openssl-LICENSE.txt")
         val missing = names.filterNot { licenceSources.resolve(it).isFile }
         check(missing.isEmpty()) { "missing licence texts in $licenceSources: $missing" }
     }
