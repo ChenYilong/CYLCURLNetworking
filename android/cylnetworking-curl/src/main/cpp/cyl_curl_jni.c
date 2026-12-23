@@ -132,17 +132,20 @@ static cyl_connection cyl_acquire(void) {
     pthread_mutex_unlock(&cyl_pool_lock);
     // Closing a connection can block, so outside the lock.
     for (int i = 0; i < expired_count; i++) cyl_close(expired[i]);
-    if (connection.easy != NULL) return connection;
-    connection.multi = curl_multi_init();
-    connection.easy = curl_easy_init();
-    if (connection.multi == NULL || connection.easy == NULL) {
-        cyl_close(connection);
-        return (cyl_connection) {0};
-    }
+    if (connection.easy == NULL) {
+        connection.multi = curl_multi_init();
+        connection.easy = curl_easy_init();
+        if (connection.multi == NULL || connection.easy == NULL) {
+            cyl_close(connection);
+            return (cyl_connection) {0};
+        }
 #if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
-    // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
-    curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
+        // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
+        curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
 #endif
+    }
+    // For new handles and pooled ones alike: curl_easy_reset in cyl_release clears it.
+    curl_easy_setopt(connection.easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     return connection;
 }
 
@@ -424,7 +427,6 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         cyl_throw(env, "curl init failed");
         return NULL;
     }
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     char error[CURL_ERROR_SIZE] = {0};
     cyl_buffer received_headers = {0};
     cyl_buffer received_body = {0};
