@@ -1,0 +1,339 @@
+// [EN] `SessionConfiguration.engine`: Cronet stays the default; `.libcurl` is opt-in. The requests go to
+// scripts/verify-ios/httpbin.py (verify-ios/unit.sh starts it; `TEST_RUNNER_CYL_TEST_HTTPBIN` names it).
+// [CN] `SessionConfiguration.engine`：默认仍是 Cronet，`.libcurl` 需主动选择。请求发往本机 httpbin.py（unit.sh 会启动）。
+@_spi(CYLCURLNetworking) import CYLCronet
+import CYLCurl
+@_spi(CYLCURLNetworking) import CYLCURLNetworking
+@_spi(CYLCURLNetworking) import CYLNetworkEngine
+import XCTest
+
+final class CYLSessionEngineTests: XCTestCase {
+    private let base = URL(string: ProcessInfo.processInfo.environment["CYL_TEST_HTTPBIN"] ?? "http://localhost:8080/")!
+
+    private func url(_ path: String) -> URL { URL(string: path, relativeTo: base)!.absoluteURL }
+
+    private func session(cookies: Bool = true) -> Session {
+        var configuration = SessionConfiguration()
+        configuration.engine = .libcurl
+        configuration.httpShouldSetCookies = cookies
+        configuration.httpCookieStorage = cookies ? .shared : nil
+        return Session(configuration: configuration)
+    }
+
+    func testCronetIsTheDefault() {
+        XCTAssertEqual(SessionConfiguration().engine, .cronet)
+        XCTAssertEqual(SessionConfiguration.default.engine, .cronet)
+        XCTAssertEqual(Session.default.configuration.engine, .cronet)
+    }
+
+    func testLibcurlGet() async {
+        let response = await session().request(url("/")).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertEqual(response.response?.statusCode, 200)
+        XCTAssertEqual(response.value, "<title>Example Domain</title>")
+    }
+
+    func testLibcurlPostSendsTheBody() async {
+        let uploaded = await session().upload(Data("hello-session-body".utf8), to: url("/post")).serializingString().response
+        XCTAssertNil(uploaded.error)
+        XCTAssertTrue(uploaded.value?.contains("hello-session-body") == true, uploaded.value ?? "nil")
+        let encoded = await session().request(url("/post"), method: .post, parameters: ["a": "b"],
+                                              encoding: URLEncoding.httpBody).serializingString().response
+        XCTAssertTrue(encoded.value?.contains("a=b") == true, encoded.value ?? "nil")
+    }
+
+    func testLibcurlHeaderReachesTheServer() async {
+        let response = await session().request(url("/headers"), headers: ["X-Cyl": "engine"]).serializingString().response
+        XCTAssertTrue(response.value?.contains("engine") == true, response.value ?? "nil")
+    }
+
+    func testLibcurlFollowsARedirectThroughRequest() async {
+        let response = await session().request(url("/redirect-to?url=/")).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertEqual(response.response?.statusCode, 200)
+        XCTAssertEqual(response.value, "<title>Example Domain</title>")
+    }
+
+    func testLibcurlRedirectHandlerCanStopTheRedirect() async {
+        let session = session()
+        let response = await session.request(url("/redirect-to?url=/"))
+            .redirect(using: Redirector.doNotFollow).serializingString(emptyResponseCodes: [302]).response
+        XCTAssertEqual(response.response?.statusCode, 302)
+    }
+
+    func testLibcurlDecodesGzip() async {
+        let response = await session().request(url("/gzip")).serializingString().response
+        XCTAssertEqual(response.value, "{\"gzipped\": true}")
+    }
+
+    func testLibcurlStoresAndSendsCookies() async {
+        let session = session()
+        let set = await session.request(url("/cookies/set/cylengine/one")).serializingString().response
+        XCTAssertTrue(set.value?.contains("cylengine") == true, set.value ?? "nil")
+        let again = await session.request(url("/cookies")).serializingString().response
+        XCTAssertTrue(again.value?.contains("cylengine") == true, again.value ?? "nil")
+    }
+
+    func testLibcurlSendsNoCookiesWhenTheSessionTurnsThemOff() async {
+        _ = await session().request(url("/cookies/set/cyloff/one")).serializingString().response
+        let response = await session(cookies: false).request(url("/cookies")).serializingString().response
+        XCTAssertFalse(response.value?.contains("cyloff") == true, response.value ?? "nil")
+    }
+
+    func testLibcurlFailureIsAnError() async {
+        let response = await session().request(URL(string: "http://127.0.0.1:1/")!).serializingString().response
+        XCTAssertNotNil(response.error)
+    }
+
+    func testLibcurlHandlesManySimultaneousRequests() async {
+        let session = session()
+        let results = await withTaskGroup(of: String?.self) { group in
+            for index in 0..<40 {
+                group.addTask {
+                    let response = await session.request(self.url("/headers"), headers: ["X-Cyl-Id": "id\(index)"])
+                        .serializingString().response
+                    return response.value
+                }
+            }
+            return await group.reduce(into: [String?]()) { $0.append($1) }
+        }
+        for index in 0..<40 {
+            XCTAssertEqual(results.filter { $0?.contains("\"X-Cyl-Id\": \"id\(index)\"") == true }.count, 1, "id\(index)")
+        }
+    }
+
+    func testLibcurlLeavesTheSharedCookieStorageAlone() async {
+        let own = HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: "cyl.session.engine.tests")
+        var configuration = SessionConfiguration()
+        configuration.engine = .libcurl
+        configuration.httpCookieStorage = own
+        _ = await Session(configuration: configuration).request(url("/cookies/set/cylown/one")).serializingString().response
+        XCTAssertTrue(own.cookies(for: url("/"))?.contains { $0.name == "cylown" } == true, "the session's own storage")
+        XCTAssertFalse(HTTPCookieStorage.shared.cookies(for: url("/"))?.contains { $0.name == "cylown" } == true,
+                       "HTTPCookieStorage.shared stays unchanged")
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        _ = await Session(configuration: configuration).request(url("/cookies/set/cylnone/one")).serializingString().response
+        XCTAssertFalse(HTTPCookieStorage.shared.cookies(for: url("/"))?.contains { $0.name == "cylnone" } == true)
+    }
+
+    func testLibcurlRefusesPerRequestMappingHeaders() async {
+        let response = await session().request(url("/"), headers: ["resolve": "a.example:80:127.0.0.1"]).serializingString().response
+        XCTAssertEqual((response.error?.underlyingError as? URLError)?.code, .unsupportedURL)
+    }
+
+    func testLibcurlReportsUploadProgress() async {
+        let reported = expectation(description: "upload progress")
+        reported.assertForOverFulfill = false
+        let request = session().upload(Data(count: 512 * 1024), to: url("/post"))
+        request.uploadProgress(queue: .global()) { progress in
+            if progress.completedUnitCount > 0 { reported.fulfill() }
+        }
+        _ = await request.serializingString().response
+        await fulfillment(of: [reported], timeout: 10)
+    }
+
+    func testLibcurlFollowsCYLNetworkEngineConfigure() async throws {
+        final class Mapper: CYLNetworkDNSResolving {
+            func resolve(domain: String) -> [String]? { domain == "mapped.cyl.test" ? ["127.0.0.1"] : nil }
+        }
+        let mapper = Mapper()
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.dnsResolver = mapper
+        try CYLNetworkEngine.current.configure(configuration)
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        let port = base.port ?? 8080
+        let response = await session().request(URL(string: "http://mapped.cyl.test:\(port)/")!).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertEqual(response.value, "<title>Example Domain</title>")
+    }
+
+    func testLibcurlFailsARequestItDoesNotTakeInsteadOfUsingTheSystemLoader() async throws {
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.domainAllowList = ["only.cyl.test"]
+        try CYLNetworkEngine.current.configure(configuration)
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        let response = await session().request(url("/")).serializingString().response
+        XCTAssertNotNil(response.error, "a request outside the allow list must fail, not go to the system loader")
+        XCTAssertNil(response.value)
+    }
+
+    /// A pinning key set with the `CYLCurlProtocol` setters after the first request applies to the next one.
+    func testLibcurlAppliesPinningSetAfterTheFirstRequest() async throws {
+        let env = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(env == nil, "needs the TLS server of scripts/verify-ios/unit.sh")
+        let folder = env!
+        final class Mapper: CYLNetworkDNSResolving {
+            func resolve(domain: String) -> [String]? { domain == "api.cyl.test" ? ["127.0.0.1"] : nil }
+        }
+        let mapper = Mapper()
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.dnsResolver = mapper
+        configuration.caFilePath = folder + "/ca.pem"
+        try CYLNetworkEngine.current.configure(configuration)
+        defer {
+            CYLCurlProtocol.setPublicKeyPinningKeyPath(nil)
+            try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+        }
+        let tls = URL(string: "https://api.cyl.test:18443/tls")!
+        let session = session()
+        let first = await session.request(tls).serializingString().response
+        XCTAssertNil(first.error, "the first request, no pinning: \(String(describing: first.error))")
+        // the server's key is not in this file: the pin must refuse the next request
+        try Data(contentsOf: URL(fileURLWithPath: folder + "/ca.pem")).write(to: URL(fileURLWithPath: folder + "/wrong.pub"))
+        CYLCurlProtocol.setPublicKeyPinningKeyPath(folder + "/wrong.pub")
+        let second = await session.request(tls).serializingString().response
+        XCTAssertNotNil(second.error, "a pinning key set after the first request must be applied")
+    }
+
+    /// `configure` racing with request starts: no crash, and every request ends with an answer or an error.
+    func testLibcurlSurvivesConfigureWhileRequestsStart() async throws {
+        let session = session()
+        let port = base.port ?? 8080
+        let target = URL(string: "http://localhost:\(port)/")!
+        let configurer = Task.detached {
+            for _ in 0..<60 {
+                try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+                try? await Task.sleep(nanoseconds: 2_000_000)
+            }
+        }
+        var answered = 0
+        await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<60 {
+                group.addTask {
+                    let response = await session.request(target).serializingString().response
+                    return response.response?.statusCode == 200
+                }
+                group.addTask {
+                    await withCheckedContinuation { continuation in
+                        CYLNetworkEngine.data(for: URLRequest(url: target)) { _, status, _ in continuation.resume(returning: status == 200) }
+                    }
+                }
+            }
+            for await ok in group where ok { answered += 1 }
+        }
+        await configurer.value
+        XCTAssertEqual(answered, 120, "every request must be answered while configure runs")
+    }
+
+    func testCredentialsStayBehindWhenHTTPSRedirectsToHTTP() throws {
+        var request = URLRequest(url: URL(string: "https://a.example/start")!)
+        request.setValue("Basic x", forHTTPHeaderField: "Authorization")
+        request.setValue("k=v", forHTTPHeaderField: "Cookie")
+        let response = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: nil, headerFields: nil)!
+        let next = try XCTUnwrap(CYLHop.redirected(request, after: response, to: "http://a.example/next"))
+        XCTAssertNil(next.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(next.value(forHTTPHeaderField: "Cookie"))
+        let same = try XCTUnwrap(CYLHop.redirected(request, after: response, to: "https://a.example/next"))
+        XCTAssertEqual(same.value(forHTTPHeaderField: "Authorization"), "Basic x")
+    }
+
+    /// 304 is not a redirect (it has no Location and no target): it is delivered as it is. The redirect statuses
+    /// 300, 301, 302, 303, 307 and 308 without a Location were dropped before: no response arrived.
+    func testLibcurlDeliversA3xxWithoutLocation() async {
+        for code in [300, 301, 302, 303, 304, 307, 308] {
+            let response = await session().request(url("/status/\(code)"))
+                .serializingString(emptyResponseCodes: [code]).response
+            XCTAssertEqual(response.response?.statusCode, code, "status \(code): \(String(describing: response.error))")
+        }
+    }
+
+    /// [EN] `CYLNetworkEngine.configure` with an untouched connect timeout keeps the `.libcurl` session at 30 s: a connect to a
+    /// black hole is still waiting after 5 s.
+    /// [CN] 连接超时未改动时调用 `CYLNetworkEngine.configure`，`.libcurl` 会话仍是 30 秒：连向黑洞地址 5 秒后仍在等待。
+    func testConfigureWithTheUntouchedTimeoutKeepsTheLibcurlSessionAt30Seconds() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        try CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        nonisolated(unsafe) var ended = false
+        let request = session().request(URL(string: "http://192.0.2.1:81/")!)
+        request.response { _ in ended = true }
+        try await Task.sleep(nanoseconds: 5_000_000_000)
+        let early = ended
+        request.cancel()
+        XCTAssertFalse(early, "the connect timeout of the session was 2.5 s")
+    }
+
+    /// [EN] A connect timeout of 2.5 s assigned after the first request applies to the next one.
+    /// [CN] 首次请求之后设置的 2.5 秒连接超时，对下一次请求生效。
+    func testConnectTimeoutAssignedAfterTheFirstRequestApplies() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
+        CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+        let first = await session().request(url("/")).serializingString().response
+        XCTAssertEqual(first.response?.statusCode, 200)
+        CYLCurlProtocol.setConnectTimeoutInterval(2.5)
+        nonisolated(unsafe) var ended = false
+        let request = session().request(URL(string: "http://192.0.2.1:81/")!)
+        request.response { _ in ended = true }
+        try await Task.sleep(nanoseconds: 9_000_000_000)
+        let late = ended
+        request.cancel()
+        XCTAssertTrue(late, "an assigned 2.5 s connect timeout was ignored by the session built before")
+    }
+
+    /// [EN] A published default configuration is never changed: a setter replaces it.
+    /// [CN] 已发布的默认配置不会被修改：setter 会换成新对象。
+    func testSettersReplaceTheDefaultConfigurationInsteadOfChangingIt() throws {
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
+        let before = CYLCurlProtocol.defaultConfiguration()
+        let proxyBefore = before.proxyServer
+        CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1")
+        XCTAssertFalse(before === CYLCurlProtocol.defaultConfiguration())
+        XCTAssertEqual(before.proxyServer, proxyBefore, "the published object was changed in place")
+        XCTAssertEqual(CYLCurlProtocol.defaultConfiguration().proxyServer, "http://127.0.0.1:1")
+    }
+
+    /// [EN] A setter that runs while the session is built (after the default was read, before the session is stored) is not
+    /// lost: the next request uses it. The setter runs at that very point, so the order is the same every time.
+    /// [CN] 会话创建期间（读取默认配置之后、保存会话之前）执行的 setter 不会丢失：下一个请求会使用它。setter 恰好在该点执行，顺序每次相同。
+    func testSetterDuringSessionBuildIsNotLost() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer {
+            CYLCurlTransportTesting.afterSessionBuilt = nil
+            CYLCurlProtocol.setDefaultConfiguration(saved)
+        }
+        CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+        nonisolated(unsafe) var ran = false
+        CYLCurlTransportTesting.afterSessionBuilt = {
+            guard !ran else { return }
+            ran = true
+            CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1")
+        }
+        _ = await session().request(url("/")).serializingString().response
+        CYLCurlTransportTesting.afterSessionBuilt = nil
+        XCTAssertTrue(ran, "the session was not built after the default configuration was replaced")
+        let after = await session().request(url("/")).serializingString().response
+        XCTAssertNotNil(after.error, "a request after the setter went out without the dead proxy")
+    }
+
+#if libcurl && !Cronet
+    /// [EN] `CYLNetworkEngine.data(for:)` without `configure` uses a setter that runs after its first request.
+    /// [CN] 未调用 `configure` 时，`CYLNetworkEngine.data(for:)` 会使用首个请求之后执行的 setter。
+    func testDataForNoticesASetterAfterTheFirstRequest() throws {
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer {
+            CYLCurlProtocol.setDefaultConfiguration(saved)
+            CYLCurlEngine.resetPrivateSession()
+        }
+        CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+        CYLCurlEngine.resetPrivateSession()
+        func get() -> (status: Int, error: Error?) {
+            let done = expectation(description: "data(for:)")
+            nonisolated(unsafe) var result: (Int, Error?) = (0, nil)
+            CYLNetworkEngine.data(for: URLRequest(url: url("/"))) { _, status, error in
+                result = (status, error)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 30)
+            return result
+        }
+        XCTAssertEqual(get().status, 200)
+        CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1")
+        XCTAssertNotEqual(get().status, 200, "data(for:) kept its first session: the proxy setter was ignored")
+    }
+#endif
+}

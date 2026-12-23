@@ -1,9 +1,8 @@
 # HarmonyOS network engines / 鸿蒙网络引擎
 
-> **Status / 状态：unverified / 未验证。** [EN] Every file was written without DevEco Studio (2026-12-18): nothing here has
-> been compiled by the ArkTS compiler, run on an emulator or a device. Static checks that ran on Linux are listed under
-> "Verification". [CN] 全部代码在没有 DevEco Studio 的机器上静态编写（2026-12-18），未经 ArkTS 编译、未在模拟器或真机运行；
-> Linux 上已运行的静态检查见“验证”一节。
+> **Status / 状态：tested on an x86_64 emulator; arm64-v8a and real devices never ran. / 在 x86_64 模拟器上测试通过；arm64-v8a 与真机从未运行。**
+> [EN] 2026-12-24, DevEco Studio on Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 28/28 and
+> libcurl 20/20 with libcurl 8.24.0. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 20/20（libcurl 8.24.0）。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -17,12 +16,13 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 |:---|:---|:---|:---|
 | HAR / package | `cyl_cronet` / `cyl-curl-networking` | `cyl_curl` / `cyl-curl-networking-engine-curl` | not available / 不可用 |
 | Engine class / 引擎类 | `CylRcpEngine` | `CylCurlEngine` | none: there is no Cronet build for HarmonyOS ([cross-platform-feasibility.md](cross-platform-feasibility.md)) |
-| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.17.0, OpenSSL 3.5.9, nghttp2 through a Node-API module | |
+| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.9, nghttp2 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
 | Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | one easy handle per request | |
-| Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: **not committed yet**, build it with `scripts/build-libcurl-harmonyos.sh` | |
+| Read timeout / 读超时 | RCP's own | `CylCurlEngineOptions.readTimeoutMillis`, default 60 s, 0 off | |
+| Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
 
 [EN] The NetworkKit `http` engine (`@kit.NetworkKit`) is left out on purpose: it is a second system stack with nothing RCP
 lacks, and it cannot map a host to an IP per request. A later change can add it.
@@ -71,11 +71,19 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   `callTimeout`, `rcp error <code>: <message>`, `curl error <code>: <message>` (60: untrusted certificate). A second `execute`
   rejects with `Error('Already Executed')`. HTTP error statuses resolve, they do not reject.
   [CN] 错误为 `CylIOException`；HTTP 404、503 等正常 resolve，不 reject。
-- [EN] `response.message` and `response.protocol` are empty on RCP unless the RCP d.ts exposes them; libcurl gives `http/1.1`,
-  `h2` or `h3`.
+- [EN] `response.message` and `response.protocol` are empty on RCP unless the RCP d.ts exposes them; libcurl gives `http/1.1`
+  or `h2` (the HarmonyOS libcurl is built without HTTP/3).
   [CN] RCP 的 `message` 与 `protocol` 暂为空字符串。
-- [EN] Cancel on libcurl takes effect within about a second (curl's progress callback).
-  [CN] libcurl 取消在约 1 秒内生效。
+- [EN] Cancel on libcurl takes effect within about a second (curl's progress callback); a request still queued for a
+  thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its thread
+  (`CURLOPT_QUICK_EXIT`), so it cannot hold up cancel or a timeout.
+  [CN] libcurl 取消在约 1 秒内生效；仍在排队的请求立即移出队列。卡住的 DNS 查询会留在其线程中，不拖住取消与超时。
+- [EN] libcurl read timeout: less than 1 byte a second for `readTimeoutMillis` (default 60000, rounded up to whole
+  seconds, 0 off) fails with `curl error 28`, also when `callTimeout` is longer or 0.
+  [CN] libcurl 读超时：默认 60 秒，0 为不限，超时为 `curl error 28`。
+- [EN] The libcurl engine percent-encodes what a URL cannot hold (as the Android engine does) and turns a non-ASCII host,
+  in the URL and in `hostMappings`, into punycode.
+  [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode。
 - [EN] Limit: each libcurl request runs on the runtime's shared async-work thread pool for its whole duration, so many slow
   requests at once can delay other modules' async work. A later version can run one `curl_multi` loop on its own thread.
   [CN] 限制：每个 libcurl 请求在运行时共享的异步线程池上执行，大量慢请求会拖慢其他模块的异步任务；以后可改为独立线程上的 `curl_multi`。
@@ -86,13 +94,71 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   checks it; if it fails, turn on decoding in the RCP configuration rather than keeping an encoded body.
   [CN] 未验证的假设：RCP 会自行解压 gzip；用例 7 检查。
 
+## Installing the two HARs / 安装两个 HAR
+
+[EN] `cyl-curl-networking-engine-curl` depends on `cyl-curl-networking` by version, and both must come from the same release.
+Releases attach the libcurl HAR only on request (`CYL_RELEASE_CURL_HAR=1`), because `arm64-v8a` has never run; otherwise
+build it with `scripts/verify-harmonyos/run.sh`. With both files in `libs/`, add them to the module's `oh-package.json5` and
+point the engine's dependency at the local file in the project's `oh-package.json5`:
+[CN] 引擎 HAR 按版本号依赖核心 HAR，两者须来自同一版本。发布时仅在指定时附带 libcurl HAR（`arm64-v8a` 从未运行过）。
+两个文件放在 `libs/` 时，在模块的 `oh-package.json5` 中添加二者，并在工程级 `oh-package.json5` 中用 `overrides` 指向本地文件：
+
+```json5
+// entry/oh-package.json5
+"dependencies": {
+  "cyl-curl-networking": "file:../libs/cyl-curl-networking-<version>.har",
+  "cyl-curl-networking-engine-curl": "file:../libs/cyl-curl-networking-engine-curl-<version>.har"
+}
+// oh-package.json5 (project / 工程级)
+"overrides": { "cyl-curl-networking": "file:./libs/cyl-curl-networking-<version>.har" }
+```
+
+[EN] The engine needs the classes of this change; the released 0.3.0 core HAR does not have them. These two `file:` lines
+have not been run against released files.
+[CN] 已发布的 0.3.0 核心 HAR 没有引擎所需的类；上述写法尚未用已发布文件验证。
+
 ## libcurl binary / libcurl 二进制
 
 [EN] `scripts/build-libcurl-harmonyos.sh` builds `Binaries/harmonyos/libcurl/<abi>/libcylcurl.so` (`arm64-v8a`, `x86_64`)
-and the headers from the same curl, nghttp2 and OpenSSL as Android and iOS, with the OpenHarmony NDK (zlib from its sysroot).
+and the headers from the same curl, nghttp2 and OpenSSL as Android (curl 8.24.0), with the OpenHarmony NDK (zlib from its sysroot).
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
-binary and the release asset for the curl HAR come after the owner has built and tested it on a Mac.
-[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；二进制与 curl HAR 的发布资产在验证通过后再提交。
+committed binaries were built on Windows from a clean work dir (2026-12-24), with no local path recorded; licence texts are in
+`Binaries/harmonyos/libcurl/licenses`. The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` was not run.
+[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-24），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
+
+### Building on Windows / 在 Windows 上构建
+
+[EN] The script runs in Git Bash once the tools below exist. They stay on the build machine and are not committed.
+[CN] 脚本在 Git Bash 中运行，需先备好下列工具；它们只放在构建机上，不提交。
+
+- The DevEco SDK path has spaces: make a junction without them
+  (`MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J 'C:\t\ohsdk' '<DevEco>\sdk\default\openharmony\native'`)
+  and set `OHOS_NDK_HOME=/c/t/ohsdk`. Keep the work dir short, for example `/c/t/ohc`. / SDK 路径含空格，用目录联接绕开。
+- `cmake` and `ninja`: add `$OHOS_NDK_HOME/build-tools/cmake/bin` to `PATH` and set `CMAKE_GENERATOR=Ninja`.
+- A folder first on `PATH` with two scripts (`chmod +x`) / `PATH` 最前面放两个脚本：
+  - `make`: `#!/bin/sh` and `exec "<Android NDK>/prebuilt/windows-x86_64/bin/make.exe" SHELL=sh "$@"`
+  - `getconf`: `#!/bin/sh` and `echo <number of jobs>` (the script falls back to `nproc` without it / 没有也可，脚本改用 `nproc`)
+- Git for Windows' perl lacks three modules OpenSSL's Configure loads. Put these files in a folder, set `PERL5LIB` to it and
+  `MSYS2_ENV_CONV_EXCL=PERL5LIB` (else the native make rewrites the path). / Git 自带的 perl 缺三个模块：
+
+```perl
+# Locale/Maketext/Simple.pm
+package Locale::Maketext::Simple;
+sub import { my $caller = caller; no strict 'refs'; *{"${caller}::loc"} = sub { my $s = shift; my @a = @_; $s =~ s/%(\d+)/defined $a[$1-1] ? $a[$1-1] : ''/ge; $s }; }
+1;
+
+# ExtUtils/MakeMaker.pm (IPC::Cmd only calls MM->maybe_command)
+package MM;
+sub maybe_command { my (undef, $f) = @_; for my $p ($f, "$f.exe") { return $p if -x $p && !-d $p } return undef; }
+package ExtUtils::MakeMaker;
+our $VERSION = '7.70';
+1;
+
+# Pod/Usage.pm (only for configdata.pm --help)
+package Pod::Usage;
+use Exporter "import"; our @EXPORT = ("pod2usage"); sub pod2usage { exit 0 }
+1;
+```
 
 ## Verification / 验证
 
@@ -108,18 +174,14 @@ RCP, ArkTS and hypium types are written from memory) / 已在 Linux 运行的静
   stays on the mapping (`CURLOPT_CONNECT_TO`), and a 307 of a PUT that keeps its method: 12/12 (2026-12-21, macOS, Node 22, host libcurl 8.7.1). / 在 Node.js 上真实加载并执行，12/12（含 307 跳转保留 PUT 方法）。
 - [x] `.json5` files valid; `bash -n` and shellcheck for the new scripts. / JSON5 与 shell 检查通过。
 
-To be done by the owner on a Mac, nothing below has run / 需在 Mac 上手动完成，以下均未运行：
+Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 
-- [ ] `OHOS_NDK_HOME=$DEVECO/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh /tmp/cylcurl-ohos` prints
-  `written: Binaries/harmonyos/libcurl` and the `SONAME` check passes; commit the binary if the tests pass.
-- [ ] `scripts/verify-harmonyos/run.sh` exits 0: the ArkTS compile has 0 errors. Names to confirm: every `rcp.*` member in
-  `CylRcpEngine.ets` (`Request`, `Configuration.transfer.autoRedirect` / `timeout.connectMs`, `dns.dnsRules`,
-  `security.remoteValidation.content`, `Session.cancel`, `Response.effectiveUrl`), `util.TextEncoder.encodeInto`,
-  `util.TextDecoder.create` / `decodeToString`, the `delete` method name, `import curl from 'libcylcurlnapi.so'`.
-- [ ] `scripts/verify-harmonyos/run.sh "$(hdc list targets | head -1)"` (emulator booted, `@ohos/hypium` reachable by ohpm):
-  both modules print `Tests run: N, Failure: 0, Error: 0` and `OHOS_REPORT_CODE: 0`; the server logs (ports 18443 and
-  18444) have `A sni=api.cyl.test` and no `LEAK`; `hdc fport ls` after cleanup lists no 18443 or 18444 mapping. Report: whether per-request `configuration.dns` works (else session-level rules for ports 443, 80 and every
-  explicit port are the fallback), whether the loopback mapping works through `rport` (`CYL_SERVER_IP=<LAN IP>` otherwise),
-  whether the `.so` is packaged from the `IMPORTED` CMake target alone, which system CA path libcurl needs, whether the
-  ohosTest import rewrite (a module's own package name to `../../../../Index`) was needed.
-- [ ] A real device. / 真机。
+- [x] `scripts/verify-harmonyos/run.sh` (package build) and `run.sh <target>` (RCP 28, libcurl 20): the committed file from an
+  LF checkout, with `DEVECO`, `PYTHON`, `TMPDIR` and `MSYS2_ARG_CONV_EXCL=/CN=` set, and Python also on `PATH` as
+  `python3` for `make-cert.sh`. Both modules `Failure: 0, Error: 0`, no `LEAK`. / 提交的脚本原样运行，只设置环境变量。
+- [ ] The same run on a Mac. / 在 Mac 上复跑。
+- [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 20/20 against that `x86_64`
+  binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 20/20。
+- [ ] `host-check.sh` step 3 with the two new `curl-addon-test.mjs` cases (queued cancel, read timeout): no C++ compiler on the
+  Windows machine; steps 1 and 2 passed. / 第 3 步（含两个新用例）未运行。
+- [ ] A real device (arm64-v8a). / 真机。

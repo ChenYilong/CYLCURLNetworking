@@ -1,4 +1,4 @@
-// Unverified: written without DevEco Studio (2026-12-18).
+import { util } from '@kit.ArkTS';
 import curl from 'libcylcurlnapi.so';
 import { CurlArgs, CurlResult } from 'libcylcurlnapi.so';
 import {
@@ -11,6 +11,11 @@ export interface CylCurlEngineOptions {
   hostMappings?: Record<string, string>;
   /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (path unverified). */
   caCertificatesPem?: string;
+  /**
+   * The read timeout: a transfer that receives less than 1 byte a second for this long fails with `curl error 28`.
+   * Milliseconds, rounded up to whole seconds; default 60000, 0 means no limit. A negative value throws.
+   */
+  readTimeoutMillis?: number;
 }
 
 /**
@@ -24,21 +29,27 @@ export class CylCurlEngine implements CylNetworkEngine {
   private readonly hostMappings: Record<string, string>;
   private readonly caCertificatesPem: string | undefined;
   private readonly connectTo: string[];
+  private readonly readTimeoutMillis: number;
 
   /** Throws `Error` for a host with `:` or white space, or an address with white space, brackets or `%`. */
   constructor(options?: CylCurlEngineOptions) {
     this.hostMappings = options?.hostMappings ?? {};
     this.caCertificatesPem = options?.caCertificatesPem;
     this.connectTo = connectToLines(this.hostMappings);
+    this.readTimeoutMillis = options?.readTimeoutMillis ?? 60000;
+    if (this.readTimeoutMillis < 0) {
+      throw new Error('timeout < 0');
+    }
   }
 
   newExchange(request: CylRequest, options: CylEngineOptions): CylExchange {
     const args: CurlArgs = {
-      url: request.url,
+      url: encodeUrl(request.url),
       method: request.method,
       headers: curlHeaderLines(request),
       body: request.body === undefined ? undefined : request.body.bytes,
       connectTimeoutMs: options.connectTimeoutMillis,
+      readTimeoutMs: this.readTimeoutMillis,
       followRedirects: options.followRedirects,
       caPem: this.caCertificatesPem,
       connectTo: this.connectTo,
@@ -46,7 +57,7 @@ export class CylCurlEngine implements CylNetworkEngine {
     return new CurlExchange(this.name, request, args);
   }
 
-  /** curl's version line, for example `libcurl/8.17.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
+  /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
   static version(): string {
     return curl.version();
   }
@@ -133,8 +144,132 @@ function connectToLines(hostMappings: Record<string, string>): string[] {
   const checked = CylCronet.checkHostMappings(hostMappings);
   return Object.keys(checked).sort().map((host: string): string => {
     const address = checked[host];
-    return host + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
+    return asciiHost(host) + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
   });
+}
+
+/**
+ * The URL as curl needs it (the same rule as `CYLCurlEngine.encodeUrl` on Android): a space, a non-ASCII character or
+ * another character a URL cannot hold becomes its UTF-8 percent escapes; an existing `%XX` and the URL's own delimiters
+ * stay, and a non-ASCII host becomes punycode.
+ */
+function encodeUrl(url: string): string {
+  const schemeEnd = url.indexOf('://') + 3;
+  let authorityEnd = schemeEnd;
+  while (authorityEnd < url.length && '/?#'.indexOf(url.charAt(authorityEnd)) < 0) {
+    authorityEnd++;
+  }
+  const authority = url.substring(schemeEnd, authorityEnd);
+  const at = authority.lastIndexOf('@');
+  const hostPort = authority.substring(at + 1);
+  let portAt = hostPort.lastIndexOf(':');
+  if (portAt <= hostPort.lastIndexOf(']')) {
+    portAt = -1;
+  }
+  const host = portAt >= 0 ? hostPort.substring(0, portAt) : hostPort;
+  let out = url.substring(0, schemeEnd) + authority.substring(0, at + 1) + asciiHost(host) + hostPort.substring(host.length);
+  const rest: Uint8Array = new util.TextEncoder().encodeInto(url.substring(authorityEnd));
+  const hex = '0123456789ABCDEF';
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i];
+    const ch = String.fromCharCode(c);
+    if (c > 32 && c < 127 && '"<>\\^`{|}'.indexOf(ch) < 0) {
+      out += ch;
+    } else {
+      out += '%' + hex.charAt(c >> 4) + hex.charAt(c & 15);
+    }
+  }
+  return out;
+}
+
+/** An ASCII host stays as it is; a non-ASCII one is lower-cased and its non-ASCII labels become `xn--` punycode. */
+function asciiHost(host: string): string {
+  if (isAscii(host)) {
+    return host;
+  }
+  return host.toLowerCase().split('.')
+    .map((label: string): string => isAscii(label) ? label : 'xn--' + punycode(label))
+    .join('.');
+}
+
+function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 127) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** RFC 3492. */
+function punycode(label: string): string {
+  const points: number[] = [];
+  for (let i = 0; i < label.length; i++) {
+    const point = label.codePointAt(i) as number;
+    points.push(point);
+    if (point > 0xffff) {
+      i++;
+    }
+  }
+  let out = '';
+  points.forEach((point: number) => {
+    if (point < 128) {
+      out += String.fromCharCode(point);
+    }
+  });
+  const basic = out.length;
+  let handled = basic;
+  if (basic > 0) {
+    out += '-';
+  }
+  let n = 128;
+  let delta = 0;
+  let bias = 72;
+  while (handled < points.length) {
+    let next = 0x7fffffff;
+    points.forEach((point: number) => {
+      if (point >= n && point < next) {
+        next = point;
+      }
+    });
+    delta += (next - n) * (handled + 1);
+    n = next;
+    for (let i = 0; i < points.length; i++) {
+      if (points[i] < n) {
+        delta++;
+      }
+      if (points[i] !== n) {
+        continue;
+      }
+      let q = delta;
+      for (let k = 36; ; k += 36) {
+        const t = k <= bias ? 1 : (k >= bias + 26 ? 26 : k - bias);
+        if (q < t) {
+          break;
+        }
+        out += punycodeDigit(t + (q - t) % (36 - t));
+        q = Math.floor((q - t) / (36 - t));
+      }
+      out += punycodeDigit(q);
+      delta = handled === basic ? Math.floor(delta / 700) : Math.floor(delta / 2);
+      delta += Math.floor(delta / (handled + 1));
+      let k = 0;
+      while (delta > 455) {
+        delta = Math.floor(delta / 35);
+        k += 36;
+      }
+      bias = k + Math.floor(36 * delta / (delta + 38));
+      delta = 0;
+      handled++;
+    }
+    delta++;
+    n++;
+  }
+  return out;
+}
+
+function punycodeDigit(value: number): string {
+  return 'abcdefghijklmnopqrstuvwxyz0123456789'.charAt(value);
 }
 
 /**

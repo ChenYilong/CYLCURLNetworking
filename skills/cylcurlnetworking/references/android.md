@@ -148,11 +148,11 @@ val text = response.body.string()   // also response.code, response.protocol, re
 ### Limits
 
 - `minSdk` 24 for all three engines.
-- libcurl ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`. There is no 32-bit `x86` library.
+- libcurl ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`.
 - libcurl HTTPDNS is on `master` only (not in a release yet): `CYLCurlEngine(hostMappings = mapOf("api.example.com" to "203.0.113.7"))`. It applies to every port and redirect, and keeps the host name for `Host`, SNI and the certificate check.
 - libcurl ignores the app's network security config and user-added CAs. It trusts the system CAs, or only the PEM given to `CYLCurlEngine(pemBytes)`. The CA list is passed for `https` URLs and, when redirects are followed, for `http` URLs too (an http to https redirect is verified).
-- libcurl speaks HTTP/1.1 and HTTP/2, and makes a new connection for every request (no connection reuse). Weigh this before using it for frequent small requests.
-- Cronet has no connect timeout, and the libcurl and Cronet engines set no read or overall timeout. Set `callTimeout` (default: none) for them.
+- libcurl speaks HTTP/1.1 and HTTP/2 (HTTP/3 opt-in with `CYLCurlEngine(http3 = true)`, falling back to HTTP/2 or 1.1) and reuses connections across requests of the same configuration: a pool of at most 8 idle handles, each closed after about 2 minutes idle; a different CA, certificate check or host mapping never shares a connection.
+- libcurl fails a transfer that gets less than 1 byte a second for 60 s with `curl error 28`; change it with `CYLCurlEngine(readTimeoutMillis = …)`, 0 turns it off. Cronet has no connect timeout and no read timeout. No engine sets an overall timeout: set `callTimeout` (default: none).
 - Bodies are held in memory; there is no streaming.
 - `enqueue` passes only `IOException` to `onFailure`. Other exceptions are thrown on the executor thread, for example `IllegalStateException` when `CYLCronet.start` was not called.
 - No certificate pinning or cache API of its own. The OkHttp engine takes your configured `OkHttpClient`.

@@ -14,7 +14,7 @@ android {
     defaultConfig {
         minSdk = 24
         // The ABIs of Binaries/android/libcurl (scripts/build-libcurl-android.sh).
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86") }
     }
     externalNativeBuild {
         cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
@@ -35,6 +35,15 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+// The licence texts of what libcylcurl.so links in, as META-INF/licenses/cylcurl/ in the AAR's classes.jar.
+val licenceResources = layout.buildDirectory.dir("generated/cylLicences")
+val copyLicences = tasks.register<Copy>("copyCylCurlLicences") {
+    from(rootDir.resolve("../third-party-licenses"))
+    into(licenceResources.map { it.dir("META-INF/licenses/cylcurl") })
+}
+android.sourceSets.getByName("main").resources.srcDir(licenceResources)
+tasks.named("preBuild") { dependsOn(copyLicences) }
+
 val junitVersion = "4.13.2"
 val okhttpVersion = "5.3.2"
 
@@ -53,7 +62,15 @@ publishing {
                 name.set("cyl-curl-networking-engine-curl")
                 description.set("libcurl (OpenSSL, nghttp2) as the network engine of cyl-curl-networking.")
                 url.set("https://github.com/ChenYilong/CYLCURLNetworking")
-                licenses { license { name.set("MIT"); url.set("https://opensource.org/licenses/MIT") } }
+                licenses {
+                    license { name.set("MIT"); url.set("https://opensource.org/licenses/MIT") }
+                    // Linked into libcylcurl.so.
+                    license { name.set("curl"); url.set("https://curl.se/docs/copyright.html") }
+                    license { name.set("Apache-2.0 (OpenSSL)"); url.set("https://www.apache.org/licenses/LICENSE-2.0") }
+                    license { name.set("MIT (nghttp2)"); url.set("https://github.com/nghttp2/nghttp2/blob/master/COPYING") }
+                    license { name.set("MIT (nghttp3)"); url.set("https://github.com/ngtcp2/nghttp3/blob/main/COPYING") }
+                    license { name.set("MIT (ngtcp2)"); url.set("https://github.com/ngtcp2/ngtcp2/blob/main/COPYING") }
+                }
                 developers { developer { id.set("ChenYilong"); name.set("ChenYilong") } }
                 scm {
                     url.set("https://github.com/ChenYilong/CYLCURLNetworking")

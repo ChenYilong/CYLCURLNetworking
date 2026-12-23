@@ -13,22 +13,33 @@ import java.security.KeyStore
 import java.security.cert.Certificate
 
 /**
- * [EN] The libcurl engine: curl 8.17.0 with OpenSSL 3.5 and nghttp2 (HTTP/1.1, HTTP/2), built by
- * `scripts/build-libcurl-android.sh`. The same curl and nghttp2 as the iOS engine. Bodies are decoded (gzip, deflate).
- * [CN] libcurl 引擎：curl 8.17.0 + OpenSSL 3.5 + nghttp2，与 iOS 使用同一版本 curl。
+ * [EN] The libcurl engine: curl 8.24.0 with OpenSSL 3.5 and nghttp2 (HTTP/1.1, HTTP/2), built by
+ * `scripts/build-libcurl-android.sh`. Bodies are decoded (gzip, deflate).
+ * [CN] libcurl 引擎：curl 8.24.0 + OpenSSL 3.5 + nghttp2。
  *
  * @param caCertificatesPem the CA certificates to trust, in PEM. Null (default): Android's system CAs, read once from
  * `AndroidCAStore`. User-added CAs and the app's network security config do not apply to libcurl.
  * @param hostMappings HTTPDNS: host name to IP address (IPv4 or IPv6), for every port and for redirects. The host
  * name is still sent as `Host`, as SNI and checked against the certificate. A host not in the map uses system DNS.
  * [CN] HTTPDNS：域名到 IP 的映射，对所有端口和重定向生效；Host、SNI 与证书校验仍使用原域名。
- * @throws IllegalArgumentException if a host is empty or has `:` or white space, or an address is empty or has
+ * @param http3 try HTTP/3 first and fall back to HTTP/2 or 1.1 (default false: HTTP/2 over TCP). Needs a libcurl built
+ * with HTTP/3 (`HTTP3=1` in `scripts/build-libcurl-android.sh`); with another one it is ignored.
+ * @param readTimeoutMillis a transfer that receives less than 1 byte a second for this long fails with
+ * `curl error 28`; rounded up to whole seconds, default 60000, 0 means no limit.
+ * [CN] 读超时：这么久内每秒收到不足 1 字节即失败；按整秒向上取整，默认 60000，0 表示不限。
+ * @throws IllegalArgumentException if `readTimeoutMillis` is negative, or a host is empty or has `:` or white space, or an address is empty or has
  * white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
  */
 class CYLCurlEngine @JvmOverloads constructor(
     private val caCertificatesPem: ByteArray? = null,
     hostMappings: Map<String, String> = emptyMap(),
+    private val http3: Boolean = false,
+    private val readTimeoutMillis: Long = 60_000,
 ) : CYLNetworkEngine {
+    init {
+        require(readTimeoutMillis >= 0) { "timeout < 0" }
+    }
+
     override val name = "libcurl"
 
     private val connectTo: Array<String>? = connectToLines(hostMappings)
@@ -54,12 +65,23 @@ class CYLCurlEngine @JvmOverloads constructor(
             val handle = synchronized(lock) {
                 if (canceled) throw IOException("Canceled")
                 CYLCurlNative.create().also {
+                    if (it == 0L) throw IOException("out of memory")
                     handle = it
-                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca, connectTo)
+                    try {
+                        CYLCurlNative.setReadTimeout(it, readTimeoutMillis)
+                        CYLCurlNative.configure(
+                            it, options.connectTimeoutMillis, CYLCurlNative.flags(options.followRedirects, http3), ca, connectTo,
+                        )
+                    } catch (e: Throwable) {
+                        // configure failed: the handle is not returned, so free it here instead of leaking it
+                        CYLCurlNative.destroy(it)
+                        handle = 0L
+                        throw e
+                    }
                 }
             }
             val result = try {
-                CYLCurlNative.perform(handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes)
+                CYLCurlNative.perform(handle, encodeUrl(request.url), request.method, curlHeaderLines(request), request.body?.bytes)
             } finally {
                 synchronized(lock) {
                     CYLCurlNative.destroy(handle)
@@ -99,8 +121,35 @@ class CYLCurlEngine @JvmOverloads constructor(
                     "invalid IPv6 address: $address"
                 }
                 val target = if (':' in address) "[$address]" else address
-                "${host.lowercase()}::$target:"
+                // curl gets the URL's host in punycode (encodeUrl), so the mapping needs the same form.
+                val name = if (host.any { it.code >= 128 }) java.net.IDN.toASCII(host) else host
+                "${name.lowercase()}::$target:"
             }.toTypedArray()
+        }
+
+        /**
+         * The URL as curl needs it: a space, a non-ASCII character or another character a URL cannot hold becomes its
+         * UTF-8 percent escapes (OkHttp does the same); an existing `%XX` and the URL's own delimiters stay, and a
+         * non-ASCII host becomes punycode.
+         */
+        fun encodeUrl(url: String): String {
+            val schemeEnd = url.indexOf("://") + 3
+            val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
+            val authority = url.substring(schemeEnd, authorityEnd)
+            val at = authority.lastIndexOf('@')
+            val hostPort = authority.substring(at + 1)
+            val portAt = hostPort.lastIndexOf(':').takeIf { it > hostPort.lastIndexOf(']') } ?: -1
+            val host = if (portAt >= 0) hostPort.substring(0, portAt) else hostPort
+            val asciiHost = if (host.any { it.code >= 128 }) java.net.IDN.toASCII(host) else host
+            val rebuilt = authority.substring(0, at + 1) + asciiHost + hostPort.substring(host.length)
+            val out = StringBuilder(url.substring(0, schemeEnd)).append(rebuilt)
+            val rest = url.substring(authorityEnd)
+            for (ch in rest.toByteArray(Charsets.UTF_8)) {
+                val c = ch.toInt() and 0xff
+                if (c > ' '.code && c < 127 && c.toChar() !in "\"<>\\^`{|}") out.append(c.toChar())
+                else out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+            }
+            return out.toString()
         }
 
         /**
@@ -173,14 +222,23 @@ internal object CYLCurlNative {
 
     @JvmStatic external fun cancel(handle: Long)
 
+    @JvmStatic external fun setReadTimeout(handle: Long, millis: Long)
+
     @JvmStatic external fun destroy(handle: Long)
 
-    /** curl's version line, for example `libcurl/8.17.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
+    /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
     @JvmStatic external fun version(): String
 
-    /** The options of the handle's request; call before [perform]. */
+    private const val FOLLOW_REDIRECTS = 1
+    private const val HTTP3 = 2
+
+    /** The two on/off options of [configure] as one number, which keeps the native signature short. */
+    fun flags(followRedirects: Boolean, http3: Boolean): Int =
+        (if (followRedirects) FOLLOW_REDIRECTS else 0) or (if (http3) HTTP3 else 0)
+
+    /** The options of the handle's request; call before [perform]. `flags` comes from [flags]. */
     @JvmStatic external fun configure(
-        handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?, connectTo: Array<String>?,
+        handle: Long, connectTimeoutMillis: Long, flags: Int, caPem: ByteArray?, connectTo: Array<String>?,
     )
 
     @JvmStatic external fun perform(

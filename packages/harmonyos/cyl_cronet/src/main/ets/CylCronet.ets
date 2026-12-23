@@ -35,9 +35,15 @@ export class CylCronet {
   private static session: rcp.Session | null = null;
   private static options: CylCronetOptions = {};
 
-  /** Starts the session. Call once before request(). */
+  /** Starts the session. Call once before request(). Throws for a bad host mapping, as `setHostMappings` does. */
   static start(options: CylCronetOptions = {}): void {
-    CylCronet.options = options;
+    CylCronet.options = {
+      enableQuic: options.enableQuic,
+      enableHttp2: options.enableHttp2,
+      enableBrotli: options.enableBrotli,
+      userAgent: options.userAgent,
+      hostMappings: CylCronet.checkHostMappings(options.hostMappings ?? {}),
+    };
     CylCronet.rebuild();
   }
 

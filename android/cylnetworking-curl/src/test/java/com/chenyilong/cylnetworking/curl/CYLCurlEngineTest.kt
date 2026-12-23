@@ -6,8 +6,10 @@ import com.chenyilong.cylnetworking.CYLHttpClient
 import com.chenyilong.cylnetworking.CYLRequest
 import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody
 import com.chenyilong.cylnetworking.CYLResponse
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.Protocol
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -47,6 +49,22 @@ class CYLCurlEngineTest {
     private fun requireNative() {
         val loaded = runCatching { CYLCurlNative.version() }
         assumeTrue("JNI library not built: run scripts/verify-android/curl-host.sh", loaded.isSuccess)
+    }
+
+    @Test
+    fun urlsAreEncodedLikeOkHttp() {
+        assertEquals("http://h/a%20b/%E2%82%AC?q=%E4%BD%A0%20x&r=%41%25#f%20g", CYLCurlEngine.encodeUrl("http://h/a b/€?q=你 x&r=%41%25#f g"))
+        assertEquals("https://u:p@h:8443/p?x=1", CYLCurlEngine.encodeUrl("https://u:p@h:8443/p?x=1"))
+        assertEquals("http://xn--bcher-kva.example/", CYLCurlEngine.encodeUrl("http://bücher.example/"))
+        assertEquals("http://[::1]:80/x", CYLCurlEngine.encodeUrl("http://[::1]:80/x"))
+    }
+
+    @Test
+    fun aRequestWithASpaceAndNonAsciiInThePathReachesTheServerEncoded() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+        assertEquals(200, client.newCall(CYLRequest.Builder().url(url("/a b/你")).build()).execute().code)
+        assertEquals("/a%20b/%E4%BD%A0", server.takeRequest().url.encodedPath)
     }
 
     @Test
@@ -193,6 +211,11 @@ class CYLCurlEngineTest {
     @Test
     fun connectToLinesForHostMappings() {
         assertNull(CYLCurlEngine.connectToLines(emptyMap()))
+        // curl gets the URL's host in punycode, so the mapping must name it the same way.
+        assertEquals(
+            listOf("xn--bcher-kva.cyl.test::203.0.113.7:"),
+            CYLCurlEngine.connectToLines(mapOf("B\u00fccher.cyl.test" to "203.0.113.7"))!!.toList(),
+        )
         assertEquals(
             listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
             CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),
@@ -222,6 +245,76 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun theSameConfigurationReusesTheConnection() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().body("one").build())
+        server.enqueue(MockResponse.Builder().body("two").build())
+
+        assertEquals("one", client.newCall(CYLRequest.Builder().url(url("/a")).build()).execute().body.string())
+        assertEquals("two", client.newCall(CYLRequest.Builder().url(url("/b")).build()).execute().body.string())
+
+        assertEquals(0, server.takeRequest().connectionIndex)
+        assertEquals(0, server.takeRequest().connectionIndex)
+    }
+
+    @Test
+    fun aDifferentCaDoesNotReuseAConnectionTheOtherOneOpened() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").signedBy(root).build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
+        server.enqueue(MockResponse.Builder().body("trusted").build())
+        server.enqueue(MockResponse.Builder().body("must not be served").build())
+        val trusting = CYLHttpClient.Builder().engine(CYLCurlEngine(root.certificatePem().toByteArray())).build()
+        val other = HeldCertificate.Builder().certificateAuthority(0).build()
+        val distrusting = CYLHttpClient.Builder().engine(CYLCurlEngine(other.certificatePem().toByteArray())).build()
+        val https = server.url("/tls").toString()
+
+        assertEquals("trusted", trusting.newCall(CYLRequest.Builder().url(https).build()).execute().body.string())
+        try {
+            distrusting.newCall(CYLRequest.Builder().url(https).build()).execute()
+            fail("the second CA does not trust the server: the open connection must not be reused")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message!!.startsWith("curl error 60"))
+        }
+    }
+
+    @Test
+    fun aDifferentHostMappingDoesNotReuseAConnectionToTheOtherAddress() {
+        requireNative()
+        val root = HeldCertificate.Builder().certificateAuthority(0).build()
+        val leaf = HeldCertificate.Builder().addSubjectAlternativeName("api.cyl.test").signedBy(root).build()
+        val sockets = HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory()
+        server.useHttps(sockets)
+        val ipv4 = java.net.InetAddress.getByName("127.0.0.1")
+        val ipv6 = java.net.InetAddress.getByName("::1")
+        server.close()
+        val first = MockWebServer().apply { useHttps(sockets); start(ipv4, 0) }
+        val second = MockWebServer()
+        try {
+            second.useHttps(sockets)
+            second.start(ipv6, first.port)
+        } catch (e: IOException) {
+            first.close()
+            assumeTrue("no IPv6 loopback with the same port: ${e.message}", false)
+        }
+        try {
+            first.enqueue(MockResponse.Builder().body("first").build())
+            second.enqueue(MockResponse.Builder().body("second").build())
+            val ca = root.certificatePem().toByteArray()
+            val toFirst = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "127.0.0.1"))).build()
+            val toSecond = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "::1"))).build()
+            val https = "https://api.cyl.test:${first.port}/dns"
+
+            assertEquals("first", toFirst.newCall(CYLRequest.Builder().url(https).build()).execute().body.string())
+            assertEquals("second", toSecond.newCall(CYLRequest.Builder().url(https).build()).execute().body.string())
+        } finally {
+            first.close()
+            second.close()
+        }
+    }
+
+    @Test
     fun untrustedCertificateFails() {
         requireNative()
         val leaf = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
@@ -234,6 +327,35 @@ class CYLCurlEngineTest {
             fail("expected a certificate error")
         } catch (e: IOException) {
             assertTrue(e.message, e.message!!.startsWith("curl error 60"))
+        }
+    }
+
+    @Test
+    fun manyConcurrentCallsGetTheirOwnAnswerWhileOthersAreCanceled() {
+        requireNative()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().body(request.url.encodedPath).build()
+        }
+        val count = 48
+        val results = List(count) { CompletableFuture<String>() }
+        val calls = List(count) { client.newCall(CYLRequest.Builder().url(url("/p$it")).build()) }
+        calls.forEachIndexed { index, call ->
+            call.enqueue(object : CYLCallback {
+                override fun onFailure(call: CYLCall, e: IOException) { results[index].completeExceptionally(e) }
+                override fun onResponse(call: CYLCall, response: CYLResponse) { results[index].complete(response.body.string()) }
+            })
+        }
+        calls.filterIndexed { index, _ -> index % 4 == 3 }.forEach { it.cancel() }
+
+        for (index in 0 until count) {
+            val outcome = runCatching { results[index].get(20, TimeUnit.SECONDS) }
+            if (index % 4 == 3) {
+                // A canceled call may fail or, if it was already done, answer: never with another call's body.
+                outcome.onSuccess { assertEquals("/p$index", it) }
+            } else {
+                assertEquals("/p$index", outcome.getOrThrow())
+            }
         }
     }
 

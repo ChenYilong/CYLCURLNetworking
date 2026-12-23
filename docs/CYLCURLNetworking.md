@@ -70,12 +70,14 @@ AF.request(url, headers: [.connectTo(host: "api.example.com", ip: "2001:db8::1",
 | `uploadProgress`, `downloadProgress`, `cancel` | 一致，已测 / same, tested | 压缩响应没有总长度 / no total for compressed bodies |
 | `RequestInterceptor`, `RetryPolicy`, `Redirector` | 一致，已测 / same, tested | `Interceptor` 不含闭包式适配器 / no closure adapters |
 | Cookie | 使用 `HTTPCookieStorage`，已测 / tested | |
-| `Session(configuration:)` | **类型不同** / different type | `SessionConfiguration`：超时、附加头、Cookie / timeout, extra headers, cookies |
+| `Session(configuration:)` | **类型不同** / different type | `SessionConfiguration`：超时、附加头、Cookie、`engine` / timeout, extra headers, cookies, `engine` |
 | `ServerTrustManager`（证书锁定） | **不支持 / unsupported** | 证书按系统信任库校验，不能锁定 / system trust only, no pinning |
 | HTTP 缓存、`cacheResponse` | 不支持 / unsupported | |
 | `URLCredential` 认证挑战 | 不支持 / unsupported | 只有 Basic：`authenticate(username:password:)` |
 | 流式请求、WebSocket、后台下载、`metrics`, `EventMonitor`, `NetworkReachabilityManager` | 不支持 / unsupported | |
 | `cURLDescription`, `suspend` / `resume`, `request.task` | 不支持 / unsupported | |
+
+**Engine (`SessionConfiguration.engine`) / 引擎：** `.cronet` is the default and nothing changes for existing apps; `.libcurl` is opt-in per `Session` (`var configuration = SessionConfiguration(); configuration.engine = .libcurl`). `.libcurl` sends through CYLCurl, so it needs the package trait `libcurl` (on by default; without it a request fails with `NSURLErrorUnsupportedURL`), and it follows what the app set with `CYLNetworkEngine.configure(_:)` (host mapping, CA file, pinning, proxy), also when it is called after the first request. Redirects, cookies, retries, validation and progress stay in `Request`, so they behave the same on both engines. Differences: per-request `resolve` / `connectTo` headers are Cronet-only (with libcurl such a request fails with `NSURLErrorUnsupportedURL`; use the engine-wide mapping), `URLError.chromiumErrorCode` is nil, there is no HTTP/3 with libcurl on iOS (Secure Transport has no QUIC). Cookies are read from and written to the session's `httpCookieStorage` only, as with Cronet (`HTTPCookieStorage.shared` is not touched unless the session uses it). The libcurl library is linked into `CYLCURLNetworking` while the trait is on. Decision: the owner chose option A on PR 29 (default stays Cronet, libcurl opt-in). / 默认 `.cronet`，现有 App 不受影响；`.libcurl` 按 `Session` 主动选择，经 CYLCurl 发送，需要 `libcurl` trait（默认开启），并沿用 `CYLNetworkEngine.configure(_:)` 的设置。重定向、Cookie、重试、校验与进度仍由 `Request` 处理。差异：单请求的 `resolve` / `connectTo` 头只对 Cronet 有效；iOS 上 libcurl 没有 HTTP/3。所有者在 PR 29 选择方案 A。
 
 ## 错误 / Errors
 

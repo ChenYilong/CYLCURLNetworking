@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 import { util } from '@kit.ArkTS';
 import { CylHeaders, CylHeadersBuilder } from './CylHeaders';
 
@@ -18,7 +17,7 @@ export class CylRequestBody {
       const encoded: Uint8Array = new util.TextEncoder().encodeInto(content);
       const copy = new Uint8Array(encoded.byteLength);
       copy.set(encoded);
-      return new CylRequestBody(contentType, copy.buffer);
+      return new CylRequestBody(contentType, copy.buffer as ArrayBuffer);
     }
     return new CylRequestBody(contentType, content);
   }
@@ -30,12 +29,15 @@ export class CylRequest {
   readonly method: string;
   /** The request's own headers, with `Content-Type` from `body` added when absent. */
   readonly headers: CylHeaders;
+  /** The headers the request set itself: `newBuilder` starts from these, so a new body brings its own `Content-Type`. */
+  readonly ownHeaders: CylHeaders;
   readonly body: CylRequestBody | undefined;
 
   constructor(url: string, method: string, headers: CylHeaders, body?: CylRequestBody) {
     this.url = url;
     this.method = method;
     this.body = body;
+    this.ownHeaders = headers;
     const type = body === undefined ? undefined : body.contentType;
     if (type === undefined || headers.get('Content-Type') !== undefined) {
       this.headers = headers;
@@ -68,7 +70,7 @@ export class CylRequestBuilder {
       this.urlValue = request.url;
       this.methodValue = request.method;
       this.bodyValue = request.body;
-      this.headersValue = request.headers.newBuilder();
+      this.headersValue = request.ownHeaders.newBuilder();
     }
   }
 

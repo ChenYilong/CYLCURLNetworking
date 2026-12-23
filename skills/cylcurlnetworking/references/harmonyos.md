@@ -17,7 +17,7 @@ const r = await CylCronet.request('https://api.example.com/ping');
 CylCronet.setHostMappings({ 'api.example.com': '203.0.113.11' });
 ```
 
-- `start` and `setHostMappings` are synchronous.
+- `start` and `setHostMappings` are synchronous; both throw for a bad host mapping (from the next release).
 - Mapping rules are fixed to port 443.
 - `setHostMappings` closes the old session at once, which may cancel requests in flight.
 - `enableQuic`, `enableHttp2` and `enableBrotli` have no effect.

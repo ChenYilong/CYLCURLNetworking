@@ -1,0 +1,30 @@
+#!/bin/bash
+# Runs the libcurl engine tests (CYLCurlTests) on an iOS simulator against the local server, not the internet.
+# Usage: scripts/verify-ios/unit.sh <booted simulator UDID> [<more xcodebuild arguments>]. Env CYL_TEST_PORT (8080).
+set -euo pipefail
+udid=${1:?simulator UDID}
+shift
+port=${CYL_TEST_PORT:-8080}
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d /tmp/cylverify.XXXXXX)
+rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
+
+# TLS server for the custom CA and pinning tests: a throwaway root, read by the tests from the work folder.
+(cd "$work" && "$here/make-cert.sh" && openssl x509 -in leaf.pem -pubkey -noout > leaf.pub)
+
+python3 -I "$here/httpbin.py" "$port" &
+server=$!
+python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/server.log" &
+tls=$!
+trap 'kill $server $tls 2>/dev/null' EXIT
+sleep 1
+kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null || { echo "a local server did not start: is port $port or 18443 taken?"; exit 1; }
+
+cd "$work/repo"
+status=0
+TEST_RUNNER_CYL_TEST_EXAMPLE="http://localhost:$port/" TEST_RUNNER_CYL_TEST_HTTPBIN="http://localhost:$port/" TEST_RUNNER_CYL_TEST_TLS_DIR="$work" \
+  xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -derivedDataPath "$work/dd" \
+  -only-testing:CYLCurlTests -only-testing:CYLSessionEngineTests "$@" > "$work/test.log" 2>&1 || status=$?
+grep -E "RESULT|WARNING: ThreadSanitizer|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
+echo "work folder: $work (xcodebuild exit $status)"
+exit $status

@@ -15,7 +15,7 @@ for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy cyl-c
     name=${file##*/}
     cp "$file" "$work/bundle/$path/"
     cp "$file.md5" "$file.sha1" "$work/bundle/$path/"
-    if [ "${2:-}" != --bundle-only ]; then
+    if [[ "${2:-}" != --bundle-only ]]; then
       if [[ -n "${SIGNING_PASSWORD:-}" ]]; then
         printf '%s' "$SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
           --armor --detach-sign --output "$work/bundle/$path/$name.asc" "$work/bundle/$path/$name"
@@ -27,7 +27,7 @@ for artifact in cyl-curl-networking-cronet cyl-curl-networking-local-proxy cyl-c
 done
 (cd "$work/bundle" && zip -qr "../bundle.zip" io)
 echo "bundle: $work/bundle.zip"
-[ "${2:-}" != --bundle-only ] || { unzip -l "$work/bundle.zip" | tail -1; exit 0; }
+[[ "${2:-}" != --bundle-only ]] || { unzip -l "$work/bundle.zip" | tail -1; exit 0; }
 token=$(printf '%s:%s' "${MAVEN_CENTRAL_USERNAME:?}" "${MAVEN_CENTRAL_PASSWORD:?}" | base64)
 printf 'header = "Authorization: Bearer %s"\n' "$token" |
   curl --fail -sS -K - -F "bundle=@$work/bundle.zip" \

@@ -26,7 +26,8 @@ public class Request {
     private var redirectHandler: RedirectHandler?
     private var credential: HTTPHeader?
 
-    private var task: CYLCronetTask?
+    /// Cancels the attempt that is running.
+    private var cancelTask: (() -> Void)?
     private var attempt = 0
     private var redirects = 0
     private var finished = false
@@ -74,7 +75,7 @@ public class Request {
         queue.async {
             guard !self.finished else { return }
             self.attempt += 1
-            self.task?.cancel()
+            self.cancelTask?()
             self.end(.explicitlyCancelled)
         }
         return self
@@ -160,9 +161,17 @@ public class Request {
         guard let url = urlRequest.url else { return complete(.invalidURL(url: "")) }
         let headers = CYLHop.headers(of: urlRequest, cookies: cookieStorage)
         do {
-            task = try CYLCronet.stream(url: url.absoluteString, method: urlRequest.httpMethod ?? "GET",
-                                        headers: headers, body: Request.body(of: urlRequest),
-                                        idleTimeout: urlRequest.timeoutInterval, events: events(for: attempt, url: url))
+            switch session.configuration.engine {
+            case .cronet:
+                let task = try CYLCronet.stream(url: url.absoluteString, method: urlRequest.httpMethod ?? "GET",
+                                                headers: headers, body: Request.body(of: urlRequest),
+                                                idleTimeout: urlRequest.timeoutInterval,
+                                                events: events(for: attempt, url: url))
+                cancelTask = { task.cancel() }
+            case .libcurl:
+                cancelTask = try Request.sendWithCurl(urlRequest, headers: headers,
+                                                      events: events(for: attempt, url: url))
+            }
         } catch {
             complete(.sessionTaskFailed(error: CYLErrors.urlError(error, url: url)))
         }
@@ -208,7 +217,7 @@ public class Request {
             try receive(data)
         } catch {
             attempt += 1
-            task?.cancel()
+            cancelTask?()
             return complete(.sessionTaskFailed(error: error))
         }
         report(downloadProgress, downloadProgress.completedUnitCount + Int64(data.count),
@@ -298,10 +307,31 @@ public class Request {
     private func end(_ failure: AFError?) {
         finished = true
         error = failure
-        task = nil
+        cancelTask = nil
         finalize()
         handlers.forEach { $0() }
         handlers = []
+    }
+
+    /// The libcurl engine (`SessionConfiguration.engine`), when the `libcurl` trait built it in.
+    private static func sendWithCurl(_ urlRequest: URLRequest, headers: [String: String],
+                                     events: CYLExchangeEvents) throws -> () -> Void {
+        #if libcurl
+        var curlRequest = urlRequest
+        curlRequest.allHTTPHeaderFields = headers
+        // Cronet takes these two headers as mapping rules. libcurl has the engine-wide mapping (`CYLNetworkEngine.configure`);
+        // sending them on would also tell the server the address.
+        for name in [CYLSNI.resolveHeader, CYLSNI.connectToHeader]
+        where curlRequest.value(forHTTPHeaderField: name) != nil {
+            throw URLError(.unsupportedURL, userInfo: [
+                NSLocalizedDescriptionKey: "The `\(name)` header is applied by the Cronet engine only; with libcurl use the engine-wide host mapping."])
+        }
+        curlRequest.httpBody = body(of: urlRequest)
+        return CYLCurlTransport.shared.start(curlRequest, events: events)
+        #else
+        throw URLError(.unsupportedURL, userInfo: [
+            NSLocalizedDescriptionKey: "The libcurl engine is not built in: enable the package trait \"libcurl\"."])
+        #endif
     }
 
     /// `URLRequestConvertible` may give the body as a stream.
