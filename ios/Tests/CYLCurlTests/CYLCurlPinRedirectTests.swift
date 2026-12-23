@@ -39,7 +39,9 @@ final class CYLCurlPinRedirectTests: XCTestCase {
     }
 
     func testPinRefusesAnotherKeyAfterARedirectOverAPooledConnection() throws {
-        XCTAssertEqual(status("https://localhost:19446/hello", try client(pinned: false)), 200)
+        // Built outside the assertions: inside one, the skip of `client` would count as a failure.
+        let unpinned = try client(pinned: false)
+        XCTAssertEqual(status("https://localhost:19446/hello", unpinned), 200)
         let answer = status("https://localhost:19443/to/localhost:19446", try client(pinned: true))
         XCTAssertEqual(answer, NSURLErrorServerCertificateUntrusted)
     }
@@ -48,7 +50,8 @@ final class CYLCurlPinRedirectTests: XCTestCase {
         let pinned = try client(pinned: true)
         XCTAssertEqual(status("https://localhost:19443/to/127.0.0.1:19443", pinned), 200)
         // And over the connection an unpinned client left behind.
-        XCTAssertEqual(status("https://localhost:19447/hello", try client(pinned: false)), 200)
+        let unpinned = try client(pinned: false)
+        XCTAssertEqual(status("https://localhost:19447/hello", unpinned), 200)
         XCTAssertEqual(status("https://localhost:19443/to/localhost:19447", pinned), 200)
     }
 }
