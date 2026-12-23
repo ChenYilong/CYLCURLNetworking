@@ -3,7 +3,7 @@
 # Compiles and packages the HarmonyOS HARs (cyl_cronet, and cyl_curl when Binaries/harmonyos/libcurl exists) in a throwaway
 # DevEco project. With an hdc target, also runs the shared engine tests (RCP, libcurl) on that emulator or device against
 # scripts/verify-ios/server.py on ports 18443 and 18444, httpbin.py (plain HTTP, the 303 case) on 18445 and stall.py (servers that
-# stall) on 18447 and 18448 (httpbin.py also takes 18446).
+# stall) on 18447 to 18449 (httpbin.py also takes 18446).
 # Usage: scripts/verify-harmonyos/run.sh [<hdc target>]   (needs DevEco Studio; DEVECO overrides its Contents folder)
 # Windows (Git Bash): the same file; DEVECO is the DevEco Studio folder (C:/Program Files/Huawei/DevEco Studio), python3 must be
 # a real Python (or PYTHON names one), and MSYS2_ARG_CONV_EXCL=/CN= keeps make-cert.sh's openssl subject. Needs an LF checkout.
@@ -97,12 +97,12 @@ done
 # Plain HTTP, loopback only: its /redirect-code answers any status.
 "$python" -I "$repo/scripts/verify-ios/httpbin.py" 18445 &
 server_pids+=($!)
-"$python" -I "$here/stall.py" 18447 &
+"$python" -I "$here/stall.py" 18447 "$work/certs/leaf.pem" "$work/certs/leaf.key" &
 server_pids+=($!)
 # shellcheck disable=SC2329  # called by the EXIT trap
 cleanup() {
   kill "${server_pids[@]}" 2>/dev/null || true
-  for port in 18443 18444 18445 18447 18448; do "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true; done
+  for port in 18443 18444 18445 18447 18448 18449; do "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true; done
   # Unverified whether `fport rm` also removes an `rport` mapping: anything left over is listed here.
   echo "-- hdc fport ls after cleanup --"; "$hdc" -t "$target" fport ls 2>/dev/null || true
   "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
@@ -185,7 +185,7 @@ for m in "${modules[@]}"; do
   "$hdc" -t "$target" install -r "$hap" || { status=1; continue; }
   # Forward just before the tests: a forward set before the build did not serve them. Remove first: a second one resets connections.
   if [[ -z "${CYL_SERVER_IP:-}" ]]; then
-    for port in 18443 18444 18445 18447 18448; do
+    for port in 18443 18444 18445 18447 18448 18449; do
       "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true
       "$hdc" -t "$target" rport "tcp:$port" "tcp:$port"
     done
@@ -195,6 +195,11 @@ for m in "${modules[@]}"; do
   grep -E '^OHOS_REPORT_(RESULT|CODE)' "$work/$m.test.log" || true
   grep -q 'Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" || status=1
 done
+if [[ -n "${CYL_SERVER_IP:-}" ]]; then
+  # httpbin.py and stall.py listen on loopback only; these tests return early, which hypium counts as passed.
+  echo "-- NOT RUN with CYL_SERVER_IP (no assertion ran) --"
+  awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] } /SERVER_IP !== .127\.0\.0\.1./ { print name }' "$here/CurlList.test.ets"
+fi
 echo "-- server logs (count of each line) --"
 sort "$work"/server-*.log | uniq -c
 if grep -q LEAK "$work"/server-*.log; then echo "LEAK found in a server log"; status=1; fi

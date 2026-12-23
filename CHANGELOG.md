@@ -10,6 +10,8 @@
   **[CN]** Android libcurl：新增 32 位 `x86` 库（CI 的 API 30 x86 模拟器已测试）。鸿蒙 libcurl 引擎按版本依赖 `cyl-curl-networking`，发布为 `cyl-curl-networking-engine-curl-<version>.har`，仅在设置 `CYL_RELEASE_CURL_HAR=1` 时附到发布中。
 - **[EN]** Android and HarmonyOS libcurl 8.24.0 (CVE-2026-92392); a DELETE or custom method becomes GET after a 303; libcurl read timeout `readTimeoutMillis` (default 60 s, 0 off); with `http3 = true` a host with an unreachable IPv6 address can end up on HTTP/2.
   **[CN]** Android 与鸿蒙的 libcurl 升级到 8.24.0（CVE-2026-92392）；DELETE 或自定义方法收到 303 后改为 GET；libcurl 读超时 `readTimeoutMillis`（默认 60 秒，0 为关闭）；`http3 = true` 时，主机的 IPv6 地址不可达，请求可能落到 HTTP/2。
+- **[EN]** Android and HarmonyOS libcurl: cancel and `callTimeout` also stop a request during DNS, connect or the TLS handshake; the read timeout counts from the last byte sent or received once connected, and stops while a dead connection is replaced; a response of 2 GiB or more fails; both engines keep connections in a pool of at most 8 handles, 5 connections each; a host that would be read differently by curl (a backslash in the authority, or a non-ASCII host that maps to a URL delimiter) is refused; the libraries speak only HTTP and HTTPS and are built with OpenSSL 3.5.10 (CVE-2026-120664 and CVE-2026-95690 are still open, fixed in 3.5.11) and nghttp2 1.71.0.
+  **[CN]** Android 与鸿蒙 libcurl：DNS、建连与 TLS 握手阶段也可取消与超时（`callTimeout`）；读超时从连接就绪后最后一次收发数据起计，更换失效连接期间暂停；响应达到 2 GiB 时失败；两个引擎都在最多 8 个 handle 的池中保留连接，每个最多 5 条；curl 会另作解读的主机名（权限部分含反斜杠，或非 ASCII 主机名映射出 URL 分隔符）会被拒绝；库只支持 HTTP 与 HTTPS，使用 OpenSSL 3.5.10（CVE-2026-120664 与 CVE-2026-95690 仍未修复，修复在 3.5.11）与 nghttp2 1.71.0。
 - **[EN]** Android libcurl engine: connections are reused across requests (a pool of idle libcurl handles; one thread owns a handle at a time); a different CA, certificate check or host mapping never reuses a connection.
   **[CN]** Android libcurl 引擎：跨请求复用连接（空闲 libcurl handle 池；同一时刻一个线程拥有一个 handle）；CA、证书校验或域名映射不同则不复用。
 - **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same
@@ -79,7 +81,7 @@
   **[CN]** 鸿蒙：`setHostMappings` 与两个引擎的 `hostMappings` 对空主机名、`host:port`、带端口/方括号/区域 ID（`%`）的地址会抛错，与 Android libcurl 引擎一致；libcurl 引擎在 307、308 跳转时保留 PUT、PATCH、DELETE 方法。
 - **[EN]** HarmonyOS: `CylHttpClient`, an OkHttp-style client whose engine is RCP (default) or libcurl
   (`cyl-curl-networking-engine-curl`) ([docs](docs/Network-Engines-HarmonyOS.md)). Compiles with DevEco; tested on an x86_64 emulator; arm64-v8a and real devices never ran.
-  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；可编译，尚未运行。
+  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；x86_64 模拟器测试通过，arm64-v8a 与真机未运行。
 
 ## 0.3.0 (2026-12-15)
 

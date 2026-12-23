@@ -136,6 +136,8 @@ class CYLCurlEngine @JvmOverloads constructor(
             val schemeEnd = url.indexOf("://") + 3
             val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
             val authority = url.substring(schemeEnd, authorityEnd)
+            // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
+            require('\\' !in authority) { "invalid host: $authority" }
             val at = authority.lastIndexOf('@')
             val hostPort = authority.substring(at + 1)
             val portAt = hostPort.lastIndexOf(':').takeIf { it > hostPort.lastIndexOf(']') } ?: -1

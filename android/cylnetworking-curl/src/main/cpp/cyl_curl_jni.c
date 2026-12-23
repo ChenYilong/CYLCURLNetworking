@@ -52,9 +52,20 @@ static size_t cyl_append(const char *chunk, size_t size, size_t count, void *use
     return length;
 }
 
+// ThrowNew and NewStringUTF take modified UTF-8 and abort on other bytes, and curl passes on raw bytes of a server's
+// Location header: each byte of 0x80 and above becomes '?'.
+static void cyl_ascii(char *text) {
+    for (; *text != '\0'; text++) {
+        if ((unsigned char) *text >= 0x80) *text = '?';
+    }
+}
+
 static void cyl_throw(JNIEnv *env, const char *message) {
+    char safe[CURL_ERROR_SIZE + 64];
+    snprintf(safe, sizeof safe, "%s", message);
+    cyl_ascii(safe);
     jclass type = (*env)->FindClass(env, "java/io/IOException");
-    if (type != NULL) (*env)->ThrowNew(env, type, message);
+    if (type != NULL) (*env)->ThrowNew(env, type, safe);
 }
 
 static jbyteArray cyl_bytes(JNIEnv *env, const cyl_buffer *buffer) {
@@ -82,6 +93,8 @@ static jobject cyl_integer(JNIEnv *env, long value) {
 #define CYL_POOL_MAX 8
 // A handle idle this long is closed (the age after which curl itself no longer reuses a connection).
 #define CYL_POOL_IDLE_SECONDS 118
+// Open connections a multi handle keeps (curl_easy_perform keeps 5; a multi handle of its own only 2 per transfer).
+#define CYL_MAX_CONNECTS 5L
 // The open connections belong to the multi handle that ran the transfer, so the two are pooled together.
 typedef struct {
     CURLM *multi;
@@ -139,6 +152,7 @@ static cyl_connection cyl_acquire(void) {
             cyl_close(connection);
             return (cyl_connection) {0};
         }
+        curl_multi_setopt(connection.multi, CURLMOPT_MAXCONNECTS, CYL_MAX_CONNECTS);
 #if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
         // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
         curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
@@ -173,6 +187,14 @@ typedef struct {
     int64_t last_byte_millis;
 } cyl_read_clock;
 
+// A new socket: curl connects again (a redirect, or a reused connection that was dead), so the read timeout stops
+// until that connection is ready.
+static int cyl_socket_opened(void *user, curl_socket_t socket, curlsocktype purpose) {
+    (void) socket; (void) purpose;
+    ((cyl_read_clock *) user)->connected = 0;
+    return CURL_SOCKOPT_OK;
+}
+
 static int cyl_connected(void *user, char *remote_ip, char *local_ip, int remote_port, int local_port) {
     (void) remote_ip; (void) local_ip; (void) remote_port; (void) local_port;
     cyl_read_clock *clock = user;
@@ -200,13 +222,25 @@ static int64_t cyl_read_time_left(cyl_read_clock *clock, const cyl_buffer *heade
     return clock->last_byte_millis + timeout_ms - now;
 }
 
+// Whether the pair may go back to the pool. Its multi handle owns the resolver threads, so one that is kept is never
+// joined by cancel and leaves no thread behind for every failed call. It is closed, with CURLMOPT_QUICK_EXIT, when a
+// lookup failed (the multi would answer the next request from that failure) or may still be running. curl records the
+// lookup time only for a new connection, so a reused one is recognised by the prerequest callback.
+static int cyl_keeps(CURL *easy, CURLcode result, int connected) {
+    curl_off_t lookup = 0;
+    curl_easy_getinfo(easy, CURLINFO_NAMELOOKUP_TIME_T, &lookup);
+    return result == CURLE_OK || (result != CURLE_COULDNT_RESOLVE_HOST && (connected || lookup > 0));
+}
+
 // curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
 // not stop DNS, connect or the TLS handshake. This loop looks at the flag on every turn and cancel wakes the poll.
-static CURLcode cyl_run(cyl_connection connection, cyl_handle *handle, const cyl_buffer *headers, char *error) {
+static CURLcode cyl_run(cyl_connection connection, cyl_handle *handle, const cyl_buffer *headers, char *error, int *keep) {
     if (atomic_load(&handle->canceled)) return CURLE_ABORTED_BY_CALLBACK;
     cyl_read_clock clock = {.easy = connection.easy};
     curl_easy_setopt(connection.easy, CURLOPT_PREREQFUNCTION, cyl_connected);
     curl_easy_setopt(connection.easy, CURLOPT_PREREQDATA, &clock);
+    curl_easy_setopt(connection.easy, CURLOPT_SOCKOPTFUNCTION, cyl_socket_opened);
+    curl_easy_setopt(connection.easy, CURLOPT_SOCKOPTDATA, &clock);
     if (curl_multi_add_handle(connection.multi, connection.easy) != CURLM_OK) return CURLE_FAILED_INIT;
     pthread_mutex_lock(&cyl_wake_lock);
     handle->multi = connection.multi;
@@ -238,6 +272,7 @@ static CURLcode cyl_run(cyl_connection connection, cyl_handle *handle, const cyl
     pthread_mutex_lock(&cyl_wake_lock);
     handle->multi = NULL;
     pthread_mutex_unlock(&cyl_wake_lock);
+    *keep = cyl_keeps(connection.easy, result, clock.connected);
     curl_multi_remove_handle(connection.multi, connection.easy);
     return result;
 }
@@ -400,7 +435,15 @@ static jobjectArray cyl_response(JNIEnv *env, CURL *curl, const char *url,
     // allocate is allowed (it would abort the process). So one at a time, and the large arrays last.
     if (!cyl_set(env, result, 0, cyl_integer(env, status))) return NULL;
     if (!cyl_set(env, result, 4, cyl_integer(env, version))) return NULL;
-    if (!cyl_set(env, result, 1, (*env)->NewStringUTF(env, final_url != NULL ? final_url : url))) return NULL;
+    char *shown_url = strdup(final_url != NULL ? final_url : url);
+    if (shown_url == NULL) {
+        cyl_throw(env, "out of memory");
+        return NULL;
+    }
+    cyl_ascii(shown_url);
+    const int url_set = cyl_set(env, result, 1, (*env)->NewStringUTF(env, shown_url));
+    free(shown_url);
+    if (!url_set) return NULL;
     if (!cyl_set(env, result, 2, cyl_bytes(env, headers))) return NULL;
     if (!cyl_set(env, result, 3, cyl_bytes(env, body))) return NULL;
     return result;
@@ -437,6 +480,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     jbyte *body_bytes = body != NULL ? (*env)->GetByteArrayElements(env, body, NULL) : NULL;
     jsize body_size = body != NULL ? (*env)->GetArrayLength(env, body) : 0;
     struct curl_slist *header_list = NULL;
+    int keep = 1; // Nothing ran yet, so the pair is as it came.
     // After an allocation failure the JVM has thrown OutOfMemoryError; give back what was taken and return.
     if (url_chars == NULL || method_chars == NULL || (body != NULL && body_bytes == NULL)) goto release;
     if (!cyl_string_list(env, headers, &header_list)) goto release;
@@ -450,7 +494,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &received_body);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_append);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &received_headers);
-    CURLcode code = cyl_run(connection, handle, &received_headers, error);
+    CURLcode code = cyl_run(connection, handle, &received_headers, error, &keep);
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");
     } else if (received_body.failed || received_headers.failed) {
@@ -462,7 +506,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     }
 
 release:
-    cyl_release(connection, result != NULL);
+    cyl_release(connection, keep);
     curl_slist_free_all(header_list);
     free(received_headers.data);
     free(received_body.data);

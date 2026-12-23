@@ -87,6 +87,15 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   in the URL and in `hostMappings`, into punycode: NFKC, lower case and the ideographic full stop as a label separator,
   `ß` kept. This matches UTS #46 nontransitional (the Android engine) for the usual spellings, not the whole mapping table.
   [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode（NFKC、小写、句号 `。` 分隔标签、保留 `ß`），常见写法与 Android 引擎一致，并非完整映射表。
+- [EN] Refused with `invalid host`: a backslash in a URL's authority, and a non-ASCII host that the mapping turns into an
+  empty label or into something with a URL delimiter, a space or a control character (`U+FF0F` becomes `/`, `U+FF20` `@`).
+  [CN] 以下情况报 `invalid host`：URL 权限部分含反斜杠；非 ASCII 主机名映射后出现空标签、URL 分隔符、空格或控制字符（`U+FF0F` 变为 `/`，`U+FF20` 变为 `@`）。
+- [EN] Connections: a pool of at most 8 idle handles with at most 5 open connections each, as on Android; one idle for
+  more than 118 s is closed by the next request. A failed or cancelled request leaves its handle in the pool, unless a DNS
+  lookup failed or had not finished.
+  [CN] 连接复用：与 Android 相同，最多 8 个空闲 handle，每个最多 5 条连接；空闲超过 118 秒的由下一个请求关闭。请求失败或取消后 handle 仍留在池中，DNS 查询失败或尚未完成时除外。
+- [EN] A response body or header block of 2 GiB or more fails the request.
+  [CN] 响应体或响应头达到 2 GiB 时请求失败。
 - [EN] Limit: each libcurl request runs on the runtime's shared async-work thread pool for its whole duration, so many slow
   requests at once can delay other modules' async work. A later version can run one `curl_multi` loop on its own thread.
   [CN] 限制：每个 libcurl 请求在运行时共享的异步线程池上执行，大量慢请求会拖慢其他模块的异步任务；以后可改为独立线程上的 `curl_multi`。
@@ -186,6 +195,7 @@ Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 - [ ] The same run on a Mac. / 在 Mac 上复跑。
 - [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 27/27 against that `x86_64`
   binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 27/27。
-- [ ] `host-check.sh` step 3 with the two new `curl-addon-test.mjs` cases (queued cancel, read timeout): no C++ compiler on the
-  Windows machine; steps 1 and 2 passed. / 第 3 步（含两个新用例）未运行。
+- [x] `host-check.sh` step 3 (`curl-addon-test.mjs`, with the queued cancel and read timeout cases) passed 14/14 in CI on
+  Ubuntu with the runner's own libcurl; the Windows machine has no host C++ toolchain and ran steps 1 and 2.
+  / 第 3 步在 CI 的 Ubuntu 上用系统自带 libcurl 通过 14/14。
 - [ ] A real device (arm64-v8a). / 真机。

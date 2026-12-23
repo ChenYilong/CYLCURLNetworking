@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -111,6 +112,94 @@ size_t Append(char *chunk, size_t size, size_t count, void *user) {
     return size * count;
 }
 
+// Idle easy handles with the multi handle that ran them, which owns their open connections and resolver threads. The
+// same pool and limits as cyl_curl_jni.c: at most 8 pairs, one idle for more than 118 s is closed, 5 connections each.
+struct Connection {
+    CURLM *multi = nullptr;
+    CURL *easy = nullptr;
+    time_t released = 0;
+};
+
+constexpr size_t kPoolMax = 8;
+constexpr time_t kPoolIdleSeconds = 118;
+constexpr long kMaxConnects = 5;
+
+time_t Uptime() {
+    struct timespec now = {0, 0};
+#ifdef CLOCK_BOOTTIME
+    clock_gettime(CLOCK_BOOTTIME, &now); // Counts the time the device sleeps.
+#else
+    clock_gettime(CLOCK_MONOTONIC, &now); // host-check.sh on a Mac.
+#endif
+    return now.tv_sec;
+}
+
+void Close(const Connection &connection) {
+    if (connection.easy != nullptr) curl_easy_cleanup(connection.easy);
+    if (connection.multi != nullptr) curl_multi_cleanup(connection.multi);
+}
+
+class Pool {
+public:
+    // Both members are nullptr when a new pair could not be made.
+    Connection Acquire() {
+        Connection connection;
+        std::vector<Connection> expired;
+        {
+            std::scoped_lock lock(mutex_);
+            const time_t now = Uptime();
+            std::vector<Connection> kept;
+            for (const Connection &idle : idle_) {
+                (now - idle.released > kPoolIdleSeconds ? expired : kept).push_back(idle);
+            }
+            if (!kept.empty()) {
+                connection = kept.back();
+                kept.pop_back();
+            }
+            idle_.swap(kept);
+        }
+        for (const Connection &old : expired) Close(old); // Closing can block, so outside the lock.
+        if (connection.easy == nullptr) {
+            connection.multi = curl_multi_init();
+            connection.easy = curl_easy_init();
+            if (connection.multi == nullptr || connection.easy == nullptr) {
+                Close(connection);
+                return Connection{};
+            }
+            curl_multi_setopt(connection.multi, CURLMOPT_MAXCONNECTS, kMaxConnects);
+#if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
+            // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
+            curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
+#endif
+        }
+        // For new handles and pooled ones alike: curl_easy_reset in Release clears it.
+        curl_easy_setopt(connection.easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
+        return connection;
+    }
+
+    void Release(Connection connection, bool keep) {
+        if (keep) {
+            curl_easy_reset(connection.easy); // clears the options; the multi handle keeps the open connections
+            connection.released = Uptime();
+            std::scoped_lock lock(mutex_);
+            if (idle_.size() < kPoolMax) {
+                idle_.push_back(connection);
+                return;
+            }
+        }
+        Close(connection);
+    }
+
+private:
+    std::mutex mutex_;
+    std::vector<Connection> idle_;
+};
+
+Pool &Connections() {
+    static Pool pool;
+    return pool;
+}
+
 // False when a line cannot be added: a shorter list would silently drop headers or host mappings.
 bool AppendAll(const std::vector<std::string> &lines, struct curl_slist **list) {
     for (const std::string &line : lines) {
@@ -130,6 +219,13 @@ struct ReadClock {
     curl_off_t bytes = 0;
     std::chrono::steady_clock::time_point last_byte;
 };
+
+// A new socket: curl connects again (a redirect, or a reused connection that was dead), so the read timeout stops
+// until that connection is ready.
+int SocketOpened(void *user, curl_socket_t, curlsocktype) {
+    static_cast<ReadClock *>(user)->connected = false;
+    return CURL_SOCKOPT_OK;
+}
 
 int Connected(void *user, char *, char *, int, int) {
     auto *clock = static_cast<ReadClock *>(user);
@@ -158,14 +254,28 @@ long ReadTimeLeft(ReadClock *clock, const std::string &headers, long timeout_ms)
     return timeout_ms - static_cast<long>(idle);
 }
 
+// Whether the pair may go back to the pool (the rule of cyl_keeps in cyl_curl_jni.c): a kept multi handle is never
+// joined by cancel and leaves no thread behind for every failed call; it is closed when a lookup failed or may still be
+// running.
+bool Keeps(CURL *curl, CURLcode result, bool connected) {
+    curl_off_t lookup = 0;
+    curl_easy_getinfo(curl, CURLINFO_NAMELOOKUP_TIME_T, &lookup);
+    return result == CURLE_OK || (result != CURLE_COULDNT_RESOLVE_HOST && (connected || lookup > 0));
+}
+
 // curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
 // not stop DNS, connect or the TLS handshake. This loop looks at the flag on every turn and cancel wakes the poll.
-CURLcode Run(CURLM *multi, CURL *curl, Task *task, long read_timeout_ms, const std::string &headers, char *error) {
+CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, const std::string &headers, char *error,
+             bool *keep) {
+    CURLM *const multi = connection.multi;
+    CURL *const curl = connection.easy;
     if (task->canceled.load()) return CURLE_ABORTED_BY_CALLBACK;
     ReadClock clock;
     clock.curl = curl;
     curl_easy_setopt(curl, CURLOPT_PREREQFUNCTION, Connected);
     curl_easy_setopt(curl, CURLOPT_PREREQDATA, &clock);
+    curl_easy_setopt(curl, CURLOPT_SOCKOPTFUNCTION, SocketOpened);
+    curl_easy_setopt(curl, CURLOPT_SOCKOPTDATA, &clock);
     if (curl_multi_add_handle(multi, curl) != CURLM_OK) return CURLE_FAILED_INIT;
     {
         std::scoped_lock lock(task->wake_mutex);
@@ -198,6 +308,7 @@ CURLcode Run(CURLM *multi, CURL *curl, Task *task, long read_timeout_ms, const s
         std::scoped_lock lock(task->wake_mutex);
         task->multi = nullptr;
     }
+    *keep = Keeps(curl, result, clock.connected);
     curl_multi_remove_handle(multi, curl);
     return result;
 }
@@ -209,18 +320,18 @@ void Perform(Call *call) {
         response.error = "Canceled";
         return;
     }
-    CURL *curl = curl_easy_init();
+    const Connection connection = Connections().Acquire();
+    CURL *curl = connection.easy;
     if (curl == nullptr) {
-        response.error = "curl_easy_init failed";
+        response.error = "curl init failed";
         return;
     }
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     std::array<char, CURL_ERROR_SIZE> error{};
     struct curl_slist *header_list = nullptr;
     struct curl_slist *connect_to_list = nullptr;
     if (!AppendAll(request.headers, &header_list) || !AppendAll(request.connect_to, &connect_to_list)) {
         response.error = "out of memory";
-        curl_easy_cleanup(curl);
+        Connections().Release(connection, true); // Nothing ran on it.
         curl_slist_free_all(header_list);
         curl_slist_free_all(connect_to_list);
         return;
@@ -268,20 +379,9 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, Append);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response.headers);
 
-    CURLM *multi = curl_multi_init();
-    if (multi == nullptr) {
-        response.error = "curl_multi_init failed";
-        curl_easy_cleanup(curl);
-        curl_slist_free_all(header_list);
-        curl_slist_free_all(connect_to_list);
-        return;
-    }
-#if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
-    // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
-    curl_multi_setopt(multi, CURLMOPT_QUICK_EXIT, 1L);
-#endif
+    bool keep = true;
     if (const CURLcode code =
-            Run(multi, curl, call->task.get(), request.read_timeout_ms, response.headers, error.data());
+            Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
         code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
@@ -295,8 +395,8 @@ void Perform(Call *call) {
         response.final_url = final_url != nullptr ? final_url : request.url;
         response.ok = true;
     }
-    curl_easy_cleanup(curl);
-    curl_multi_cleanup(multi);
+    // The handle still points into this frame and the two lists until it is reset or closed, and it runs nothing before.
+    Connections().Release(connection, keep);
     curl_slist_free_all(header_list);
     curl_slist_free_all(connect_to_list);
 }

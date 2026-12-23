@@ -11,9 +11,11 @@ import mockwebserver3.RecordedRequest
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.InetAddress
@@ -21,6 +23,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 
 /**
@@ -143,7 +146,8 @@ class CurlBridgeVerifyTest {
     }
 
     // A listening socket that never answers: TCP connects, the TLS handshake never ends.
-    private fun silentServer() = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+    private fun silentServer() =
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 } // bounds accept()
 
     private fun millisSince(started: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
 
@@ -172,6 +176,7 @@ class CurlBridgeVerifyTest {
             var failure: Throwable? = null
             val worker = thread { failure = runCatching { call.execute() }.exceptionOrNull() }
             server.accept().use { socket ->
+                socket.soTimeout = 10_000
                 socket.getInputStream().read() // the ClientHello: the handshake is under way
                 val started = System.nanoTime()
                 call.cancel()
@@ -189,8 +194,9 @@ class CurlBridgeVerifyTest {
             val writer = thread {
                 runCatching {
                     accepted = server.accept().also {
+                        it.soTimeout = 10_000
                         it.getInputStream().read(ByteArray(4096))
-                        it.getOutputStream().write(answer.toByteArray())
+                        it.getOutputStream().write(answer.toByteArray(Charsets.ISO_8859_1))
                     }
                 }
             }
@@ -233,14 +239,125 @@ class CurlBridgeVerifyTest {
         }
     }
 
+    @Test
+    fun threeHostsInTurnKeepTheirConnections() {
+        val servers = List(3) { answering { body("ok") } }
+        try {
+            val client = client(CYLCurlEngine())
+            fun round() = servers.forEach {
+                assertEquals("ok", client.get("http://127.0.0.1:${it.port}/").body.string())
+                Thread.sleep(1_200) // curl's own limit of 2 connections spares those younger than 1 s
+            }
+            round()
+            round()
+            for (server in servers) {
+                val first = server.takeRequest()
+                val second = server.takeRequest()
+                assertEquals("a host lost its connection", first.connectionIndex, second.connectionIndex)
+            }
+        } finally {
+            servers.forEach { it.close() }
+        }
+    }
+
+    private fun threads() = File("/proc/self/task").list().orEmpty().size
+
+    @Test
+    fun refusedCallsLeaveNoThreads() {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val client = client(CYLCurlEngine())
+        val before = threads()
+        repeat(100) {
+            try {
+                client.get("http://localhost:$port/") // a name, so curl resolves it on a thread
+                fail("nothing listens on the port")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 7"))
+            }
+        }
+        val after = threads()
+        assertTrue("$before threads before, $after after", after - before < 20)
+    }
+
+    @Test
+    fun theReadTimeoutStopsWhileADeadConnectionIsReplaced() {
+        val certificate = certificate()
+        val factory = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory()
+        silentServer().use { server ->
+            fun tls(socket: Socket) = (factory.createSocket(socket, "localhost", socket.port, true) as SSLSocket)
+                .apply { useClientMode = false }
+            fun readRequest(socket: Socket) {
+                val input = socket.getInputStream()
+                var end = 0
+                while (end < 4) {
+                    val byte = input.read()
+                    if (byte < 0) throw IOException("closed")
+                    end = if (byte.toChar() == "\r\n\r\n"[end]) end + 1 else if (byte == '\r'.code) 1 else 0
+                }
+            }
+            fun answer(socket: Socket) = socket.getOutputStream().run {
+                write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
+                flush()
+            }
+            val writer = thread {
+                runCatching {
+                    server.accept().use { plain ->
+                        plain.soTimeout = 10_000
+                        val first = tls(plain)
+                        readRequest(first)
+                        answer(first)
+                        readRequest(first) // the second request arrives on it, and the connection dies
+                    }
+                    server.accept().use { plain ->
+                        plain.soTimeout = 10_000
+                        Thread.sleep(1_500) // longer than the read timeout, before the TLS handshake
+                        val second = tls(plain)
+                        readRequest(second)
+                        answer(second)
+                    }
+                }
+            }
+            val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 1000))
+            val url = "https://localhost:${server.localPort}/"
+            assertEquals("ok", client.get(url).body.string())
+            assertEquals("ok", client.get(url).body.string())
+            writer.join(5_000)
+        }
+    }
+
+    @Test
+    fun rawBytesInARedirectEndAsAnIOException() = stallingServer(
+        "HTTP/1.1 302 Found\r\nLocation: http://\u00f0\u009f\u0098\u0080.test/\r\nContent-Length: 0\r\n\r\n",
+    ) { port ->
+        try {
+            client(CYLCurlEngine()).get("http://127.0.0.1:$port/")
+            fail("the redirect host does not exist")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+            assertTrue(e.message, e.message.orEmpty().all { it.code < 128 })
+        }
+    }
+
+    @Test
+    fun aBackslashInTheAuthorityIsRefused() {
+        try {
+            client(CYLCurlEngine()).get("http://trusted.test\\@127.0.0.1:1/")
+            fail("curl got a URL it reads differently")
+        } catch (e: IllegalArgumentException) {
+            assertNotEquals(-1, e.message.orEmpty().indexOf("invalid host"))
+        }
+    }
+
     /** A body larger than the Java heap must end as OutOfMemoryError, not as an aborted process. */
     @Test
     fun aBodyLargerThanTheHeapThrows() {
         val size = Runtime.getRuntime().maxMemory() + 16 * 1024 * 1024
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 10_000
             val writer = thread {
                 runCatching {
                     server.accept().use { socket ->
+                        socket.soTimeout = 10_000
                         socket.getInputStream().read(ByteArray(4096))
                         val out = socket.getOutputStream()
                         out.write("HTTP/1.1 200 OK\r\nContent-Length: $size\r\nConnection: close\r\n\r\n".toByteArray())
