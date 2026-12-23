@@ -126,5 +126,5 @@ so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-part
   engines (GET, a 307 that keeps PUT, redirects on and off, gzip, 404, cancel, call timeout), libcurl HTTPDNS, and the
   system CAs read from `AndroidCAStore` (more than 100).
   [CN] 2026-12-21 在 API 35 arm64 模拟器（NDK 27.2.12479018）通过：三个引擎的共同用例（含 307 保留 PUT）、libcurl HTTPDNS、系统 CA 读取。
-- [x] [EN] Connection reuse for libcurl: one process-wide connection cache (a libcurl share handle); no `close()` API, idle connections expire. / libcurl 连接复用：进程内共用连接缓存，无 `close()`，空闲连接会过期。
+- [x] [EN] Connection reuse for libcurl: a pool of idle easy handles keeps their connections, and one thread owns a handle (and its connection cache) at a time, because libcurl does not support sharing a connection cache between threads that run together; no `close()` API, idle connections expire. / libcurl 连接复用：空闲 easy handle 池保留连接，同一时刻只有一个线程拥有某个 handle 及其连接缓存（libcurl 不支持多线程同时共享连接缓存）；无 `close()`，空闲连接会过期。
 - [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。

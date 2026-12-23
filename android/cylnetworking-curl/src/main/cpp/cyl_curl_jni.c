@@ -63,33 +63,41 @@ static jobject cyl_integer(JNIEnv *env, long value) {
     return (*env)->CallStaticObjectMethod(env, type, valueOf, (jint) value);
 }
 
-// [EN] One connection cache for every request, so a later request to the same host reuses an open connection. libcurl
-// only reuses a connection whose TLS settings (CA, verification), host mapping and proxy match the new request.
-// [CN] 所有请求共用一个连接缓存，之后访问同一主机的请求可复用已打开的连接；libcurl 只会复用 CA、校验设置、
-// 域名映射与代理都一致的连接。
-static CURLSH *cyl_share;
-static pthread_mutex_t cyl_share_locks[CURL_LOCK_DATA_LAST];
+// [EN] Idle easy handles keep their open connections. A request takes a handle from this pool (or makes one), so one thread
+// owns a handle and its connection cache at a time: libcurl does not support sharing a connection cache between threads
+// that run at the same time. libcurl only reuses a connection whose TLS settings (CA, verification), host mapping and
+// proxy match the new request. Only a handle that finished a request normally goes back.
+// [CN] 空闲的 easy handle 保留已打开的连接。请求从池中取一个 handle（没有则新建），同一时刻只有一个线程拥有该 handle 及其连接缓存
+// （libcurl 不支持多线程同时共享连接缓存）。libcurl 只会复用 CA、校验设置、域名映射与代理都一致的连接；只有正常完成请求的 handle 才放回池中。
+#define CYL_POOL_MAX 8
+static CURL *cyl_pool[CYL_POOL_MAX];
+static int cyl_pool_size;
+static pthread_mutex_t cyl_pool_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static void cyl_share_lock(CURL *curl, curl_lock_data data, curl_lock_access access, void *user) {
-    (void) curl; (void) access; (void) user;
-    pthread_mutex_lock(&cyl_share_locks[data]);
+static CURL *cyl_acquire(void) {
+    CURL *curl = NULL;
+    pthread_mutex_lock(&cyl_pool_lock);
+    if (cyl_pool_size > 0) curl = cyl_pool[--cyl_pool_size];
+    pthread_mutex_unlock(&cyl_pool_lock);
+    return curl != NULL ? curl : curl_easy_init();
 }
 
-static void cyl_share_unlock(CURL *curl, curl_lock_data data, void *user) {
-    (void) curl; (void) user;
-    pthread_mutex_unlock(&cyl_share_locks[data]);
+static void cyl_release(CURL *curl, int reusable) {
+    if (reusable) {
+        curl_easy_reset(curl); // clears the options, keeps the open connections
+        pthread_mutex_lock(&cyl_pool_lock);
+        if (cyl_pool_size < CYL_POOL_MAX) {
+            cyl_pool[cyl_pool_size++] = curl;
+            curl = NULL;
+        }
+        pthread_mutex_unlock(&cyl_pool_lock);
+    }
+    if (curl != NULL) curl_easy_cleanup(curl);
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void) vm; (void) reserved;
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    for (int i = 0; i < CURL_LOCK_DATA_LAST; i++) pthread_mutex_init(&cyl_share_locks[i], NULL);
-    cyl_share = curl_share_init(); // NULL: every request opens its own connection, as before.
-    if (cyl_share != NULL) {
-        curl_share_setopt(cyl_share, CURLSHOPT_LOCKFUNC, cyl_share_lock);
-        curl_share_setopt(cyl_share, CURLSHOPT_UNLOCKFUNC, cyl_share_unlock);
-        curl_share_setopt(cyl_share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
-    }
     return JNI_VERSION_1_6;
 }
 
@@ -178,7 +186,6 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
 
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    if (cyl_share != NULL) curl_easy_setopt(curl, CURLOPT_SHARE, cyl_share);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
     // HTTP/3 with curl's own fallback to HTTP/2 or 1.1; a libcurl built without HTTP/3 refuses the option, and HTTP/2 stays.
@@ -250,7 +257,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
         jbyteArray body) {
     (void) type;
     cyl_handle *handle = (cyl_handle *) (intptr_t) handle_value;
-    CURL *curl = curl_easy_init();
+    CURL *curl = cyl_acquire();
     if (curl == NULL) {
         cyl_throw(env, "curl_easy_init failed");
         return NULL;
@@ -293,7 +300,7 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     }
 
 release:
-    curl_easy_cleanup(curl);
+    cyl_release(curl, result != NULL);
     curl_slist_free_all(header_list);
     free(received_headers.data);
     free(received_body.data);

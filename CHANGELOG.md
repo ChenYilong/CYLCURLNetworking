@@ -8,8 +8,8 @@
   **[CN]** Android libcurl：可选的 HTTP/3（`CYLCurlEngine(http3 = true)`，失败回退 HTTP/2）：内置 libcurl 用 OpenSSL 3.5 的 QUIC 加 ngtcp2 与 nghttp3 构建。默认仍是 HTTP/2。库体积约增加 25%。
 - **[EN]** Android libcurl: a 32-bit `x86` library (tested on an API 30 x86 emulator in CI). The HarmonyOS libcurl engine depends on `cyl-curl-networking` by version and is released as `cyl-curl-networking-engine-curl-<version>.har`.
   **[CN]** Android libcurl：新增 32 位 `x86` 库（CI 的 API 30 x86 模拟器已测试）。鸿蒙 libcurl 引擎按版本依赖 `cyl-curl-networking`，发布为 `cyl-curl-networking-engine-curl-<version>.har`。
-- **[EN]** Android libcurl engine: connections are reused across requests (one process-wide connection cache); a different CA, certificate check or host mapping never reuses a connection.
-  **[CN]** Android libcurl 引擎：跨请求复用连接（进程内共用一个连接缓存）；CA、证书校验或域名映射不同则不复用。
+- **[EN]** Android libcurl engine: connections are reused across requests (a pool of idle libcurl handles; one thread owns a handle at a time); a different CA, certificate check or host mapping never reuses a connection.
+  **[CN]** Android libcurl 引擎：跨请求复用连接（空闲 libcurl handle 池；同一时刻一个线程拥有一个 handle）；CA、证书校验或域名映射不同则不复用。
 - **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same
   ending; a cookie set after a redirect is stored for the host that set it.
   **[CN]** iOS `CYLCurl`：域名白名单/黑名单只匹配该主机及子域名；重定向后设置的 Cookie 归属设置它的主机。
