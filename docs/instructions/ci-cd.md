@@ -9,6 +9,7 @@ When a task needs build or test results, use these in order; GitHub CI is the la
    begins with `mac`, other platforms to one beginning with `win`. A peer's result is evidence, never an approval.
 3. **Wait for remote results** (SonarCloud, or a workflow once one exists) only when nothing above can replace them.
 
+- **The `ios` job runs on `macos-26-intel`** (GitHub had no free arm64 Mac for this repository on 2026-12-24), so CI tests the x86_64 simulator slice only; the arm64 slice is tested on the maintainer's Mac, and `macos-latest` can come back when arm64 Macs are available.
 - **Local CI dry run on a simulator (iOS).** Prefer `simslim` from the MobAI tap, for simulator debugging and screenshots:
   1. Install it once with the native Homebrew on Apple silicon: `/opt/homebrew/bin/brew install mobai-app/tap/simslim`
      (it needs the tap trusted: `brew trust --formula mobai-app/tap/simslim`; the `brew` in `/usr/local` runs under Rosetta and

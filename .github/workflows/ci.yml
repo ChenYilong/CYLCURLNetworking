@@ -109,7 +109,10 @@ jobs:
           script: scripts/verify-android/run.sh emulator-5554
 
   ios:
-    runs-on: macos-latest
+    # macos-26-intel, not macos-latest: GitHub had no free arm64 Mac for this repository on 2026-12-24 (the job was cancelled
+    # three times without a step). The tests here run the x86_64 simulator slice; the arm64 slice is tested on the maintainer's
+    # Mac. macos-latest can come back when arm64 Macs are available again.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
