@@ -8,6 +8,9 @@ Apache License 2.0 notice:
   Modified by the CYLCURLNetworking project for curl 8.24.0: moved context; renamed curl interfaces
   (TLS config structs, peer fields, allocators, headers); dropped the three vtable slots curl removed and
   the sha256sum function behind one of them; dropped the NTLM hunks (curl removed NTLM).
+  lib/vtls/vtls_config.c is changed so CURLOPT_PINNEDPUBLICKEY applies to every origin (see the comment there).
+  lib/vdns/asyn-thrdd.c is changed so an IPv4 literal is also looked up with AF_UNSPEC, for NAT64.
+  The backend checks an HTTPS proxy against CURLOPT_PROXY_PINNEDPUBLICKEY.
   The restored files keep their curl copyright and license headers.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
@@ -130,6 +133,62 @@ index 5c76978..8c8f33b 100644
  #define USE_SSL    /* SSL support has been enabled */
  #endif
  
+diff --git a/lib/vdns/asyn-thrdd.c b/lib/vdns/asyn-thrdd.c
+index e5086c4..ba1a065 100644
+--- a/lib/vdns/asyn-thrdd.c
++++ b/lib/vdns/asyn-thrdd.c
+@@ -406,6 +406,12 @@ static void async_thrdd_item_process(void *arg)
+    * when doing AAAA queries. We do not want this "help". */
+   hints.ai_flags = AI_ADDRCONFIG;
+ #endif
++#ifdef USE_RESOLVE_ON_IPS
++  /* The extra lookup for an IPv4 literal (see Curl_async_getaddrinfo) takes
++   * the hints of curl 8.17.0, no flags, so NAT64 synthesis is not limited. */
++  if(pf == PF_UNSPEC && Curl_is_ipv4addr(item->hostname))
++    hints.ai_flags = 0;
++#endif
+ 
+   curl_msnprintf(service, sizeof(service), "%u", item->port);
+ #ifdef AI_NUMERICSERV
+@@ -670,12 +676,26 @@ CURLcode Curl_async_getaddrinfo(struct Curl_easy *data,
+ #ifdef CURLRES_IPV6
+   /* Do not start an AAAA query for an IPv4 address when
+    * we will start an A query for it. */
++#ifdef USE_RESOLVE_ON_IPS
++  /* CYLCURLNetworking differs from upstream: on an IPv6-only (NAT64) network
++   * only an AF_UNSPEC lookup of an IPv4 literal returns the synthesized IPv6
++   * address. Its IPv4 results are dropped, the A query has them. */
++  if(async->dns_queries & CURL_DNSQ_AAAA) {
++    uint8_t queries = CURL_DNSQ_AAAA;
++    if(async->is_ipv4addr)
++      queries |= (uint8_t)(async->dns_queries & CURL_DNSQ_A);
++    result = async_thrdd_query(data, async, queries);
++    if(result)
++      goto out;
++  }
++#else
+   if((async->dns_queries & CURL_DNSQ_AAAA) &&
+      !(async->is_ipv4addr && (async->dns_queries & CURL_DNSQ_A))) {
+     result = async_thrdd_query(data, async, CURL_DNSQ_AAAA);
+     if(result)
+       goto out;
+   }
++#endif
+ #endif
+   if(async->dns_queries & CURL_DNSQ_A) {
+     result = async_thrdd_query(data, async, CURL_DNSQ_A);
+@@ -837,6 +857,11 @@ static CURLcode async_thrdd_check_done(struct Curl_easy *data,
+ #endif /* USE_IPV6 && HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID */
+     VERBOSE(async_thrdd_report_item(data, thrdd->res_AAAA));
+     /* move addrinfos to the async result member */
++#ifdef USE_RESOLVE_ON_IPS
++    if(async->is_ipv4addr) /* the A query answers for IPv4 */
++      async->dns_responses |= CURL_DNSQ_AAAA;
++    else
++#endif
+     async->dns_responses |= thrdd->res_AAAA->dns_queries;
+     async->ai_AAAA = thrdd->res_AAAA->res;
+     thrdd->res_AAAA->res = NULL;
 diff --git a/lib/vtls/cipher_suite.c b/lib/vtls/cipher_suite.c
 index f66067d..ba8229f 100644
 --- a/lib/vtls/cipher_suite.c
@@ -387,10 +446,10 @@ index 0e185e3..e0a2d68 100644
  #endif /* HEADER_CURL_CIPHER_SUITE_H */
 diff --git a/lib/vtls/sectransp.c b/lib/vtls/sectransp.c
 new file mode 100644
-index 0000000..f4420ca
+index 0000000..f2c4750
 --- /dev/null
 +++ b/lib/vtls/sectransp.c
-@@ -0,0 +1,2675 @@
+@@ -0,0 +1,2682 @@
 +/***************************************************************************
 + *                                  _   _ ____  _
 + *  Project                     ___| | | |  _ \| |
@@ -2433,13 +2492,20 @@ index 0000000..f4420ca
 +    connssl->connecting_state = ssl_connect_3;
 +
 +#ifdef SECTRANSP_PINNEDPUBKEY
-+    if(CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY)) {
-+      CURLcode result =
-+        pkp_pin_peer_pubkey(data, backend->ssl_ctx,
-+                            CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY));
-+      if(result) {
-+        failf(data, "SSL: public key does not match pinned public key");
-+        return result;
++    {
++      /* an HTTPS proxy has its own pin */
++      const char *pin =
++#ifndef CURL_DISABLE_PROXY
++        Curl_ssl_cf_is_proxy(cf) ?
++        CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY_PROXY) :
++#endif
++        CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY);
++      if(pin) {
++        CURLcode result = pkp_pin_peer_pubkey(data, backend->ssl_ctx, pin);
++        if(result) {
++          failf(data, "SSL: public key does not match pinned public key");
++          return result;
++        }
 +      }
 +    }
 +#endif /* SECTRANSP_PINNEDPUBKEY */
@@ -3137,6 +3203,35 @@ index dec9432..5e6bc6a 100644
  #ifdef USE_SCHANNEL
    &Curl_ssl_schannel,
  #endif
+diff --git a/lib/vtls/vtls_config.c b/lib/vtls/vtls_config.c
+index 339e799..4428dd6 100644
+--- a/lib/vtls/vtls_config.c
++++ b/lib/vtls/vtls_config.c
+@@ -327,9 +327,14 @@ CURLcode Curl_ssl_filter_config_tmp_init(
+   ssl_origin->issuercert = ssl_easy_steal(data, STRING_SSL_ISSUERCERT);
+   ssl_origin->issuercert_blob = data->set.a.blobs[BLOB_SSL_ISSUERCERT];
+ 
++  /* CYLCURLNetworking differs from upstream: upstream sets pinned_key for the
++   * first origin only. Connection reuse compares it, so a redirected request
++   * could then run over a connection opened without the pin, unchecked. The
++   * pin applies to every hop, as it did with curl 8.17.0 in this library.
++   * Client certificates stay limited to the first origin. */
++  ssl_origin->pinned_key = ssl_easy_steal(data, STRING_SSL_PINNEDPUBLICKEY);
++
+   if(Curl_peer_equal(data->state.initial_origin, origin)) {
+-    ssl_origin->pinned_key =
+-      ssl_easy_steal(data, STRING_SSL_PINNEDPUBLICKEY);
+     ssl_origin->cert_blob = data->set.a.blobs[BLOB_CERT];
+     ssl_origin->cert_type = ssl_easy_steal(data, STRING_CERT_TYPE);
+     ssl_origin->key = ssl_easy_steal(data, STRING_KEY);
+@@ -344,7 +349,6 @@ CURLcode Curl_ssl_filter_config_tmp_init(
+ #endif
+   }
+   else {
+-    ssl_origin->pinned_key = NULL;
+     ssl_origin->cert_blob = NULL;
+     ssl_origin->cert_type = NULL;
+     ssl_origin->key = NULL;
 diff --git a/lib/vtls/x509asn1.c b/lib/vtls/x509asn1.c
 index 99aaa52..f6648e6 100644
 --- a/lib/vtls/x509asn1.c

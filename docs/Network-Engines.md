@@ -42,8 +42,13 @@ CYLNetworkEngine.data(for: request) { data, status, error in }
 the CA file is read from the SwiftPM resource bundle, and the Objective-C sources are ported to Swift. License: `ios/Sources/CYLCurl/LICENSE-EMASCurl`. The prebuilt
 `libcurl-HTTP2.xcframework` contains curl, nghttp2 and EMASCurl's Secure Transport backend ported to that curl
 (`scripts/libcurl-sectransp.patch`; licenses in `third-party-licenses/`).
+The patch also differs from curl 8.24.0 in two places, to keep the behavior of the earlier build: the public key pin applies to every redirect hop,
+and an IPv4 literal is also looked up with `AF_UNSPEC`, so it works on an IPv6-only (NAT64) network (not tested on a real one). This curl has no SMB and adds MQTTS;
+the library accepts only HTTP and HTTPS.
 [CN] `ios/Sources/CYLCurl` 修改自阿里云 EMASCurl（Apache-2.0）：文件与符号由 EMAS 改名为 CYL，CA 文件改为从 SwiftPM 资源包读取，Objective-C 源码已移植为 Swift。
 预编译的 `libcurl-HTTP2.xcframework` 含 curl、nghttp2，以及移植到该版本 curl 的 EMASCurl Secure Transport 后端（`scripts/libcurl-sectransp.patch`，许可证见 `third-party-licenses/`）。
+为保持旧版本行为，补丁另有两处与 curl 8.24.0 不同：公钥固定对每一跳重定向都生效；IPv4 字面量地址额外用 `AF_UNSPEC` 解析，以支持纯 IPv6（NAT64）网络（未在真实网络测试）。
+该版本 curl 移除了 SMB、新增了 MQTTS；本库只接受 HTTP 与 HTTPS。
 
 ## Swift port / Swift 移植
 

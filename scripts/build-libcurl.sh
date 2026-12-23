@@ -6,7 +6,7 @@
 set -euo pipefail
 
 CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe # curl-8_24_0
-NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
+NGHTTP2_REF=80dcb8140af050fac91a7e6af4fc6dd013404bd1 # v1.71.0
 IOS_MIN=15.0
 # curl 8.15 removed the Secure Transport TLS backend; libcurl-sectransp.patch beside this script restores it
 # (from EMASCurl, Apache-2.0; see its header). Port it again when CURL_REF changes.
