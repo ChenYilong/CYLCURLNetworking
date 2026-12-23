@@ -58,7 +58,7 @@ export class CylCurlEngine implements CylNetworkEngine {
     return new CurlExchange(this.name, request, args);
   }
 
-  /** curl's version line, for example `libcurl/8.17.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
+  /** curl's version line, for example `libcurl/8.24.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
   static version(): string {
     return curl.version();
   }

@@ -120,7 +120,7 @@ have not been run against released files.
 ## libcurl binary / libcurl 二进制
 
 [EN] `scripts/build-libcurl-harmonyos.sh` builds `Binaries/harmonyos/libcurl/<abi>/libcylcurl.so` (`arm64-v8a`, `x86_64`)
-and the headers from the same curl, nghttp2 and OpenSSL as Android and iOS, with the OpenHarmony NDK (zlib from its sysroot).
+and the headers from the same curl, nghttp2 and OpenSSL as Android (curl 8.24.0), with the OpenHarmony NDK (zlib from its sysroot).
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
 committed binaries were built on Windows from a clean work dir (2026-12-24), with no local path recorded; licence texts are in
 `Binaries/harmonyos/libcurl/licenses`. The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` was not run.
