@@ -594,6 +594,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return frozenRequest.url?.absoluteString ?? "(null)"
     }
 
+    /// [EN] The response cache is one for the whole process, keyed by request only. A configuration with a host mapping, its own
+    /// CA or key pinning could receive (or leave) a response that came by another route, so it does not use the cache.
+    /// [CN] 响应缓存是进程内唯一的，只按请求区分。设置了域名映射、自有 CA 或公钥固定的配置不使用缓存，避免拿到经由其他路径得到的响应。
+    private var cacheInUse: Bool {
+        let configuration = resolvedConfiguration!
+        return configuration.cacheEnabled && configuration.dnsResolver == nil && configuration.dnsResolveHandler == nil
+            && configuration.caFilePath == nil && configuration.publicKeyPinningKeyPath == nil
+    }
+
     private var isFrozenGET: Bool {
         return frozenRequest.httpMethod?.uppercased() == kCYLHTTPMethodGet
     }
@@ -614,7 +623,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 检查是否启用缓存以及是否是可缓存的请求
         var hitCachedResponse: CachedURLResponse?
 
-        if resolvedConfiguration.cacheEnabled && isFrozenGET,
+        if cacheInUse && isFrozenGET,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
             let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
             let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
@@ -699,7 +708,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 如果请求成功且状态码可缓存，则尝试缓存响应（仅在内存中曾经缓冲成功时）
         if succeed,
            isPotentiallyCacheableStatusCode(currentResponse.statusCode),
-           resolvedConfiguration.cacheEnabled,
+           cacheInUse,
            isFrozenGET,
            let data = receivedResponseData,
            let url = effectiveURL,
@@ -1062,7 +1071,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 只对GET请求添加缓存相关条件头
         // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
-        if resolvedConfiguration.cacheEnabled && isFrozenGET,
+        if cacheInUse && isFrozenGET,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
             let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
             let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
@@ -1101,7 +1110,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         cylcurl_easy_setopt_read_callback(easyHandle, CURLOPT_READFUNCTION, cylCurlReadCallback)
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_READDATA, opaqueSelf)
 
-        if method == kCYLHTTPMethodPatch || method == kCYLHTTPMethodDelete {
+        // Every method with a body other than POST sends it as an upload; CURLOPT_CUSTOMREQUEST keeps the method name.
+        let sendsAsUpload = method != kCYLHTTPMethodPost && method != kCYLHTTPMethodPut
+            && method != kCYLHTTPMethodGet && method != kCYLHTTPMethodHead
+        if sendsAsUpload {
             cylcurl_easy_setopt_long(easyHandle, CURLOPT_UPLOAD, 1)
         }
 
@@ -1116,7 +1128,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let length = (contentLength as NSString).longLongValue
         totalBytesExpected = length
 
-        if method == kCYLHTTPMethodPut {
+        if method == kCYLHTTPMethodPut || sendsAsUpload {
             cylcurl_easy_setopt_off_t(easyHandle, CURLOPT_INFILESIZE_LARGE, curl_off_t(length))
             return
         }
@@ -1208,16 +1220,21 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 设置cookie
-        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage,
-           let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
-            if configuration.enableBuiltInRedirection {
-                // libcurl follows redirects itself: CURLOPT_COOKIE would go to every host on the way, so seed its
-                // cookie engine instead, which sends a cookie only to the host, path and scheme it belongs to.
+        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage {
+            let hasOwnCookieHeader = frozenRequest.value(forHTTPHeaderField: "Cookie") != nil
+            if followsRedirectsItself {
+                // libcurl follows redirects itself: CURLOPT_COOKIE would go to every host on the way, so use its cookie
+                // engine, which sends a cookie only to the host, path and scheme it belongs to, and which also keeps
+                // the cookies a redirect response sets for the next hop. It is always on, and seeded with every stored
+                // cookie (the redirect target may be another host). A request with its own Cookie header gets no stored
+                // cookies, so the server never sees two Cookie headers.
                 cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIEFILE, "")
-                for line in CYLCurlCookieStorage.shared.netscapeLines(for: frozenRequest.url) {
-                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
+                if !hasOwnCookieHeader {
+                    for line in CYLCurlCookieStorage.shared.netscapeLines() {
+                        cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
+                    }
                 }
-            } else {
+            } else if !hasOwnCookieHeader, let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
                 cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIE, cookieString)
             }
         }
@@ -1270,11 +1287,50 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 开启重定向
-        cylcurl_easy_setopt_long(easyHandle, CURLOPT_FOLLOWLOCATION, configuration.enableBuiltInRedirection ? 1 : 0)
+        cylcurl_easy_setopt_long(easyHandle, CURLOPT_FOLLOWLOCATION, followsRedirectsItself ? 1 : 0)
 
         // 为了线程安全，设置NOSIGNAL
         cylcurl_easy_setopt_long(easyHandle, CURLOPT_NOSIGNAL, 1)
         return nil
+    }
+
+    /// [EN] Whether libcurl itself follows redirects. Not when the configuration turns it off, nor when the method is a custom
+    /// one (libcurl keeps DELETE or PATCH after a 303 instead of switching to GET), nor when a resolver maps hosts (libcurl
+    /// would resolve the next hop by the system DNS): the redirect then goes to the URL loading system, which asks again
+    /// for every hop, with the method, body and credentials corrected by `redirectRequest`.
+    /// [CN] 是否由 libcurl 自己跟随重定向。配置关闭、自定义方法（303 后 libcurl 仍保留 DELETE/PATCH）、或设置了域名映射
+    /// （libcurl 会用系统 DNS 解析下一跳）时都不是：此时重定向交给 URL 加载系统，每一跳重新走本协议。
+    private var followsRedirectsItself: Bool {
+        let configuration: CYLCurlConfiguration = resolvedConfiguration
+        guard configuration.enableBuiltInRedirection else { return false }
+        if configuration.dnsResolver != nil || configuration.dnsResolveHandler != nil { return false }
+        switch (frozenRequest.httpMethod ?? kCYLHTTPMethodGet).uppercased() {
+        case kCYLHTTPMethodGet, kCYLHTTPMethodHead, kCYLHTTPMethodPost, kCYLHTTPMethodPut: return true
+        default: return false
+        }
+    }
+
+    /// [EN] The request that follows a redirect, by the same rules as the Cronet side (`CYLHop`): the credentials stay behind
+    /// when the host changes or https becomes http; a 303 (and a POST after 301 or 302) becomes a GET without a body.
+    /// [CN] 重定向后的请求，规则与 Cronet 一侧（`CYLHop`）一致：主机变化或 https 降为 http 时丢弃凭据；303（以及 301/302 后的
+    /// POST）改为不带 body 的 GET。
+    private func redirectRequest(to target: URL, status: Int, from source: URL?) -> URLRequest {
+        let redirected = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+        URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: redirected)
+        redirected.url = target
+        let method = (frozenRequest.httpMethod ?? kCYLHTTPMethodGet).uppercased()
+        if status == 303 && method != kCYLHTTPMethodHead || (status == 301 || status == 302) && method == kCYLHTTPMethodPost {
+            redirected.httpMethod = kCYLHTTPMethodGet
+            redirected.httpBody = nil
+            redirected.httpBodyStream = nil
+            redirected.setValue(nil, forHTTPHeaderField: "Content-Type")
+            redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
+        }
+        if target.host != source?.host || (source?.scheme == "https" && target.scheme != "https") {
+            redirected.setValue(nil, forHTTPHeaderField: "Authorization")
+            redirected.setValue(nil, forHTTPHeaderField: "Cookie")
+        }
+        return redirected as URLRequest
     }
 
     private func preResolveDomain(_ easyHandle: UnsafeMutableRawPointer) -> Bool {
@@ -1292,6 +1348,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             default: return false
             }
         }
+
+        // An IP literal (IPv4, or IPv6 without brackets as NSURL gives it) needs no mapping, and in an entry it would be misread.
+        if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) { return false }
 
         cylLogInfo("EC-DNS", "Using custom DNS resolver for domain: \(host)")
 
@@ -1330,8 +1389,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             // Several addresses: libcurl takes one connect target, but a resolve entry can hold many and libcurl then tries
             // the next when one fails. So the target is a generated name that exists only for this address list, and only
             // that name gets the resolve entry: the shared DNS cache holds nothing under the real host name.
-            target = "cylmap-\(cylStableHash("\(host):\(resolvedPort):\(addresses.joined(separator: ","))")).invalid"
-            mappedResolveList = curl_slist_append(mappedResolveList, "\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
+            // The name hashes the sorted list (a resolver that rotates its answers keeps one name and its connections); the
+            // entry keeps the resolver's order, and the leading "+" makes it permanent so one name costs one cache entry.
+            target = "cylmap-\(cylStableHash("\(host):\(resolvedPort):\(addresses.sorted().joined(separator: ","))")).invalid"
+            mappedResolveList = curl_slist_append(mappedResolveList, "+\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
             guard mappedResolveList != nil else { return false }
             cylcurl_easy_setopt_slist(easyHandle, CURLOPT_RESOLVE, mappedResolveList)
         }
@@ -1504,7 +1565,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 处理304 Not Modified响应
         // 更新缓存并获取更新后的响应
-        if statusCode == 304 && resolvedConfiguration.cacheEnabled,
+        if statusCode == 304 && cacheInUse,
            let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
                                                                           for: frozenRequest) {
             invokeOnClientThread {
@@ -1517,27 +1578,25 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         if isRedirectionStatusCode(statusCode) {
-            if !resolvedConfiguration.enableBuiltInRedirection {
-                // 关闭了重定向支持，则把重定向信息往外传递
-                let location = currentResponse.headers.first {
-                    $0.key.caseInsensitiveCompare("Location") == .orderedSame
-                }?.value
-                if let location {
-                    cylLogDebug("EC-Response", "Handling redirect to: \(location)")
-                    let redirected = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
-                    URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: redirected)
-                    redirected.url = NSURL(string: location, relativeTo: url) as URL?
-                    let redirectedRequest = redirected as URLRequest
-                    invokeOnClientThread {
-                        if !self.clientNotified.value {
-                            self.client?.urlProtocol(self, wasRedirectedTo: redirectedRequest, redirectResponse: httpResponse)
-                        }
-                    }
+            let location = currentResponse.headers.first {
+                $0.key.caseInsensitiveCompare("Location") == .orderedSame
+            }?.value
+            // A 3xx without Location (304, 300) is the response itself: it is delivered, whoever follows redirects.
+            if let location {
+                if followsRedirectsItself {
+                    // libcurl follows it: this is an intermediate response
                     currentResponse.reset()
                     return
                 }
-                // A 3xx without Location (304, 300) is the response itself: it falls through and is delivered.
-            } else {
+                // The redirect goes to the URL loading system, which follows it or not.
+                cylLogDebug("EC-Response", "Handling redirect to: \(location)")
+                let redirectedRequest = redirectRequest(to: URL(string: location, relativeTo: url)?.absoluteURL ?? url,
+                                                        status: statusCode, from: url)
+                invokeOnClientThread {
+                    if !self.clientNotified.value {
+                        self.client?.urlProtocol(self, wasRedirectedTo: redirectedRequest, redirectResponse: httpResponse)
+                    }
+                }
                 currentResponse.reset()
                 return
             }
@@ -1552,7 +1611,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 仅在最终响应首包前决定是否在内存中缓冲以用于缓存。
         // 若无上限，巨大GET响应会导致缓冲区反复扩容。
-        if resolvedConfiguration.cacheEnabled && isFrozenGET && isPotentiallyCacheableStatusCode(statusCode) {
+        if cacheInUse && isFrozenGET && isPotentiallyCacheableStatusCode(statusCode) {
             // 检查Cache-Control: no-store，遇到则不缓冲
             let cacheControl = currentResponse.headers["Cache-Control"] ?? currentResponse.headers["cache-control"] ?? ""
             if !cacheControl.lowercased().contains("no-store") {

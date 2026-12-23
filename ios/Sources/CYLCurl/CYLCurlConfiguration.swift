@@ -89,7 +89,11 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
     /// 请求使用的HTTP版本，默认值: HTTP2
     @objc open var httpVersion: HTTPVersion = .HTTP2
     /// 连接超时时间（秒），默认值: 2.5秒
-    @objc open var connectTimeoutInterval: TimeInterval = 2.5
+    @objc open var connectTimeoutInterval: TimeInterval = 2.5 {
+        didSet { connectTimeoutIsExplicit = true }
+    }
+    /// [EN] True once `connectTimeoutInterval` has been assigned, even to the default value. / [CN] 一旦给 `connectTimeoutInterval` 赋过值（哪怕等于默认值）即为 true。
+    @objc open private(set) var connectTimeoutIsExplicit = false
     /// 是否启用内置gzip压缩，默认值: YES
     @objc open var enableBuiltInGzip: Bool = true
     /// 是否启用内置重定向处理，默认值: YES
@@ -169,6 +173,7 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
         // 复制所有属性
         copy.httpVersion = httpVersion
         copy.connectTimeoutInterval = connectTimeoutInterval
+        copy.connectTimeoutIsExplicit = connectTimeoutIsExplicit
         copy.enableBuiltInGzip = enableBuiltInGzip
         copy.enableBuiltInRedirection = enableBuiltInRedirection
         copy.useBuiltInCookieStorage = useBuiltInCookieStorage

@@ -2,6 +2,7 @@
 // scripts/verify-ios/httpbin.py (verify-ios/unit.sh starts it; `TEST_RUNNER_CYL_TEST_HTTPBIN` names it).
 // [CN] `SessionConfiguration.engine`：默认仍是 Cronet，`.libcurl` 需主动选择。请求发往本机 httpbin.py（unit.sh 会启动）。
 @_spi(CYLCURLNetworking) import CYLCronet
+import CYLCurl
 import CYLCURLNetworking
 import CYLNetworkEngine
 import XCTest
@@ -155,6 +156,64 @@ final class CYLSessionEngineTests: XCTestCase {
         let response = await session().request(url("/")).serializingString().response
         XCTAssertNotNil(response.error, "a request outside the allow list must fail, not go to the system loader")
         XCTAssertNil(response.value)
+    }
+
+    /// A pinning key set with the `CYLCurlProtocol` setters after the first request applies to the next one.
+    func testLibcurlAppliesPinningSetAfterTheFirstRequest() async throws {
+        let env = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(env == nil, "needs the TLS server of scripts/verify-ios/unit.sh")
+        let folder = env!
+        final class Mapper: CYLNetworkDNSResolving {
+            func resolve(domain: String) -> [String]? { domain == "api.cyl.test" ? ["127.0.0.1"] : nil }
+        }
+        let mapper = Mapper()
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.dnsResolver = mapper
+        configuration.caFilePath = folder + "/ca.pem"
+        try CYLNetworkEngine.current.configure(configuration)
+        defer {
+            CYLCurlProtocol.setPublicKeyPinningKeyPath(nil)
+            try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+        }
+        let tls = URL(string: "https://api.cyl.test:18443/tls")!
+        let session = session()
+        let first = await session.request(tls).serializingString().response
+        XCTAssertNil(first.error, "the first request, no pinning: \(String(describing: first.error))")
+        // the server's key is not in this file: the pin must refuse the next request
+        try Data(contentsOf: URL(fileURLWithPath: folder + "/ca.pem")).write(to: URL(fileURLWithPath: folder + "/wrong.pub"))
+        CYLCurlProtocol.setPublicKeyPinningKeyPath(folder + "/wrong.pub")
+        let second = await session.request(tls).serializingString().response
+        XCTAssertNotNil(second.error, "a pinning key set after the first request must be applied")
+    }
+
+    /// `configure` racing with request starts: no crash, and every request ends with an answer or an error.
+    func testLibcurlSurvivesConfigureWhileRequestsStart() async throws {
+        let session = session()
+        let port = base.port ?? 8080
+        let target = URL(string: "http://localhost:\(port)/")!
+        let configurer = Task.detached {
+            for _ in 0..<60 {
+                try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+                try? await Task.sleep(nanoseconds: 2_000_000)
+            }
+        }
+        var answered = 0
+        await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<60 {
+                group.addTask {
+                    let response = await session.request(target).serializingString().response
+                    return response.response?.statusCode == 200
+                }
+                group.addTask {
+                    await withCheckedContinuation { continuation in
+                        CYLNetworkEngine.data(for: URLRequest(url: target)) { _, status, _ in continuation.resume(returning: status == 200) }
+                    }
+                }
+            }
+            for await ok in group where ok { answered += 1 }
+        }
+        await configurer.value
+        XCTAssertEqual(answered, 120, "every request must be answered while configure runs")
     }
 
     func testCredentialsStayBehindWhenHTTPSRedirectsToHTTP() throws {

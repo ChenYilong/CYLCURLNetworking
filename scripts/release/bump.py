@@ -51,6 +51,7 @@ PINS = [
     rf"(releases/download/){ANY}(/)",
     rf"((?:cyl-curl-networking-react-native|cyl-curl-networking-miniprogram|cyl-curl-networking-engine-curl|cyl-curl-networking)-){ANY}(\.(?:tgz|har))",
     rf"(This skill describes version ){ANY}()",
+    rf"(the newest release is ){ANY}()",
     rf"(shows a version \(){ANY}( in this copy\))",
     rf"(The plugin pins the same version \(){ANY}(\))",
     rf"(\"Up to Next Minor Version\" from ){ANY}()",

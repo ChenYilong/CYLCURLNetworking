@@ -13,7 +13,7 @@ ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/
 scripts/verify-flutter/run.sh <your booted simulator UDID>
 scripts/verify-react-native/run.sh <your booted simulator UDID>
 scripts/verify-harmonyos/run.sh                          # DevEco Studio: compile and package
-scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (unverified, docs/Network-Engines-HarmonyOS.md)
+scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (passed on x86_64 on 2026-12-23; arm64-v8a not run)
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
 

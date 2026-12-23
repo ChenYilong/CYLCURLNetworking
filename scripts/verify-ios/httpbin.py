@@ -31,11 +31,22 @@ class Handler(BaseHTTPRequestHandler):
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
         status, headers, body = 200, [], b""
+        raw = []  # header lines written as they are
         if path == "/":
             body = b"<title>Example Domain</title>"
         elif path == "/redirect-to":  # to this server only: the request chooses the path, not the host
             target = urllib.parse.urlsplit(query["url"][0]).path
             status, headers = 302, [("Location", f"http://localhost:{PORT}{urllib.parse.quote(target)}")]
+        elif path == "/cookie-count":  # how many Cookie header lines arrived
+            body = json.dumps({"count": len(self.headers.get_all("Cookie") or [])}).encode()
+        elif path == "/method":
+            body = json.dumps({"method": self.command}).encode()
+        elif path == "/redirect-code":  # ?code=303&to=/method: that status, to this server (host `localhost`)
+            status = int(query["code"][0])
+            headers = [("Location", f"http://localhost:{PORT}{urllib.parse.quote(query['to'][0])}")]
+        elif path == "/raw-headers":  # a header line without a space after the colon, and one in Latin-1
+            raw.append(b"X-No-Space:tight\r\n")
+            headers = [("X-Latin1", "caf\u00e9")]
         elif path == "/not-modified":  # a 3xx without Location
             status = 304
         elif path.startswith("/status/"):  # any status, no Location
@@ -63,11 +74,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         for header, value in headers:
             self.send_header(header, value)
+        for line in raw:
+            self._headers_buffer.append(line)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = reply
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_QUERY = reply
 
     def log_message(self, *args):
         """Silences the default access log on stderr."""

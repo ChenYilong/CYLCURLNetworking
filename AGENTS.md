@@ -43,7 +43,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 - **Read [`docs/instructions/ci-cd.md`](docs/instructions/ci-cd.md) in full before any CI or CD operation.** A local CI dry run on a simulator prefers `simslim` (installed with `brew install mobai-app/tap/simslim`).
 - A release version must be >= the CYLTabBarController `master` podspec version ([ci-cd.md](docs/instructions/ci-cd.md)); the release script and workflow enforce it.
 - One version for the code, the mirror, `.claude-plugin/plugin.json` and the skills ([ci-cd.md](docs/instructions/ci-cd.md)).
-- `publish-registries.yml` publishes a release; `ci.yml` runs the Linux checks on pull requests. Verify on this machine first, then ask a related session, wait for remote results last.
+- `publish-registries.yml` publishes a release; `ci.yml` runs the Linux checks, the Android emulator tests and the iOS tests (macOS simulator) on pull requests. Verify on this machine first, then ask a related session, wait for remote results last.
 
 ## Examples (tag: `example`)
 

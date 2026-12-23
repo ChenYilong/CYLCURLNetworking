@@ -26,31 +26,32 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
     private let lock = NSLock()
     private var states: [ObjectIdentifier: State] = [:]
     /// The session and the `CYLCurlProtocol` default configuration it was made from.
-    private var current: (session: URLSession, base: CYLCurlConfiguration)?
+    private var current: (session: URLSession, base: CYLCurlConfiguration, snapshot: CYLCurlConfiguration, configID: String)?
 
-    /// The session for the settings in force now: a later `CYLNetworkEngine.configure(_:)` (host mapping, CA, pinning, proxy)
-    /// replaces the default configuration, which makes the next request use a new session.
-    private func session() -> URLSession {
-        lock.lock()
-        defer { lock.unlock() }
+    /// The session for the settings in force now. A later `CYLNetworkEngine.configure(_:)` replaces the default configuration,
+    /// and the `CYLCurlProtocol` setters (pinning, CA, proxy, redirection ...) change it in place: both make the next request
+    /// use a new session, found by comparing the default configuration with the copy this session was made from.
+    /// Call with `lock` held.
+    private func sessionLocked() -> (session: URLSession, configID: String) {
         let base = CYLCurlProtocol.defaultConfiguration()
-        if let current = current, current.base === base { return current.session }
+        if let current = current, current.base === base, base.isEqual(to: current.snapshot) {
+            return (current.session, current.configID)
+        }
         // What `Request` does itself: redirects, cookies. No cache: the Cronet side has none.
         let curl = (base.copy(with: nil) as? CYLCurlConfiguration) ?? CYLCurlConfiguration.defaultConfiguration()
         curl.enableBuiltInRedirection = false
         curl.cacheEnabled = false
         curl.useBuiltInCookieStorage = false
         // CYLCurl's own default connect timeout is 2.5 s, short for a general client; the Cronet side has none that short.
-        // A value set through CYLNetworkEngine.configure is kept; the untouched default becomes 30 s.
-        if curl.connectTimeoutInterval == CYLCurlConfiguration.defaultConfiguration().connectTimeoutInterval {
-            curl.connectTimeoutInterval = 30
-        }
+        // A value that was assigned (also through CYLNetworkEngine.configure) is kept; an untouched default becomes 30 s.
+        if !curl.connectTimeoutIsExplicit { curl.connectTimeoutInterval = 30 }
         let configuration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: configuration, with: curl)
+        let configID = (configuration.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String) ?? ""
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
         current?.session.finishTasksAndInvalidate()
-        current = (made, base)
-        return made
+        current = (made, base, (base.copy(with: nil) as? CYLCurlConfiguration) ?? base, configID)
+        return (made, configID)
     }
 
     /// Starts the request; the result cancels it.
@@ -63,17 +64,26 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
             }
             request = mutable as URLRequest
         }
-        // A request CYLCurl does not take (allow or deny list, intercept switch) would go to the system loader, which
-        // knows neither the engine's CA, pinning nor host mapping. Fail it instead of sending it around those.
-        guard CYLCurlProtocol.canInit(with: request) else {
+        // One lock for the session, the accept check and the task: a `configure` in between cannot invalidate the session or
+        // change what is checked. The check runs against the configuration the session itself carries.
+        lock.lock()
+        let (session, configID) = sessionLocked()
+        var checked = request
+        checked.setValue(configID, forHTTPHeaderField: "X-CYLCurl-Config-ID")
+        // A request CYLCurl does not take (allow or deny list, intercept switch, a system proxy with
+        // `isDisabledWhenUsingSystemProxy`) would go to the system loader, which knows neither the engine's CA, pinning nor
+        // host mapping. Fail it instead of sending it around those.
+        guard CYLCurlProtocol.canInit(with: checked) else {
+            lock.unlock()
             let error = URLError(.resourceUnavailable, userInfo: [
-                NSLocalizedDescriptionKey: "The libcurl engine does not handle this request (domain allow or deny list, or intercept switched off)",
+                NSLocalizedDescriptionKey: "The libcurl engine does not take this request: the host is outside the domain allow list or on the deny list, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
             ])
             queue.addOperation { events.finish(error) }
             return { /* nothing started, so nothing to cancel */ }
         }
-        let task = session().dataTask(with: request)
-        locked { states[ObjectIdentifier(task)] = State(events) }
+        let task = session.dataTask(with: request)
+        states[ObjectIdentifier(task)] = State(events)
+        lock.unlock()
         task.resume()
         return { task.cancel() }
     }

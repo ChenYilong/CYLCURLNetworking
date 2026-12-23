@@ -43,7 +43,7 @@ let package = Package(
         // Needs scripts/verify-ios/httpbin.py on port 8080 (verify-ios/unit.sh), or CYL_TEST_LIVE=1 for the internet.
         .testTarget(name: "CYLCurlTests", dependencies: ["CYLNetworkEngine", "CYLCurl"], path: "ios/Tests/CYLCurlTests"),
         // The Session API on both engines, against scripts/verify-ios/httpbin.py (verify-ios/unit.sh).
-        .testTarget(name: "CYLSessionEngineTests", dependencies: ["CYLCURLNetworking", "CYLNetworkEngine"], path: "ios/Tests/CYLSessionEngineTests"),
+        .testTarget(name: "CYLSessionEngineTests", dependencies: ["CYLCURLNetworking", "CYLNetworkEngine", "CYLCurl"], path: "ios/Tests/CYLSessionEngineTests"),
         .testTarget(name: "CYLLocalProxyTests", dependencies: ["CYLLocalProxy"], path: "ios/Tests/CYLLocalProxyTests"),
     ],
     swiftLanguageModes: [.v5]

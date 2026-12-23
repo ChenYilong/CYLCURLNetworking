@@ -278,6 +278,146 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertEqual(status(url, mapping(["first.cyl.test": "127.0.0.1"])), 200)
         XCTAssertEqual(status(url, mapping(["first.cyl.test": "127.0.0.1,192.0.2.1"])), 200)
     }
+    /// [EN] Status, header fields and body of `request` through a session with this configuration.
+    /// [CN] 按此配置请求，返回状态码、响应头与响应体。
+    func fetch(_ request: URLRequest, _ configuration: CYLCurlConfiguration) -> (status: Int, headers: [AnyHashable: Any], body: String) {
+        let session = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: session, with: configuration)
+        let done = expectation(description: request.url!.absoluteString)
+        nonisolated(unsafe) var result: (Int, [AnyHashable: Any], String) = (0, [:], "")
+        URLSession(configuration: session).dataTask(with: request) { data, response, error in
+            let http = response as? HTTPURLResponse
+            result = (http?.statusCode ?? (error as NSError?)?.code ?? 0, http?.allHeaderFields ?? [:], body(data))
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 60)
+        return result
+        func body(_ data: Data?) -> String { String(decoding: data ?? Data(), as: UTF8.self) }
+    }
+    func localOnly() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+    }
+    func onLoopback(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(Fixtures.httpbin.port!)\(path)")! }
+
+    /// [EN] A request with its own Cookie header gets no stored cookies: the server sees exactly one Cookie header.
+    /// [CN] 请求自带 Cookie 头时不再附加已存 Cookie：服务器恰好收到一个 Cookie 头。
+    func testOwnCookieHeaderIsTheOnlyCookieHeader() throws {
+        try localOnly()
+        let stored = HTTPCookie(properties: [.name: "cylstored", .value: "1", .domain: "localhost", .path: "/"])!
+        HTTPCookieStorage.shared.setCookie(stored)
+        defer { HTTPCookieStorage.shared.deleteCookie(stored) }
+        for redirection in [true, false] {
+            let configuration = Self.patient()
+            configuration.cacheEnabled = false
+            configuration.enableBuiltInRedirection = redirection
+            var request = req(Fixtures.httpbin("cookie-count"))
+            request.setValue("own=1", forHTTPHeaderField: "Cookie")
+            XCTAssertEqual(fetch(request, configuration).body, "{\"count\": 1}", "redirection \(redirection)")
+        }
+        // and without an own header the stored cookie is sent
+        let plain = Self.patient()
+        plain.cacheEnabled = false
+        XCTAssertEqual(fetch(req(Fixtures.httpbin("cookie-count")), plain).body, "{\"count\": 1}")
+    }
+    /// [EN] A cookie set by a redirect response reaches the next hop, also from an empty jar.
+    /// [CN] 重定向响应设置的 Cookie 会发给下一跳，即使 Cookie 存储原本是空的。
+    func testCookieSetByARedirectIsSentToTheNextHop() throws {
+        try localOnly()
+        HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylhopnew" }.forEach(HTTPCookieStorage.shared.deleteCookie)
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylhopnew" }.forEach(HTTPCookieStorage.shared.deleteCookie) }
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        let result = fetch(req(Fixtures.httpbin("cookies/set/cylhopnew/v")), configuration)
+        XCTAssertEqual(result.status, 200)
+        XCTAssertTrue(result.body.contains("cylhopnew"), result.body)
+    }
+    /// [EN] DELETE and PATCH answered with 303 are repeated as GET.
+    /// [CN] DELETE、PATCH 收到 303 后，对重定向目标改用 GET。
+    func testDeleteAndPatchBecomeGetAfter303() throws {
+        try localOnly()
+        for method in ["DELETE", "PATCH"] {
+            for redirection in [true, false] {
+                let configuration = Self.patient()
+                configuration.cacheEnabled = false
+                configuration.enableBuiltInRedirection = redirection
+                var request = req(Fixtures.httpbin("redirect-code?code=303&to=/method"))
+                request.httpMethod = method
+                XCTAssertEqual(fetch(request, configuration).body, "{\"method\": \"GET\"}", "\(method) redirection \(redirection)")
+            }
+        }
+    }
+    /// [EN] With built-in redirection off, a redirect to another host does not carry Authorization or Cookie, and a POST
+    /// answered with 303 becomes a GET.
+    /// [CN] 关闭内置重定向时，跨主机重定向不携带 Authorization 与 Cookie，303 后的 POST 改为 GET。
+    func testRedirectionOffDropsCredentialsAndSwitchesToGet() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        configuration.enableBuiltInRedirection = false
+        var request = req(onLoopback("/redirect-code?code=303&to=/headers"))
+        request.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+        request.setValue("own=1", forHTTPHeaderField: "Cookie")
+        let result = fetch(request, configuration)
+        XCTAssertEqual(result.status, 200)
+        XCTAssertFalse(result.body.contains("Bearer secret"), "Authorization went to another host: \(result.body)")
+        XCTAssertFalse(result.body.contains("own=1"), "Cookie went to another host: \(result.body)")
+        var post = req(onLoopback("/redirect-code?code=303&to=/method"))
+        post.httpMethod = "POST"
+        post.httpBody = Data("x".utf8)
+        XCTAssertEqual(fetch(post, configuration).body, "{\"method\": \"GET\"}")
+    }
+    /// [EN] A mapping to an IPv6 address, and an IPv6 literal in the URL, work.
+    /// [CN] 映射到 IPv6 地址，以及 URL 中的 IPv6 字面量，都能正常工作。
+    func testIPv6MappingAndLiteral() throws {
+        try localOnly()
+        let port = Fixtures.httpbin.port!
+        XCTAssertEqual(status(URL(string: "http://v6.cyl.test:\(port)/")!, mapping(["v6.cyl.test": "::1"])), 200)
+        XCTAssertEqual(status(URL(string: "http://[::1]:\(port)/")!, mapping(["::1": "192.0.2.1"])), 200,
+                       "an IP literal needs no mapping")
+    }
+    /// [EN] Several addresses over TLS: a dead first address, a live second one.
+    /// [CN] 多个地址走 TLS：第一个不可达，第二个可达。
+    func testSeveralAddressesOverTLS() throws {
+        let folder = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(folder == nil, "needs the TLS server of scripts/verify-ios/unit.sh")
+        let configuration = mapping(["api.cyl.test": "192.0.2.1,127.0.0.1"])
+        configuration.connectTimeoutInterval = 8
+        configuration.caFilePath = folder! + "/ca.pem"
+        configuration.cacheEnabled = false
+        XCTAssertEqual(status(URL(string: "https://api.cyl.test:18443/tls")!, configuration), 200)
+    }
+    /// [EN] Header lines without a space after the colon, or in Latin-1, are kept.
+    /// [CN] 冒号后没有空格、或使用 Latin-1 编码的响应头会被保留。
+    func testRawHeaderLines() throws {
+        try localOnly()
+        let result = fetch(req(Fixtures.httpbin("raw-headers")), Self.patient())
+        XCTAssertEqual(result.headers["X-No-Space"] as? String, "tight")
+        XCTAssertEqual(result.headers["X-Latin1"] as? String, "caf\u{e9}")
+    }
+    /// [EN] A custom method sends its body with a Content-Length, PATCH included.
+    /// [CN] 自定义方法带 Content-Length 发送 body，PATCH 也一样。
+    func testBodiesOfPatchAndCustomMethods() throws {
+        try localOnly()
+        for method in ["PATCH", "QUERY"] {
+            let configuration = Self.patient()
+            configuration.cacheEnabled = false
+            var request = req(Fixtures.httpbin("headers"))
+            request.httpMethod = method
+            request.httpBody = Data("body-\(method)".utf8)
+            let result = fetch(request, configuration)
+            XCTAssertTrue(result.body.contains("body-\(method)"), "\(method): \(result.body)")
+            XCTAssertTrue(result.body.contains("\"Content-Length\": \"\(("body-" + method).utf8.count)\""), "\(method): \(result.body)")
+        }
+    }
+    /// [EN] A client with a mapping, CA or pinning does not use the shared response cache.
+    /// [CN] 设置了映射、CA 或公钥固定的客户端不使用共享响应缓存。
+    func testAMappedClientDoesNotShareTheResponseCache() throws {
+        try localOnly()
+        let port = Fixtures.httpbin.port!
+        let url = URL(string: "http://cache.cyl.test:\(port)/cache/60")!
+        XCTAssertEqual(status(url, mapping(["cache.cyl.test": "127.0.0.1"])), 200)
+        XCTAssertNotEqual(status(url, mapping(["cache.cyl.test": "192.0.2.1"])), 200, "the answer of another route must not come from the cache")
+    }
     /// [EN] Status of `url` through a session with this configuration, or the negative error code.
     /// [CN] 按此配置请求 `url`，返回状态码；失败时返回负的错误码。
     func status(_ url: URL, _ configuration: CYLCurlConfiguration) -> Int {

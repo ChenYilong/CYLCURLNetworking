@@ -200,7 +200,13 @@ final class CYLCurlManager: @unchecked Sendable {
 
                 drainPendingAddQueueLocked()
 
+                // Not under the condition lock: finishing a transfer (curl_multi_remove_handle, curl_easy_cleanup) can wait for
+                // a resolver thread whose lookup hangs. `enqueue` and `wakeup` only take this lock, so they must not wait
+                // with it. (The network thread itself still waits there; see docs/Network-Engines.md, known limits.)
+                // requestsByHandle belongs to this thread alone.
+                condition.unlock()
                 processCurlMessages()
+                condition.lock()
 
                 if !requestsByHandle.isEmpty {
                     var timeoutMs = -1

@@ -12,15 +12,7 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var _session: URLSession?
 
-    /// [EN] The private session of `data(for:)`, made from the last `configure(_:)`. / [CN] `data(for:)` 使用的内部 session。
-    private static var session: URLSession {
-        lock.lock(); defer { lock.unlock() }
-        if let session = _session { return session }
-        let made = makeSession(CYLCurlProtocol.defaultConfiguration())
-        _session = made
-        return made
-    }
-
+    // [EN] The private session of `data(for:)`, made from the last `configure(_:)`. / [CN] `data(for:)` 使用的内部 session，来自最近一次 `configure(_:)`。
     private static func makeSession(_ configuration: CYLCurlConfiguration) -> URLSession {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: sessionConfiguration, with: configuration)
@@ -117,7 +109,13 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
     }
 
     public static func data(for request: URLRequest, completion: @escaping @Sendable (Data?, Int, Error?) -> Void) {
-        session.dataTask(with: request) { data, response, error in
+        // The task is made and started under the lock: a `configure(_:)` in between would invalidate the session first, and
+        // a task made on an invalidated session crashes.
+        lock.lock()
+        defer { lock.unlock() }
+        let current = _session ?? makeSession(CYLCurlProtocol.defaultConfiguration())
+        _session = current
+        current.dataTask(with: request) { data, response, error in
             completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)
         }.resume()
     }

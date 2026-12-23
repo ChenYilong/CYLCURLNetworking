@@ -10,8 +10,10 @@ public struct SessionConfiguration {
         /// Chromium's network stack: HTTP/3, QUIC.
         case cronet
         /// libcurl (CYLCurl), the same engine `CYLNetworkEngine` uses with the `libcurl` trait. It needs that trait, which is
-        /// on by default; without it a request fails with `NSURLErrorUnsupportedURL`. It follows the settings made with
-        /// `CYLNetworkEngine.configure(_:)` (host mapping, CA file, pinning, proxy).
+        /// on by default; without it a request fails with `NSURLErrorUnsupportedURL`. It follows the settings of CYLCurl's default
+        /// configuration: those made with `CYLNetworkEngine.configure(_:)` when `CYLNetworkEngine` is built with `libcurl` and
+        /// not `Cronet`, and in a build with both traits those made with `CYLCurlProtocol` (`setDefaultConfiguration(_:)` or its
+        /// setters: host mapping, CA file, pinning, proxy), because `configure` then goes to Cronet only.
         case libcurl
     }
 
