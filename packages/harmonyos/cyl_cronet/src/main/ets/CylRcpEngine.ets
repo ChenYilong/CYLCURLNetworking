@@ -154,7 +154,13 @@ class RcpExchange implements CylExchange {
       if (value === undefined) {
         return;
       }
-      const lines: string[] = Array.isArray(value) ? (value as string[]) : [String(value)];
+      // Not a ternary: es2abc rejects `? (value as string[]) : [...]` when an app compiles this file.
+      let lines: string[] = [];
+      if (Array.isArray(value)) {
+        lines = value as string[];
+      } else {
+        lines = [String(value)];
+      }
       lines.forEach((line: string) => {
         try {
           builder.add(name, line);
