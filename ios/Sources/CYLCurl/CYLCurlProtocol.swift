@@ -1383,7 +1383,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // MARK: - libcurl callbacks
 
     fileprivate func didReceiveHeader(_ data: Data) {
-        guard var headerLine = String(data: data, encoding: .utf8) else { return }
+        // Header bytes are mostly ASCII; a server that sends other bytes is read as Latin-1 instead of losing the line.
+        guard var headerLine = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return }
         headerLine = headerLine.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if (headerLine as NSString).hasPrefix("HTTP/") {
@@ -1401,10 +1402,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             cylLogDebug("EC-Response", "Processing \(currentResponse.httpVersion ?? "(null)") response")
         } else {
             let line = headerLine as NSString
-            let delimiter = line.range(of: ": ")
+            // `Name:value` is valid too, and the value is trimmed of its leading blanks.
+            let delimiter = line.range(of: ":")
             if delimiter.location != NSNotFound {
                 let key = line.substring(to: delimiter.location)
                 let value = line.substring(from: delimiter.location + delimiter.length)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
 
                 // 设置cookie
                 if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled
@@ -1489,10 +1492,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                             self.client?.urlProtocol(self, wasRedirectedTo: redirectedRequest, redirectResponse: httpResponse)
                         }
                     }
+                    currentResponse.reset()
+                    return
                 }
+                // A 3xx without Location (304, 300) is the response itself: it falls through and is delivered.
+            } else {
+                currentResponse.reset()
+                return
             }
-            currentResponse.reset()
-            return
         }
 
         invokeOnClientThread {

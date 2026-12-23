@@ -158,4 +158,9 @@ final class CYLSessionEngineTests: XCTestCase {
         let same = try XCTUnwrap(CYLHop.redirected(request, after: response, to: "https://a.example/next"))
         XCTAssertEqual(same.value(forHTTPHeaderField: "Authorization"), "Basic x")
     }
+
+    func testLibcurlDeliversA3xxWithoutLocation() async {
+        let response = await session().request(url("/not-modified")).serializingString(emptyResponseCodes: [304]).response
+        XCTAssertEqual(response.response?.statusCode, 304)
+    }
 }

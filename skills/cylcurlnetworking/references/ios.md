@@ -157,7 +157,7 @@ With libcurl only, the app can also keep its own `URLSession` code: `try engine.
 - `setBuiltInCookieStorageEnabled(false)` (`true` is accepted), `setLogLevel` other than `.off`, `setLogHandler` with a handler (`nil` is accepted);
 - `configure(_:)` with any of: a non-nil `connectTimeoutInterval`, `proxyServer`, `caFilePath`, `publicKeyPinningKeyPath`, `domainAllowList`, `domainBlockList`, `urlPathBlockList` or `transactionMetricsObserver`; gzip, redirects, certificate or domain-name verification switched off; `isDisabledWhenUsingSystemProxy` or `isCacheEnabled` switched on. A plain `CYLNetworkConfiguration()` therefore fails: use `makeConfiguration()`.
 
-`CYLCURLNetworking` (the `AF` API) always uses Cronet, whatever the trait; settings made through `CYLNetworkEngine` with libcurl do not apply to it.
+`CYLCURLNetworking` (the `AF` API) uses Cronet unless a `Session` sets `SessionConfiguration.engine = .libcurl` (needs the `libcurl` trait, on by default); a `.libcurl` session follows `CYLNetworkEngine.configure(_:)`.
 
 ## Not available
 

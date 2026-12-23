@@ -36,6 +36,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/redirect-to":  # to this server only: the request chooses the path, not the host
             target = urllib.parse.urlsplit(query["url"][0]).path
             status, headers = 302, [("Location", f"http://localhost:{PORT}{urllib.parse.quote(target)}")]
+        elif path == "/not-modified":  # a 3xx without Location
+            status = 304
         elif path == "/gzip":
             headers, body = [("Content-Encoding", "gzip")], gzip.compress(b'{"gzipped": true}')
         elif path.startswith("/cookies/set/"):

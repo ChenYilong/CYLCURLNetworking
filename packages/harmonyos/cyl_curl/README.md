@@ -1,6 +1,6 @@
 # cyl-curl-networking-engine-curl (HarmonyOS)
 
-[EN] The libcurl engine (`CylCurlEngine`) for the `cyl-curl-networking` client on HarmonyOS NEXT: curl with OpenSSL and nghttp2 behind a Node-API module (`src/main/cpp/cyl_curl_napi.cpp`). **Status: unverified. Written without DevEco Studio (2026-12-18); never compiled, never run on a HarmonyOS device.** The prebuilt `libcylcurl.so` (`Binaries/harmonyos/libcurl`) is not committed yet: build it with `scripts/build-libcurl-harmonyos.sh` ([Network-Engines-HarmonyOS.md](../../../docs/Network-Engines-HarmonyOS.md)).
+[EN] The libcurl engine (`CylCurlEngine`) for the `cyl-curl-networking` client on HarmonyOS NEXT: curl with OpenSSL and nghttp2 behind a Node-API module (`src/main/cpp/cyl_curl_napi.cpp`). **Status: compiled and packaged with DevEco Studio 6.0.1 (2026-12-22, `cyl_curl.har`); never run on a HarmonyOS device or emulator.** The prebuilt `libcylcurl.so` (`Binaries/harmonyos/libcurl`) is not committed yet: build it with `scripts/build-libcurl-harmonyos.sh` ([Network-Engines-HarmonyOS.md](../../../docs/Network-Engines-HarmonyOS.md)).
 
 ```ts
 import { CylHttpClientBuilder, CylRequestBuilder } from 'cyl-curl-networking';
