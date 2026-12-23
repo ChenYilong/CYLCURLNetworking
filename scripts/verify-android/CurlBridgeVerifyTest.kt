@@ -327,7 +327,8 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun aCallAfterAResetHttp2StreamSucceeds() = failsOnceOnHttp2(
-        MockResponse.Builder().onResponseStart(SocketEffect.CloseStream(2)).build(), // 2: INTERNAL_ERROR
+        // While the body is written: over HTTP/2 the server takes the two "start" effects from Dispatcher.peek() only.
+        MockResponse.Builder().body("cut").onResponseBody(SocketEffect.CloseStream(2)).build(), // 2: INTERNAL_ERROR
         "curl error 92",
     )
 

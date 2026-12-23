@@ -123,7 +123,7 @@ struct Connection {
 constexpr size_t kPoolMax = 8;
 constexpr time_t kPoolIdleSeconds = 118;
 constexpr long kMaxConnects = 5;
-constexpr long kResolveThreads = 64; // as CYL_RESOLVE_THREADS in cyl_curl_jni.c
+[[maybe_unused]] constexpr long kResolveThreads = 64; // as CYL_RESOLVE_THREADS in cyl_curl_jni.c
 
 time_t Uptime() {
     struct timespec now = {0, 0};
