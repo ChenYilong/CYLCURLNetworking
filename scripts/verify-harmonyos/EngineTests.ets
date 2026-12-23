@@ -30,7 +30,8 @@ class ResultCallback implements CylCallback {
 
   onFailure(call: CylCall, e: CylIOException): void {
     const outcome = new Outcome();
-    outcome.error = e;
+    // Only the message is read; assigning the subclass itself breaks arkts-no-structural-typing.
+    outcome.error = new Error(e.message);
     this.done(outcome);
   }
 
