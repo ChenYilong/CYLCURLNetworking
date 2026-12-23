@@ -1209,7 +1209,16 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 设置cookie
         if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage,
            let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
-            cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIE, cookieString)
+            if configuration.enableBuiltInRedirection {
+                // libcurl follows redirects itself: CURLOPT_COOKIE would go to every host on the way, so seed its
+                // cookie engine instead, which sends a cookie only to the host, path and scheme it belongs to.
+                cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIEFILE, "")
+                for line in CYLCurlCookieStorage.shared.netscapeLines(for: frozenRequest.url) {
+                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
+                }
+            } else {
+                cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIE, cookieString)
+            }
         }
 
         if let proxyServer, !proxyServer.isEmpty {

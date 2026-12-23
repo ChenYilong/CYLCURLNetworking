@@ -52,6 +52,22 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun urlsAreEncodedLikeOkHttp() {
+        assertEquals("http://h/a%20b/%E2%82%AC?q=%E4%BD%A0%20x&r=%41%25#f%20g", CYLCurlEngine.encodeUrl("http://h/a b/€?q=你 x&r=%41%25#f g"))
+        assertEquals("https://u:p@h:8443/p?x=1", CYLCurlEngine.encodeUrl("https://u:p@h:8443/p?x=1"))
+        assertEquals("http://xn--bcher-kva.example/", CYLCurlEngine.encodeUrl("http://bücher.example/"))
+        assertEquals("http://[::1]:80/x", CYLCurlEngine.encodeUrl("http://[::1]:80/x"))
+    }
+
+    @Test
+    fun aRequestWithASpaceAndNonAsciiInThePathReachesTheServerEncoded() {
+        requireNative()
+        server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+        assertEquals(200, client.newCall(CYLRequest.Builder().url(url("/a b/你")).build()).execute().code)
+        assertEquals("/a%20b/%E4%BD%A0", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
     fun headerLinesForCurl() {
         val get = CYLRequest.Builder().url("http://h/").header("X-Empty", "").header("Accept", "a").build()
         assertEquals(listOf("X-Empty;", "Accept: a", "Expect:"), CYLCurlEngine.curlHeaderLines(get).toList())

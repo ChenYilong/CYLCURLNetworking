@@ -40,6 +40,11 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         curl.enableBuiltInRedirection = false
         curl.cacheEnabled = false
         curl.useBuiltInCookieStorage = false
+        // CYLCurl's own default connect timeout is 2.5 s, short for a general client; the Cronet side has none that short.
+        // A value set through CYLNetworkEngine.configure is kept; the untouched default becomes 30 s.
+        if curl.connectTimeoutInterval == CYLCurlConfiguration.defaultConfiguration().connectTimeoutInterval {
+            curl.connectTimeoutInterval = 30
+        }
         let configuration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: configuration, with: curl)
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
@@ -57,6 +62,15 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
                 events.sent(totalSent, totalExpected)
             }
             request = mutable as URLRequest
+        }
+        // A request CYLCurl does not take (allow or deny list, intercept switch) would go to the system loader, which
+        // knows neither the engine's CA, pinning nor host mapping. Fail it instead of sending it around those.
+        guard CYLCurlProtocol.canInit(with: request) else {
+            let error = URLError(.resourceUnavailable, userInfo: [
+                NSLocalizedDescriptionKey: "The libcurl engine does not handle this request (domain allow or deny list, or intercept switched off)",
+            ])
+            queue.addOperation { events.finish(error) }
+            return {}
         }
         let task = session().dataTask(with: request)
         locked { states[ObjectIdentifier(task)] = State(events) }

@@ -13,6 +13,10 @@
 - **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same
   ending; a cookie set after a redirect is stored for the host that set it.
   **[CN]** iOS `CYLCurl`：域名白名单/黑名单只匹配该主机及子域名；重定向后设置的 Cookie 归属设置它的主机。
+- **[EN]** iOS `CYLCurl`: with built-in redirection, a redirect to another host no longer carries the first host's cookies (libcurl's cookie engine now sends each cookie only to its own host). `.libcurl` sessions fail a request CYLCurl does not take (allow or deny list, intercept off) instead of sending it through the system loader without the engine's CA and pinning; the default connect timeout of a `.libcurl` session is 30 s, not CYLCurl's 2.5 s.
+  **[CN]** iOS `CYLCurl`：启用内置重定向时，重定向到其他主机不再携带第一个主机的 Cookie（改用 libcurl 自带的 Cookie 引擎，按主机发送）。`.libcurl` 会话遇到 CYLCurl 不处理的请求（白/黑名单、关闭拦截）时直接失败，不再走系统加载器（那样没有引擎的 CA 与证书固定）；`.libcurl` 会话默认连接超时为 30 秒，而不是 CYLCurl 的 2.5 秒。
+- **[EN]** Android: `CYLRequest.newBuilder().post(newBody)` takes the new body's `Content-Type`; the libcurl engine percent-encodes the URL like OkHttp and checks JNI allocation results.
+  **[CN]** Android：`CYLRequest.newBuilder().post(新 body)` 使用新 body 的 `Content-Type`；libcurl 引擎像 OkHttp 一样对 URL 做百分号编码，并检查 JNI 分配结果。
 - **[EN]** Android: a canceled call reports "Canceled" even when the engine fails outside `IOException`.
   **[CN]** Android：已取消的请求即使引擎抛出非 `IOException`，也报告 "Canceled"。
 - **[EN]** HarmonyOS: two compile errors fixed (`CylRequestBody.create`; the libcurl bridge's CMake flags).

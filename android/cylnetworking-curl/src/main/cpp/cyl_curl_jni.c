@@ -59,7 +59,9 @@ static jbyteArray cyl_bytes(JNIEnv *env, const cyl_buffer *buffer) {
 
 static jobject cyl_integer(JNIEnv *env, long value) {
     jclass type = (*env)->FindClass(env, "java/lang/Integer");
+    if (type == NULL) return NULL;
     jmethodID valueOf = (*env)->GetStaticMethodID(env, type, "valueOf", "(I)Ljava/lang/Integer;");
+    if (valueOf == NULL) return NULL;
     return (*env)->CallStaticObjectMethod(env, type, valueOf, (jint) value);
 }
 
@@ -232,12 +234,19 @@ static jobjectArray cyl_response(JNIEnv *env, CURL *curl, const char *url,
     curl_easy_getinfo(curl, CURLINFO_HTTP_VERSION, &version);
     curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &final_url);
     jobjectArray result = (*env)->NewObjectArray(env, 5, (*env)->FindClass(env, "java/lang/Object"), NULL);
-    if (result != NULL) {
-        (*env)->SetObjectArrayElement(env, result, 0, cyl_integer(env, status));
-        (*env)->SetObjectArrayElement(env, result, 1, (*env)->NewStringUTF(env, final_url != NULL ? final_url : url));
-        (*env)->SetObjectArrayElement(env, result, 2, cyl_bytes(env, headers));
-        (*env)->SetObjectArrayElement(env, result, 3, cyl_bytes(env, body));
-        (*env)->SetObjectArrayElement(env, result, 4, cyl_integer(env, version));
+    if (result == NULL) return NULL;
+    // Each element can fail to allocate; the JVM has then thrown OutOfMemoryError and the response is not returned.
+    jobject elements[5] = {
+        cyl_integer(env, status),
+        (*env)->NewStringUTF(env, final_url != NULL ? final_url : url),
+        cyl_bytes(env, headers),
+        cyl_bytes(env, body),
+        cyl_integer(env, version),
+    };
+    for (jsize i = 0; i < 5; i++) {
+        if (elements[i] == NULL) return NULL;
+        (*env)->SetObjectArrayElement(env, result, i, elements[i]);
+        (*env)->DeleteLocalRef(env, elements[i]);
     }
     return result;
 }
@@ -273,6 +282,8 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     jbyte *body_bytes = body != NULL ? (*env)->GetByteArrayElements(env, body, NULL) : NULL;
     jsize body_size = body != NULL ? (*env)->GetArrayLength(env, body) : 0;
     struct curl_slist *header_list = NULL;
+    // After an allocation failure the JVM has thrown OutOfMemoryError; give back what was taken and return.
+    if (url_chars == NULL || method_chars == NULL || (body != NULL && body_bytes == NULL)) goto release;
     if (!cyl_string_list(env, headers, &header_list)) goto release;
 
     curl_easy_setopt(curl, CURLOPT_URL, url_chars);
@@ -304,8 +315,8 @@ release:
     curl_slist_free_all(header_list);
     free(received_headers.data);
     free(received_body.data);
-    (*env)->ReleaseStringUTFChars(env, url, url_chars);
-    (*env)->ReleaseStringUTFChars(env, method, method_chars);
+    if (url_chars != NULL) (*env)->ReleaseStringUTFChars(env, url, url_chars);
+    if (method_chars != NULL) (*env)->ReleaseStringUTFChars(env, method, method_chars);
     if (body_bytes != NULL) (*env)->ReleaseByteArrayElements(env, body, body_bytes, JNI_ABORT);
     return result;
 }

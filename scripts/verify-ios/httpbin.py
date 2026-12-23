@@ -38,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
             status, headers = 302, [("Location", f"http://localhost:{PORT}{urllib.parse.quote(target)}")]
         elif path == "/not-modified":  # a 3xx without Location
             status = 304
+        elif path.startswith("/status/"):  # any status, no Location
+            status = int(path[len("/status/"):])
         elif path == "/gzip":
             headers, body = [("Content-Encoding", "gzip")], gzip.compress(b'{"gzipped": true}')
         elif path.startswith("/cookies/set/"):

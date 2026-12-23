@@ -212,6 +212,24 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertFalse(holds(first))
         HTTPCookieStorage.shared.cookies(for: target)?.filter { $0.name == name }.forEach(HTTPCookieStorage.shared.deleteCookie)
     }
+    /// [EN] The cookies of the first host stay behind when a redirect leaves for another host.
+    /// [CN] 重定向到另一个主机时，不携带第一个主机的 Cookie。
+    func testCookiesOfTheFirstHostStayBehindOnACrossHostRedirect() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let first = URL(string: "http://127.0.0.1:\(Fixtures.httpbin.port!)/")!
+        let secret = HTTPCookie(properties: [.name: "cylsecret", .value: "first-host", .domain: "127.0.0.1", .path: "/"])!
+        HTTPCookieStorage.shared.setCookie(secret)
+        defer { HTTPCookieStorage.shared.deleteCookie(secret) }
+        let echo = Fixtures.httpbin("cookies")
+        var parts = URLComponents(url: first.appendingPathComponent("redirect-to"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "url", value: echo.absoluteString)]
+        // the first host itself does get its cookie
+        let direct = send(req(first.appendingPathComponent("cookies")), tag: "cookie-direct")
+        XCTAssertTrue(body(direct.0).contains("cylsecret"), body(direct.0))
+        let hop = send(req(parts.url!), tag: "cookie-cross-host")
+        XCTAssertEqual(hop.1, 200)
+        XCTAssertFalse(body(hop.0).contains("cylsecret"), "the redirect target on another host got the first host's cookie: \(body(hop.0))")
+    }
     /// [EN] Status of `url` through a session with this configuration, or the negative error code.
     /// [CN] 按此配置请求 `url`，返回状态码；失败时返回负的错误码。
     func status(_ url: URL, _ configuration: CYLCurlConfiguration) -> Int {

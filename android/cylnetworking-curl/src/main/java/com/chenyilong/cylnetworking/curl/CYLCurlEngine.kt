@@ -71,7 +71,7 @@ class CYLCurlEngine @JvmOverloads constructor(
                 }
             }
             val result = try {
-                CYLCurlNative.perform(handle, request.url, request.method, curlHeaderLines(request), request.body?.bytes)
+                CYLCurlNative.perform(handle, encodeUrl(request.url), request.method, curlHeaderLines(request), request.body?.bytes)
             } finally {
                 synchronized(lock) {
                     CYLCurlNative.destroy(handle)
@@ -113,6 +113,31 @@ class CYLCurlEngine @JvmOverloads constructor(
                 val target = if (':' in address) "[$address]" else address
                 "${host.lowercase()}::$target:"
             }.toTypedArray()
+        }
+
+        /**
+         * The URL as curl needs it: a space, a non-ASCII character or another character a URL cannot hold becomes its
+         * UTF-8 percent escapes (OkHttp does the same); an existing `%XX` and the URL's own delimiters stay, and a
+         * non-ASCII host becomes punycode.
+         */
+        fun encodeUrl(url: String): String {
+            val schemeEnd = url.indexOf("://") + 3
+            val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
+            val authority = url.substring(schemeEnd, authorityEnd)
+            val at = authority.lastIndexOf('@')
+            val hostPort = authority.substring(at + 1)
+            val portAt = hostPort.lastIndexOf(':').takeIf { it > hostPort.lastIndexOf(']') } ?: -1
+            val host = if (portAt >= 0) hostPort.substring(0, portAt) else hostPort
+            val asciiHost = if (host.any { it.code >= 128 }) java.net.IDN.toASCII(host) else host
+            val rebuilt = authority.substring(0, at + 1) + asciiHost + hostPort.substring(host.length)
+            val out = StringBuilder(url.substring(0, schemeEnd)).append(rebuilt)
+            val rest = url.substring(authorityEnd)
+            for (ch in rest.toByteArray(Charsets.UTF_8)) {
+                val c = ch.toInt() and 0xff
+                if (c > ' '.code && c < 127 && c.toChar() !in "\"<>\\^`{|}") out.append(c.toChar())
+                else out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+            }
+            return out.toString()
         }
 
         /**

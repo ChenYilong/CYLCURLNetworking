@@ -175,6 +175,20 @@ class CYLHttpClientTest {
     }
 
     @Test
+    fun newBuilderTakesTheContentTypeOfTheNewBody() {
+        val first = CYLRequest.Builder().url("http://example.invalid/").post("a".toRequestBody("text/plain")).build()
+        assertEquals("text/plain", first.header("Content-Type"))
+        val second = first.newBuilder().post("{}".toRequestBody("application/json")).build()
+        assertEquals("application/json", second.header("Content-Type"))
+        // a Content-Type the request set itself stays
+        val own = CYLRequest.Builder().url("http://example.invalid/").header("Content-Type", "text/csv")
+            .post("a".toRequestBody("text/plain")).build()
+        assertEquals("text/csv", own.newBuilder().post("b".toRequestBody("application/json")).build().header("Content-Type"))
+        // and no body means no type from the old one
+        assertNull(first.newBuilder().get().build().header("Content-Type"))
+    }
+
+    @Test
     fun newBuilderSwitchesEngineAndKeepsSettings() {
         val fake = object : CYLNetworkEngine {
             override val name = "Fake"

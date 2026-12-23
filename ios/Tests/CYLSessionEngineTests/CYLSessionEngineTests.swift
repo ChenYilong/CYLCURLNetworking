@@ -147,6 +147,16 @@ final class CYLSessionEngineTests: XCTestCase {
         XCTAssertEqual(response.value, "<title>Example Domain</title>")
     }
 
+    func testLibcurlFailsARequestItDoesNotTakeInsteadOfUsingTheSystemLoader() async throws {
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.domainAllowList = ["only.cyl.test"]
+        try CYLNetworkEngine.current.configure(configuration)
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        let response = await session().request(url("/")).serializingString().response
+        XCTAssertNotNil(response.error, "a request outside the allow list must fail, not go to the system loader")
+        XCTAssertNil(response.value)
+    }
+
     func testCredentialsStayBehindWhenHTTPSRedirectsToHTTP() throws {
         var request = URLRequest(url: URL(string: "https://a.example/start")!)
         request.setValue("Basic x", forHTTPHeaderField: "Authorization")
@@ -159,8 +169,13 @@ final class CYLSessionEngineTests: XCTestCase {
         XCTAssertEqual(same.value(forHTTPHeaderField: "Authorization"), "Basic x")
     }
 
+    /// 304 is not a redirect (it has no Location and no target): it is delivered as it is. The redirect statuses
+    /// 300, 301, 302, 303, 307 and 308 without a Location were dropped before: no response arrived.
     func testLibcurlDeliversA3xxWithoutLocation() async {
-        let response = await session().request(url("/not-modified")).serializingString(emptyResponseCodes: [304]).response
-        XCTAssertEqual(response.response?.statusCode, 304)
+        for code in [300, 301, 302, 303, 304, 307, 308] {
+            let response = await session().request(url("/status/\(code)"))
+                .serializingString(emptyResponseCodes: [code]).response
+            XCTAssertEqual(response.response?.statusCode, code, "status \(code): \(String(describing: response.error))")
+        }
     }
 }
