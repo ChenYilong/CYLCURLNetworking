@@ -1207,7 +1207,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 设置cookie
-        if CYLCurlGlobal.builtInCookieStorageEnabled,
+        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage,
            let cookieString = CYLCurlCookieStorage.shared.cookieString(for: frozenRequest.url) {
             cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIE, cookieString)
         }
@@ -1407,7 +1407,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 let value = line.substring(from: delimiter.location + delimiter.length)
 
                 // 设置cookie
-                if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled {
+                if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled
+                    && resolvedConfiguration.useBuiltInCookieStorage {
                     CYLCurlCookieStorage.shared.setCookie(string: value, for: currentHopURL())
                     cylLogDebug("EC-Response", "Cookie set: \(value)")
                 }

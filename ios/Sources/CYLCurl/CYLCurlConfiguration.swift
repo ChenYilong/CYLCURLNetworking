@@ -94,6 +94,8 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
     @objc open var enableBuiltInGzip: Bool = true
     /// 是否启用内置重定向处理，默认值: YES
     @objc open var enableBuiltInRedirection: Bool = true
+    /// [EN] Read cookies from and write them to the built-in storage (`HTTPCookieStorage.shared`). Needs the global switch too. [CN] 是否使用内置 Cookie 存储（还需全局开关开启）。
+    @objc open var useBuiltInCookieStorage: Bool = true
 
     // MARK: - DNS和代理配置
 
@@ -169,6 +171,7 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
         copy.connectTimeoutInterval = connectTimeoutInterval
         copy.enableBuiltInGzip = enableBuiltInGzip
         copy.enableBuiltInRedirection = enableBuiltInRedirection
+        copy.useBuiltInCookieStorage = useBuiltInCookieStorage
 
         copy.dnsResolver = dnsResolver
         copy.dnsResolveHandler = dnsResolveHandler
@@ -210,6 +213,7 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
         if connectTimeoutInterval != configuration.connectTimeoutInterval { return false }
         if enableBuiltInGzip != configuration.enableBuiltInGzip { return false }
         if enableBuiltInRedirection != configuration.enableBuiltInRedirection { return false }
+        if useBuiltInCookieStorage != configuration.useBuiltInCookieStorage { return false }
 
         if dnsResolver.map({ ObjectIdentifier($0) }) != configuration.dnsResolver.map({ ObjectIdentifier($0) }) { return false }
         if proxyServer != configuration.proxyServer { return false }

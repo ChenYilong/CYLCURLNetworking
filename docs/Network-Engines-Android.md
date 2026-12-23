@@ -98,7 +98,7 @@ cronet.newCall(request).enqueue(object : CYLCallback {
 [EN] `Binaries/android/libcurl/<ABI>/libcylcurl.so` and its headers are built from source by
 `scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, HTTP only,
 no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
-so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, nghttp2, OpenSSL).
+so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, nghttp2, nghttp3, ngtcp2, OpenSSL). nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
 [CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。
 
 ## Verification / 验证

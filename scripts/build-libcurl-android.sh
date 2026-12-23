@@ -8,9 +8,9 @@ set -euo pipefail
 CURL_REF=400fffa90f30c7a2dc762fa33009d24851bd2016     # curl 8.17.0
 NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
 OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
-NGHTTP3_REF=f6368f1b7a43e6884c8a66fbd03058fcbab62350   # nghttp3 1.20.0 (only with HTTP3=1)
-NGTCP2_REF=82fb36443a820bf4af7d7749f955e4351aaada18    # ngtcp2 1.27.0 (only with HTTP3=1)
-HTTP3=${HTTP3:-0}                                      # 1: HTTP/3 through ngtcp2 and nghttp3 on OpenSSL 3.5 QUIC
+NGHTTP3_REF=f6368f1b7a43e6884c8a66fbd03058fcbab62350   # nghttp3 1.20.0 (unless HTTP3=0)
+NGTCP2_REF=82fb36443a820bf4af7d7749f955e4351aaada18    # ngtcp2 1.27.0 (unless HTTP3=0)
+HTTP3=${HTTP3:-1}                                      # 1 (default, as in the committed binaries): HTTP/3 through ngtcp2 and nghttp3 on OpenSSL 3.5 QUIC; 0 builds without
 API=24                                                 # minSdk of the Android modules
 ABIS=${ABIS:-"arm64-v8a armeabi-v7a x86_64 x86"}               # env ABIS rebuilds only those; the others stay as they are
 

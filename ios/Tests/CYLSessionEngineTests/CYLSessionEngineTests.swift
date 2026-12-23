@@ -1,7 +1,9 @@
 // [EN] `SessionConfiguration.engine`: Cronet stays the default; `.libcurl` is opt-in. The requests go to
 // scripts/verify-ios/httpbin.py (verify-ios/unit.sh starts it; `TEST_RUNNER_CYL_TEST_HTTPBIN` names it).
 // [CN] `SessionConfiguration.engine`：默认仍是 Cronet，`.libcurl` 需主动选择。请求发往本机 httpbin.py（unit.sh 会启动）。
+@_spi(CYLCURLNetworking) import CYLCronet
 import CYLCURLNetworking
+import CYLNetworkEngine
 import XCTest
 
 final class CYLSessionEngineTests: XCTestCase {
@@ -80,5 +82,80 @@ final class CYLSessionEngineTests: XCTestCase {
     func testLibcurlFailureIsAnError() async {
         let response = await session().request(URL(string: "http://127.0.0.1:1/")!).serializingString().response
         XCTAssertNotNil(response.error)
+    }
+
+    func testLibcurlHandlesManySimultaneousRequests() async {
+        let session = session()
+        let results = await withTaskGroup(of: String?.self) { group in
+            for index in 0..<40 {
+                group.addTask {
+                    let response = await session.request(self.url("/headers"), headers: ["X-Cyl-Id": "id\(index)"])
+                        .serializingString().response
+                    return response.value
+                }
+            }
+            return await group.reduce(into: [String?]()) { $0.append($1) }
+        }
+        for index in 0..<40 {
+            XCTAssertEqual(results.filter { $0?.contains("\"X-Cyl-Id\": \"id\(index)\"") == true }.count, 1, "id\(index)")
+        }
+    }
+
+    func testLibcurlLeavesTheSharedCookieStorageAlone() async {
+        let own = HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: "cyl.session.engine.tests")
+        var configuration = SessionConfiguration()
+        configuration.engine = .libcurl
+        configuration.httpCookieStorage = own
+        _ = await Session(configuration: configuration).request(url("/cookies/set/cylown/one")).serializingString().response
+        XCTAssertTrue(own.cookies(for: url("/"))?.contains { $0.name == "cylown" } == true, "the session's own storage")
+        XCTAssertFalse(HTTPCookieStorage.shared.cookies(for: url("/"))?.contains { $0.name == "cylown" } == true,
+                       "HTTPCookieStorage.shared stays unchanged")
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        _ = await Session(configuration: configuration).request(url("/cookies/set/cylnone/one")).serializingString().response
+        XCTAssertFalse(HTTPCookieStorage.shared.cookies(for: url("/"))?.contains { $0.name == "cylnone" } == true)
+    }
+
+    func testLibcurlRefusesPerRequestMappingHeaders() async {
+        let response = await session().request(url("/"), headers: ["resolve": "a.example:80:127.0.0.1"]).serializingString().response
+        XCTAssertEqual((response.error?.underlyingError as? URLError)?.code, .unsupportedURL)
+    }
+
+    func testLibcurlReportsUploadProgress() async {
+        let reported = expectation(description: "upload progress")
+        reported.assertForOverFulfill = false
+        let request = session().upload(Data(count: 512 * 1024), to: url("/post"))
+        request.uploadProgress(queue: .global()) { progress in
+            if progress.completedUnitCount > 0 { reported.fulfill() }
+        }
+        _ = await request.serializingString().response
+        await fulfillment(of: [reported], timeout: 10)
+    }
+
+    func testLibcurlFollowsCYLNetworkEngineConfigure() async throws {
+        final class Mapper: CYLNetworkDNSResolving {
+            func resolve(domain: String) -> [String]? { domain == "mapped.cyl.test" ? ["127.0.0.1"] : nil }
+        }
+        let mapper = Mapper()
+        let configuration = CYLNetworkEngine.current.makeConfiguration()
+        configuration.dnsResolver = mapper
+        try CYLNetworkEngine.current.configure(configuration)
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        let port = base.port ?? 8080
+        let response = await session().request(URL(string: "http://mapped.cyl.test:\(port)/")!).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertEqual(response.value, "<title>Example Domain</title>")
+    }
+
+    func testCredentialsStayBehindWhenHTTPSRedirectsToHTTP() throws {
+        var request = URLRequest(url: URL(string: "https://a.example/start")!)
+        request.setValue("Basic x", forHTTPHeaderField: "Authorization")
+        request.setValue("k=v", forHTTPHeaderField: "Cookie")
+        let response = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: nil, headerFields: nil)!
+        let next = try XCTUnwrap(CYLHop.redirected(request, after: response, to: "http://a.example/next"))
+        XCTAssertNil(next.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(next.value(forHTTPHeaderField: "Cookie"))
+        let same = try XCTUnwrap(CYLHop.redirected(request, after: response, to: "https://a.example/next"))
+        XCTAssertEqual(same.value(forHTTPHeaderField: "Authorization"), "Basic x")
     }
 }

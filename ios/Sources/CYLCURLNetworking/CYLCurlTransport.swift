@@ -24,22 +24,42 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         return queue
     }()
     private let lock = NSLock()
-    private var states: [Int: State] = [:]
-    private lazy var session: URLSession = {
-        // The app's settings (host mapping, CA, pinning), except what `Request` does itself.
-        let curl = (CYLCurlProtocol.defaultConfiguration().copy(with: nil) as? CYLCurlConfiguration)
-            ?? CYLCurlConfiguration.defaultConfiguration()
+    private var states: [ObjectIdentifier: State] = [:]
+    /// The session and the `CYLCurlProtocol` default configuration it was made from.
+    private var current: (session: URLSession, base: CYLCurlConfiguration)?
+
+    /// The session for the settings in force now: a later `CYLNetworkEngine.configure(_:)` (host mapping, CA, pinning, proxy)
+    /// replaces the default configuration, which makes the next request use a new session.
+    private func session() -> URLSession {
+        lock.lock()
+        defer { lock.unlock() }
+        let base = CYLCurlProtocol.defaultConfiguration()
+        if let current = current, current.base === base { return current.session }
+        // What `Request` does itself: redirects, cookies. No cache: the Cronet side has none.
+        let curl = (base.copy(with: nil) as? CYLCurlConfiguration) ?? CYLCurlConfiguration.defaultConfiguration()
         curl.enableBuiltInRedirection = false
         curl.cacheEnabled = false
+        curl.useBuiltInCookieStorage = false
         let configuration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: configuration, with: curl)
-        return URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
-    }()
+        let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+        current?.session.finishTasksAndInvalidate()
+        current = (made, base)
+        return made
+    }
 
     /// Starts the request; the result cancels it.
     func start(_ request: URLRequest, events: CYLExchangeEvents) -> () -> Void {
-        let task = session.dataTask(with: request)
-        locked { states[task.taskIdentifier] = State(events) }
+        var request = request
+        // CYLCurl reports upload progress through a block on the request; the session delegate gets none for a URL protocol.
+        if let mutable = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest {
+            CYLCurlProtocol.setUploadProgressUpdateBlockFor(mutable) { _, _, totalSent, totalExpected in
+                events.sent(totalSent, totalExpected)
+            }
+            request = mutable as URLRequest
+        }
+        let task = session().dataTask(with: request)
+        locked { states[ObjectIdentifier(task)] = State(events) }
         task.resume()
         return { task.cancel() }
     }
@@ -53,7 +73,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
                        headers: headers)
     }
 
-    private func state(_ task: URLSessionTask) -> State? { locked { states[task.taskIdentifier] } }
+    private func state(_ task: URLSessionTask) -> State? { locked { states[ObjectIdentifier(task)] } }
 
     private func locked<Value>(_ work: () -> Value) -> Value {
         lock.lock()
@@ -95,13 +115,8 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         state(dataTask)?.events.data(data)
     }
 
-    func urlSession(_: URLSession, task: URLSessionTask, didSendBodyData _: Int64, totalBytesSent: Int64,
-                    totalBytesExpectedToSend: Int64) {
-        state(task)?.events.sent(totalBytesSent, totalBytesExpectedToSend)
-    }
-
     func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let state = locked({ states.removeValue(forKey: task.taskIdentifier) }) else { return }
+        guard let state = locked({ states.removeValue(forKey: ObjectIdentifier(task)) }) else { return }
         if !state.redirected { state.events.finish(error) }
     }
 }

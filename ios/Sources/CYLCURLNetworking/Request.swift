@@ -319,10 +319,13 @@ public class Request {
         #if libcurl
         var curlRequest = urlRequest
         curlRequest.allHTTPHeaderFields = headers
-        // `CYLHop.headers` has added the session's cookies. An empty `Cookie` header keeps CYLCurl from adding the ones
-        // of `HTTPCookieStorage.shared`, so a session without cookies, or with its own storage, sends only its own.
-        if curlRequest.value(forHTTPHeaderField: "Cookie") == nil { curlRequest.setValue("", forHTTPHeaderField: "Cookie") }
-        // Setting `httpBody` also drops a body stream, which `body(of:)` has read.
+        // Cronet takes these two headers as mapping rules. libcurl has the engine-wide mapping (`CYLNetworkEngine.configure`);
+        // sending them on would also tell the server the address.
+        for name in [CYLSNI.resolveHeader, CYLSNI.connectToHeader]
+        where curlRequest.value(forHTTPHeaderField: name) != nil {
+            throw URLError(.unsupportedURL, userInfo: [
+                NSLocalizedDescriptionKey: "The `\(name)` header is applied by the Cronet engine only; with libcurl use the engine-wide host mapping."])
+        }
         curlRequest.httpBody = body(of: urlRequest)
         return CYLCurlTransport.shared.start(curlRequest, events: events)
         #else

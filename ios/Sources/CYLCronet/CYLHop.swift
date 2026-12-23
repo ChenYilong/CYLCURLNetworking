@@ -46,7 +46,8 @@ import Foundation
             next.httpBodyStream = nil
             next.setValue(nil, forHTTPHeaderField: "Content-Type")
         }
-        if target.host != response.url?.host {
+        // Credentials also stay behind when an https page redirects to http, on the same host or not.
+        if target.host != response.url?.host || (response.url?.scheme == "https" && target.scheme != "https") {
             next.setValue(nil, forHTTPHeaderField: "Authorization")
             next.setValue(nil, forHTTPHeaderField: "Cookie")
         }
