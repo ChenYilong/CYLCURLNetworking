@@ -89,7 +89,7 @@ export function createClient(options?: CylClientOptions): CylHttpClient {
   if (!module) {
     throw new CylIOException(
       'unsupported',
-      'cyl-curl-networking-react-native: the CylHttpClient native module is not linked. On Android set the Gradle property cylEnginesVersion, see docs/Usage-ReactNative.md.',
+      'cyl-curl-networking-react-native: the CylHttpClient native module is not linked. On Android set the Gradle property cylEnginesVersion, on iOS the environment variable CYL_NETWORKING_ENGINES, see docs/Usage-ReactNative.md.',
     );
   }
   return new CylHttpClient(module, options);
