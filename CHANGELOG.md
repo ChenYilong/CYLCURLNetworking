@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **[EN]** React Native, Flutter and mini program: an OkHttp-style client (`createClient` / `CylHttpClient`, `newCall`, `execute`, `cancel`) with the same host-mapping rules and request checks as Android. Additive; `CylCronet` is unchanged. Android ran on an emulator for Flutter and React Native; **on iOS the bridges build for the simulator but the new client has sent no request, and the mini program was never run in WeChat** ([Test-Handoff.md](docs/Test-Handoff.md)). Android needs `cylEnginesVersion` (and Kotlin 2.1 or later in a React Native app), iOS needs `Package.engines.swift`; the mini program has only `wx.request`.
-  **[CN]** React Native、Flutter、小程序：OkHttp 风格客户端，主机映射规则与请求检查同 Android；新增、不改 `CylCronet`。Flutter 与 React Native 的 Android 在模拟器上跑通；**iOS 仅编译通过、新客户端未发过请求，小程序未在微信中运行**，见 Test-Handoff.md。
+- **[EN]** React Native, Flutter and mini program: an OkHttp-style client (`createClient` / `CylHttpClient`, `newCall`, `execute`, `cancel`) with the same host-mapping rules and request checks as Android. Additive; `CylCronet` is unchanged. Android ran on an emulator for Flutter and React Native; **on iOS the bridges build for the simulator but the new client has sent no request, and the mini program ran only in the WeChat DevTools simulator, not on a phone** ([Test-Handoff.md](docs/Test-Handoff.md)). Android needs `cylEnginesVersion` (and Kotlin 2.1 or later in a React Native app), iOS needs `Package.engines.swift`; the mini program has only `wx.request`.
+  **[CN]** React Native、Flutter、小程序：OkHttp 风格客户端，主机映射规则与请求检查同 Android；新增、不改 `CylCronet`。Flutter 与 React Native 的 Android 在模拟器上跑通；**iOS 仅编译通过、新客户端未发过请求，小程序只在微信开发者工具模拟器中运行过，未在手机上运行**，见 Test-Handoff.md。
 
 - The Claude plugin (`.claude-plugin/plugin.json`) and the skill carry the release version; a mirror tag must match it.
   插件与 skill 使用发布版本号，镜像标签必须一致。

@@ -22,7 +22,7 @@ Taken from the sources; verification state per platform is in that document.
 | HarmonyOS | `CylHttpClient` | RCP, libcurl | 未验证 / unverified, [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) |
 | React Native | `createClient(options).newCall(req).execute()` | Android 三种；iOS 取决于 trait / Android all three; iOS by trait | Android 模拟器通过；iOS 仅编译 / Android ran on an emulator; iOS builds, not run |
 | Flutter | `CylHttpClient(options).newCall(req).execute()` | 同上 / same | Android 模拟器通过；iOS 仅编译 / Android ran on an emulator; iOS builds, not run |
-| Mini program | `new CylHttpClient(options).newCall(req).execute()` | `wx.request` | 仅模拟的 `wx` / mocked `wx` only |
+| Mini program | `new CylHttpClient(options).newCall(req).execute()` | `wx.request` | 微信开发者工具模拟器，未上手机 / DevTools simulator, not on a phone |
 
 主机映射规则相同：主机名不含 `:`、空白；地址不含空白、括号、`%`、端口；含 `:` 的地址至少两个 `:`。 / Host-mapping rules are the same everywhere.
 

@@ -1,5 +1,5 @@
 /**
- * The OkHttp-style client for WeChat mini programs (tested against a mocked `wx` only, never run in WeChat).
+ * The OkHttp-style client for WeChat mini programs (run in the WeChat DevTools simulator, never on a phone).
  *
  * Same shape as `CYLHttpClient` on Android and `CylHttpClient` on HarmonyOS, over `wx.request`:
  *  - there is one engine, `wx.request`; `engine` may be 'default' or 'wx'. 'okhttp', 'libcurl' and 'cronet' throw `unsupported`
@@ -91,13 +91,17 @@ function checkRequest(request) {
 }
 
 class CylCall {
+  _executed = false;
+
+  _canceled = false;
+
+  _timedOut = false;
+
+  _task = null;
+
   constructor(client, request) {
     this.client = client;
     this.request = request;
-    this._executed = false;
-    this._canceled = false;
-    this._timedOut = false;
-    this._task = null;
   }
 
   isExecuted() { return this._executed; }

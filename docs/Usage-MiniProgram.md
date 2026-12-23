@@ -20,10 +20,10 @@ const r = await cronet.request('https://api.example.com/ping'); // r.body: Array
 
 测试 / tests: `cd packages/miniprogram && npm test`
 
-## OkHttp 风格客户端（未在微信中验证） / OkHttp-style client (not verified in WeChat)
+## OkHttp 风格客户端（未在手机上验证） / OkHttp-style client (not verified on a phone)
 
-与其他平台同形；只有 `wx.request` 一个引擎。只用模拟的 `wx` 测过（12 个测试含旧接口），**没在微信开发者工具里跑过**。
-Same shape as the other platforms; the only engine is `wx.request`. Tested against a mocked `wx` only (12 tests with the old API), **never run in WeChat DevTools**.
+与其他平台同形；只有 `wx.request` 一个引擎。模拟的 `wx` 上 12 个测试通过（含旧接口）；2026-12-23 在微信开发者工具模拟器里对本地服务器跑过，**没有在手机上运行过**。
+Same shape as the other platforms; the only engine is `wx.request`. 12 tests (with the old API) pass against a mocked `wx`; on 2026-12-23 it ran in the WeChat DevTools simulator against a local server. **It was not run on a phone.**
 
 ```js
 const { CylHttpClient } = require('cyl-curl-networking-miniprogram');

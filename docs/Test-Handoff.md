@@ -29,7 +29,7 @@ scripts/verify-harmonyos/host-check.sh                   # no DevEco: static che
 | RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1 与 0.79.2（0.79 需 Kotlin 2.1.21），同上 / same; 0.79 needs Kotlin 2.1.21 |
 | RN iOS | `ENGINES=1 scripts/verify-react-native/run.sh <UDID>` | 编译通过，脚本通过（只发 Cronet 模块的请求）/ built and passed on an iOS 27.2 simulator (`8ef257e`); the run sends only the Cronet module's requests |
 | Flutter iOS | `ENGINES=1 scripts/verify-flutter/run.sh <UDID>` | 编译通过 / built on an iOS 27.2 simulator (`8ef257e`); 新客户端未发请求 / the new client sent no request |
-| Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | 未跑 / not run |
+| Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | ✔ 模拟器，对本地服务器（域名校验关闭）；**未在手机上运行** / simulator against a local server (domain check off); **not run on a phone** |
 
 ### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
 
