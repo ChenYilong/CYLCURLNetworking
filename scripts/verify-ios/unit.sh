@@ -11,14 +11,20 @@ rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/r
 
 # TLS server for the custom CA and pinning tests: a throwaway root, read by the tests from the work folder.
 (cd "$work" && "$here/make-cert.sh" && openssl x509 -in leaf.pem -pubkey -noout > leaf.pub)
+# A second server key under the same root, for the redirect pin tests.
+mkdir "$work/b"
+(cd "$work/b" && openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout leaf.key -out leaf.csr 2>/dev/null &&
+  openssl x509 -req -in leaf.csr -CA ../ca.pem -CAkey ../ca.key -CAcreateserial -days 30 -extfile ../leaf.ext -out leaf.pem 2>/dev/null)
 
 python3 -I "$here/httpbin.py" "$port" &
 server=$!
 python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/server.log" &
 tls=$!
-trap 'kill $server $tls 2>/dev/null' EXIT
+python3 -I "$here/pin_servers.py" "$work" "$work/b" > "$work/pin-server.log" &
+pins=$!
+trap 'kill $server $tls $pins 2>/dev/null' EXIT
 sleep 1
-kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null || { echo "a local server did not start: is port $port or 18443 taken?"; exit 1; }
+kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null && kill -0 "$pins" 2>/dev/null || { echo "a local server did not start: is port $port, 18443 or 19443-19447 taken?"; exit 1; }
 
 cd "$work/repo"
 status=0
