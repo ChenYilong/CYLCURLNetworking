@@ -122,25 +122,29 @@ export function utf8Encode(text: string): Uint8Array {
   return new Uint8Array(out);
 }
 
+/** For a lead byte of a multi-byte sequence: continuation count, first bits, smallest code point allowed. */
+function leadByte(b: number): [number, number, number] | undefined {
+  if (b >= 0xc2 && b <= 0xdf) return [1, b & 31, 0x80];
+  if (b >= 0xe0 && b <= 0xef) return [2, b & 15, 0x800];
+  if (b >= 0xf0 && b <= 0xf4) return [3, b & 7, 0x10000];
+  return undefined;
+}
+
 /** Lenient: an invalid sequence becomes U+FFFD, a leading byte order mark is dropped. */
 export function utf8Decode(bytes: Uint8Array): string {
   let out = '';
   let i = 0;
   while (i < bytes.length) {
     const b = bytes[i++];
-    let n = 0;
-    let c = b;
-    let min = 0;
-    if (b >= 0x80) {
-      if (b >= 0xc2 && b <= 0xdf) { n = 1; c = b & 31; min = 0x80; }
-      else if (b >= 0xe0 && b <= 0xef) { n = 2; c = b & 15; min = 0x800; }
-      else if (b >= 0xf0 && b <= 0xf4) { n = 3; c = b & 7; min = 0x10000; }
-      else { out += '\ufffd'; continue; }
-      let k = 0;
-      for (; k < n && (bytes[i] & 0xc0) === 0x80; k++) c = (c << 6) | (bytes[i++] & 63);
-      if (k < n || c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) c = 0xfffd;
-    }
-    out += String.fromCodePoint(c);
+    if (b < 0x80) { out += String.fromCodePoint(b); continue; }
+    const lead = leadByte(b);
+    if (!lead) { out += '\ufffd'; continue; }
+    const [n, bits, min] = lead;
+    let c = bits;
+    let k = 0;
+    for (; k < n && (bytes[i] & 0xc0) === 0x80; k++) c = (c << 6) | (bytes[i++] & 63);
+    const bad = k < n || c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff);
+    out += String.fromCodePoint(bad ? 0xfffd : c);
   }
   return out.startsWith('\ufeff') ? out.slice(1) : out;
 }
