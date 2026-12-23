@@ -1291,6 +1291,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 为了线程安全，设置NOSIGNAL
         cylcurl_easy_setopt_long(easyHandle, CURLOPT_NOSIGNAL, 1)
+        // libcurl's threaded resolver: curl_easy_cleanup waits for a resolver thread whose lookup is still running, which
+        // would stop the single network thread (and every transfer) for as long as the lookup hangs. With QUICK_EXIT it
+        // detaches that thread, which frees its own data when the lookup returns (lib/asyn-thrdd.c, async_thrdd_destroy).
+        cylcurl_easy_setopt_long(easyHandle, CURLOPT_QUICK_EXIT, 1)
         return nil
     }
 
@@ -1592,8 +1596,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 cylLogDebug("EC-Response", "Handling redirect to: \(location)")
                 let redirectedRequest = redirectRequest(to: URL(string: location, relativeTo: url)?.absoluteURL ?? url,
                                                         status: statusCode, from: url)
+                // The hand-over is this request's last word to its client: `clientNotified` is set with it, so the
+                // completion of the transfer (it usually ends right after a redirect response) cannot send "finished"
+                // or a failure after it. Without that, the URL loading system could end the task with the redirect
+                // response and an empty body instead of following the redirect.
                 invokeOnClientThread {
-                    if !self.clientNotified.value {
+                    if self.clientNotified.setIfNeeded() {
                         self.client?.urlProtocol(self, wasRedirectedTo: redirectedRequest, redirectResponse: httpResponse)
                     }
                 }
