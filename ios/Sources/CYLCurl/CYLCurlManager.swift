@@ -127,8 +127,13 @@ final class CYLCurlManager: @unchecked Sendable {
     private var pendingAddQueue: [CYLCurlRequest] = []
     /// Set from any thread, applied by the network thread (both under `condition`).
     private var requestedMaxConcurrentStreams: Int?
+    private var acceptedMaxConcurrentStreams = 32
     /// The stream limit libcurl accepted last (for tests).
-    private(set) var appliedMaxConcurrentStreams = 32
+    var appliedMaxConcurrentStreams: Int {
+        condition.lock()
+        defer { condition.unlock() }
+        return acceptedMaxConcurrentStreams
+    }
 
     private init?() {
         cylLogInfo("EC-Manager", "Initializing CYLCurlManager")
@@ -143,8 +148,9 @@ final class CYLCurlManager: @unchecked Sendable {
 
         // 限制单连接的最大并发 stream 数
         cylcurl_multi_setopt_long(multi, CURLMOPT_MAX_CONCURRENT_STREAMS, 32)
-        // libcurl 8.24.0 shares 20 resolver threads among all lookups, two per host name, and a hanging lookup keeps its
-        // thread until getaddrinfo returns: ten hanging names would stop every other host from resolving.
+        // libcurl 8.24.0 shares 20 resolver threads among all lookups. A request that has to look a name up uses two,
+        // and a hanging lookup keeps its thread until getaddrinfo returns, also after its request is cancelled: ten
+        // such requests, even to one host, would stop every other host from resolving. With 64 it takes 32.
         cylcurl_multi_setopt_long(multi, CURLMOPT_RESOLVE_THREADS_MAX, 64)
 
         // cookie手动管理，所以这里不共享
@@ -181,9 +187,11 @@ final class CYLCurlManager: @unchecked Sendable {
 
         condition.lock()
         pendingAddQueue.append(request)
-        cylLogDebug("EC-Manager", "Enqueueing new easy handle (pending queue: \(pendingAddQueue.count))")
+        let pending = pendingAddQueue.count
         condition.signal()
         condition.unlock()
+        // The log handler is the app's code: never called while `condition` is held.
+        cylLogDebug("EC-Manager", "Enqueued new easy handle (pending queue: \(pending))")
 
         curl_multi_wakeup(multiHandle)
     }
@@ -193,31 +201,35 @@ final class CYLCurlManager: @unchecked Sendable {
     private func networkThreadEntry() {
         cylLogInfo("EC-Manager", "Network thread started")
 
-        condition.lock()
-
         // 全局复用同一个manager，不会释放，因此不会退出循环
         while true {
             // 单轮循环创建独立的 autorelease 池，避免常驻线程的自动释放对象累积
             autoreleasepool {
-                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty {
-                    cylLogDebug("EC-Manager", "No pending requests, waiting for new work")
+                // `condition` guards only what other threads hand over. Everything else, logging included, runs outside
+                // it, so `enqueue`, `wakeup` and the setters never wait for libcurl or for the app's log handler.
+                if requestsByHandle.isEmpty {
+                    cylLogDebug("EC-Manager", "No running requests, waiting for new work")
+                }
+
+                condition.lock()
+                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty && requestedMaxConcurrentStreams == nil {
                     // 为避免"高QoS线程等待低QoS线程"导致的优先级反转告警，这里在进入阻塞等待前临时降低QoS；
                     // 被唤醒后立刻恢复到较高QoS以尽快处理请求。
                     pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)
                     condition.wait()
                     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0)
                 }
-
-                applyMaxConcurrentStreamsLocked()
-                drainPendingAddQueueLocked()
-
-                // Not under the condition lock, so `enqueue` and `wakeup` (which only take this lock) never wait for the
-                // libcurl calls that finish a transfer. A hanging lookup does not hold them up either: libcurl runs
-                // lookups on the multi handle's own resolver threads.
-                // requestsByHandle belongs to this thread alone.
+                let added = pendingAddQueue
+                pendingAddQueue.removeAll()
+                let maxStreams = requestedMaxConcurrentStreams
+                requestedMaxConcurrentStreams = nil
                 condition.unlock()
+
+                // requestsByHandle and the multi handle belong to this thread alone. A hanging lookup does not hold up
+                // these calls: libcurl runs lookups on the multi handle's own resolver threads.
+                if let maxStreams { applyMaxConcurrentStreams(maxStreams) }
+                addRequests(added)
                 processCurlMessages()
-                condition.lock()
 
                 if !requestsByHandle.isEmpty {
                     var timeoutMs = -1
@@ -236,37 +248,31 @@ final class CYLCurlManager: @unchecked Sendable {
                         waitMs = Int32(min(timeoutMs, 1000))
                     }
 
-                    condition.unlock()
-
                     var numfds: Int32 = 0
                     let result = curl_multi_poll(multiHandle, nil, 0, waitMs, &numfds)
                     if result != CURLM_OK {
                         cylLogError("EC-Manager", "curl_multi_poll failed: \(String(cString: curl_multi_strerror(result)))")
                     }
-
-                    condition.lock()
                 }
             }
         }
     }
 
     // libcurl refuses curl_multi_setopt while another multi call runs, so only this thread makes it.
-    private func applyMaxConcurrentStreamsLocked() {
-        guard let maxStreams = requestedMaxConcurrentStreams else { return }
-        requestedMaxConcurrentStreams = nil
+    private func applyMaxConcurrentStreams(_ maxStreams: Int) {
         let result = cylcurl_multi_setopt_long(multiHandle, CURLMOPT_MAX_CONCURRENT_STREAMS, maxStreams)
         if result == CURLM_OK {
-            appliedMaxConcurrentStreams = maxStreams
+            condition.lock()
+            acceptedMaxConcurrentStreams = maxStreams
+            condition.unlock()
             cylLogInfo("EC-Manager", "Set max concurrent streams per connection to \(maxStreams)")
         } else {
             cylLogError("EC-Manager", "Failed to set max concurrent streams: \(String(cString: curl_multi_strerror(result)))")
         }
     }
 
-    private func drainPendingAddQueueLocked() {
-        while !pendingAddQueue.isEmpty {
-            let request = pendingAddQueue.removeFirst()
-
+    private func addRequests(_ requests: [CYLCurlRequest]) {
+        for request in requests {
             let addResult = curl_multi_add_handle(multiHandle, request.easy)
             if addResult != CURLM_OK {
                 let message = String(cString: curl_multi_strerror(addResult))

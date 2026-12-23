@@ -19,9 +19,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         print(self.server.server_port, self.headers.get("Host"), self.path, "client", self.client_address[1], flush=True)
 
+servers = []  # every port is bound before the first thread starts: a taken one ends the process, so unit.sh notices
 for port, folder in ((19443, sys.argv[1]), (19445, sys.argv[2]), (19446, sys.argv[2]), (19447, sys.argv[1])):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(folder + "/leaf.pem", folder + "/leaf.key")
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.socket = context.wrap_socket(server.socket, server_side=True)
+    servers.append(server)
+for server in servers:
     threading.Thread(target=server.serve_forever).start()

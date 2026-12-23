@@ -63,7 +63,8 @@ final class CYLCurlUpgradeTests: XCTestCase {
     }
 
     /// A streamed upload without a length over HTTP/1.1 sends no `Expect: 100-continue`, like NSURLSession.
-    func testChunkedUploadSendsNoExpect() {
+    func testChunkedUploadSendsNoExpect() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         var request = URLRequest(url: Fixtures.httpbin("post"))
         request.httpMethod = "POST"
         request.httpBodyStream = InputStream(data: Data("chunked-body".utf8))
@@ -107,7 +108,8 @@ final class CYLCurlUpgradeTests: XCTestCase {
     }
 
     /// curl refuses `curl_multi_setopt` while another thread is inside the multi handle.
-    func testMaxConcurrentStreamsIsAppliedWhileATransferRuns() {
+    func testMaxConcurrentStreamsIsAppliedWhileATransferRuns() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         // The headers come at once and the body 4 s later: from the headers on, the network thread waits in the multi.
         let started = expectation(description: "headers")
         let done = expectation(description: "slow")
@@ -121,14 +123,19 @@ final class CYLCurlUpgradeTests: XCTestCase {
         wait(for: [started], timeout: 20)
         Thread.sleep(forTimeInterval: 0.5)
         CYLCurlProtocol.setMaxConcurrentStreamsPerConnection(77)
-        Thread.sleep(forTimeInterval: 1)
+        // Well before the body ends, so the transfer is still running when it is applied.
+        let deadline = Date().addingTimeInterval(2.5)
+        while CYLCurlManager.shared?.appliedMaxConcurrentStreams != 77, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         XCTAssertEqual(CYLCurlManager.shared?.appliedMaxConcurrentStreams, 77)
         CYLCurlProtocol.setMaxConcurrentStreamsPerConnection(32)
         wait(for: [done], timeout: 30)
     }
 
     /// Twelve hanging names are 24 lookups, more than libcurl's default of 20 resolver threads.
-    func testHangingLookupsDoNotStopOtherHosts() {
+    func testHangingLookupsDoNotStopOtherHosts() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         defer { for _ in 0..<24 { hanging.signal() } }
         let client = session { $0.connectTimeoutInterval = 5 }
         for i in 0..<12 {

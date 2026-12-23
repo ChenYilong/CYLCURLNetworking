@@ -22,7 +22,7 @@ Evidence: checked-in-source (script behaviour read from source; documented run r
 ### scripts/ (top level)
 - `scripts/sync-spm-mirror.sh [branch]`: from `origin/<branch>` (`git archive`) copies `Package.swift`, `LICENSE`, `ios/Sources`, `ios/Tests`, `Binaries/ios`, `third-party-licenses` (listed unconditionally) plus `skills/` and `.claude-plugin/` when present, into the same branch of the mirror `CYLCURLNetworking-Swift`; deletes everything else there except `.git`; writes the mirror README from the template (`@SHA@`, `@BRANCH@`); never force-pushes. Env: `CYL_MIRROR_URL`, `CYL_MIRROR_TOKEN` (header, not URL), `CYL_MIRROR_TAG` (any existing tag is an error).
 - `scripts/build-libcurl.sh <work dir>`: macOS. Pinned curl 8.24.0 and nghttp2 1.71.0 commits plus the local `scripts/libcurl-sectransp.patch`, iOS 15, slices device arm64 and simulator arm64/x86_64; fails without https or with local paths; replaces `Binaries/ios/libcurl-HTTP2.xcframework`. No HTTP/3.
-- `scripts/build-libcurl-android.sh <work dir>`: needs `ANDROID_NDK_HOME` (r27+), cmake, make, perl. curl 8.24.0, OpenSSL 3.5.9, nghttp2, NDK zlib; API 24; ABIs arm64-v8a, armeabi-v7a, x86_64 (no x86); one `libcylcurl.so` with hidden static deps and 16 KB pages; fails without TLS or HTTP/2 or with local paths; replaces `Binaries/android/libcurl`.
+- `scripts/build-libcurl-android.sh <work dir>`: needs `ANDROID_NDK_HOME` (r27+), cmake, make, perl. curl 8.24.0, OpenSSL 3.5.9, nghttp2, NDK zlib; API 24; ABIs arm64-v8a, armeabi-v7a, x86_64, x86; one `libcylcurl.so` with hidden static deps and 16 KB pages; fails without TLS or HTTP/2 or with local paths; replaces `Binaries/android/libcurl`.
 - `scripts/spm-mirror-README.md`: front page template of the mirror (SPM snippet, plugin install, update commands). States iOS 15+, Swift tools 5.6+, `CYLLocalProxy` iOS 17.
 
 ### scripts/cronet-ios/
@@ -124,7 +124,7 @@ Added the section "Switchable engines (master branch only, in no release)". Each
 - product missing in releases (`git show 0.3.0:Package.swift`); tools 6.1 (`Package.swift:1`).
 - Cronet trait: `unsupported` for a plain `CYLNetworkConfiguration()` (`CYLNetworkEngineProtocol.swift:121,134`); `alreadyStarted` (`CYLCronetEngine.swift:49`, resolver stored after it at 54); send-only requirements (`CYLSendOnlyNetworkEngine.swift`).
 - libcurl: 2.5 s connect timeout; resolver skipped with a proxy (`CYLCurlProtocol.swift:1195`).
-- Android: artifacts absent; NDK/CMake pins and relative `Binaries` path; PEM instead of user CAs; no host mapping; no x86; `IllegalStateException` before `CYLCronet.start`; no Cronet connect timeout.
+- Android: artifacts absent; NDK/CMake pins and relative `Binaries` path; PEM instead of user CAs; no host mapping; `IllegalStateException` before `CYLCronet.start`; no Cronet connect timeout.
 
 Earlier rows from the previous run are unchanged.
 
