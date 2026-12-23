@@ -2,9 +2,9 @@
 
 > **Status / 状态：engine tests pass on an x86_64 emulator / x86_64 模拟器上引擎测试通过。** [EN] 2026-12-23, DevEco Studio on
 > Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 25/25 and libcurl 16/16. arm64-v8a and real
-> devices have not run; the libcurl binary is not committed.
+> devices have not run. The libcurl binaries (both ABIs) are in `Binaries/harmonyos/libcurl`.
 > [CN] 2026-12-23 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 25/25、libcurl 16/16。arm64-v8a 与真机未运行；libcurl
-> 二进制未提交。
+> 两个 ABI 的 libcurl 二进制在 `Binaries/harmonyos/libcurl`。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -23,7 +23,7 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
 | Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | one easy handle per request | |
-| Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: **not committed yet**, build it with `scripts/build-libcurl-harmonyos.sh` | |
+| Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
 
 [EN] The NetworkKit `http` engine (`@kit.NetworkKit`) is left out on purpose: it is a second system stack with nothing RCP
 lacks, and it cannot map a host to an IP per request. A later change can add it.
@@ -92,8 +92,43 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 [EN] `scripts/build-libcurl-harmonyos.sh` builds `Binaries/harmonyos/libcurl/<abi>/libcylcurl.so` (`arm64-v8a`, `x86_64`)
 and the headers from the same curl, nghttp2 and OpenSSL as Android and iOS, with the OpenHarmony NDK (zlib from its sysroot).
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
-binary and the release asset for the curl HAR come after the owner has built and tested it on a Mac.
-[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；二进制与 curl HAR 的发布资产在验证通过后再提交。
+committed binaries were built on Windows from a clean work dir (2026-12-23), with no local path recorded; licence texts are in
+`Binaries/harmonyos/libcurl/licenses`. The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` was not run.
+[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-23），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
+
+### Building on Windows / 在 Windows 上构建
+
+[EN] The script runs in Git Bash once the tools below exist. They stay on the build machine and are not committed.
+[CN] 脚本在 Git Bash 中运行，需先备好下列工具；它们只放在构建机上，不提交。
+
+- The DevEco SDK path has spaces: make a junction without them
+  (`MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J 'C:\t\ohsdk' '<DevEco>\sdk\default\openharmony\native'`)
+  and set `OHOS_NDK_HOME=/c/t/ohsdk`. Keep the work dir short, for example `/c/t/ohc`. / SDK 路径含空格，用目录联接绕开。
+- `cmake` and `ninja`: add `$OHOS_NDK_HOME/build-tools/cmake/bin` to `PATH` and set `CMAKE_GENERATOR=Ninja`.
+- A folder first on `PATH` with two scripts (`chmod +x`) / `PATH` 最前面放两个脚本：
+  - `make`: `#!/bin/sh` and `exec "<Android NDK>/prebuilt/windows-x86_64/bin/make.exe" SHELL=sh "$@"`
+  - `getconf`: `#!/bin/sh` and `echo <number of jobs>` (the script falls back to `nproc` without it / 没有也可，脚本改用 `nproc`)
+- Git for Windows' perl lacks three modules OpenSSL's Configure loads. Put these files in a folder, set `PERL5LIB` to it and
+  `MSYS2_ENV_CONV_EXCL=PERL5LIB` (else the native make rewrites the path). / Git 自带的 perl 缺三个模块：
+
+```perl
+# Locale/Maketext/Simple.pm
+package Locale::Maketext::Simple;
+sub import { my $caller = caller; no strict 'refs'; *{"${caller}::loc"} = sub { my $s = shift; my @a = @_; $s =~ s/%(\d+)/defined $a[$1-1] ? $a[$1-1] : ''/ge; $s }; }
+1;
+
+# ExtUtils/MakeMaker.pm (IPC::Cmd only calls MM->maybe_command)
+package MM;
+sub maybe_command { my (undef, $f) = @_; for my $p ($f, "$f.exe") { return $p if -x $p && !-d $p } return undef; }
+package ExtUtils::MakeMaker;
+our $VERSION = '7.70';
+1;
+
+# Pod/Usage.pm (only for configdata.pm --help)
+package Pod::Usage;
+use Exporter "import"; our @EXPORT = ("pod2usage"); sub pod2usage { exit 0 }
+1;
+```
 
 ## Verification / 验证
 
@@ -116,7 +151,6 @@ Device run / 设备运行（2026-12-23，Windows，x86_64 emulator）：
   `aa test`. The script's paths are for macOS; on Windows a local copy with the Windows paths ran it (not committed).
   / 两个模块全部通过；`rport` 需在 `aa test` 前设置。脚本路径按 macOS 编写，Windows 上用本地改写副本运行（未提交）。
 - [ ] The same run on a Mac. / 在 Mac 上复跑。
-- [ ] `build-libcurl-harmonyos.sh` unmodified, both ABIs, then commit the binary. The emulator run used a test-only x86_64
-  build (path-scrub flag removed, local-path check not run). On Windows the script fails on an SDK path with spaces.
-  / 用未改动的脚本构建两个 ABI 后再提交二进制；本次用的是仅供测试的 x86_64 构建。
+- [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 16/16 against that `x86_64`
+  binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 16/16。
 - [ ] A real device (arm64-v8a). / 真机。
