@@ -156,4 +156,9 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
   concurrent calls, fallback from HTTP/3 to HTTP/2, two live HTTP/3 requests over IPv4, read timeout, a body larger than the
   heap); the release AAR built for all four ABIs. arm64-v8a and armeabi-v7a were compiled, not run.
   [CN] 2026-12-24 用 Windows 构建的 8.24.0 库在 API 34 x86_64 模拟器上 21 个用例全部通过；四个 ABI 的 release AAR 编译通过，arm64-v8a 与 armeabi-v7a 未运行。
+- [x] [EN] 2026-12-24, libraries rebuilt (HTTP and HTTPS only, nghttp2 1.71.0, OpenSSL 3.5.10): `run.sh` on x86_64 API 34
+  (`CYL_TEST_LIVE=1`) and x86 API 30 emulators, 26 device tests each, none failed; the x86 run skips the live HTTP/3 one.
+  New cases: cancel and `callTimeout` during a stalled TLS handshake, the read timeout, a non-ASCII host. A DNS lookup
+  that hangs was not tested.
+  [CN] 2026-12-24 重建库后（仅 HTTP/HTTPS）在 API 34 x86_64 与 API 30 x86 模拟器上各 26 个用例，无失败（x86 跳过公网 HTTP/3 用例）；卡住的 DNS 查询未测试。
 - [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。

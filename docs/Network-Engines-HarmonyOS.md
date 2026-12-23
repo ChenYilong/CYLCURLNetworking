@@ -2,7 +2,7 @@
 
 > **Status / 状态：tested on an x86_64 emulator; arm64-v8a and real devices never ran. / 在 x86_64 模拟器上测试通过；arm64-v8a 与真机从未运行。**
 > [EN] 2026-12-24, DevEco Studio on Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 28/28 and
-> libcurl 20/20 with libcurl 8.24.0. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 20/20（libcurl 8.24.0）。
+> libcurl 27/27 with libcurl 8.24.0. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 27/27（libcurl 8.24.0）。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -180,12 +180,12 @@ RCP, ArkTS and hypium types are written from memory) / 已在 Linux 运行的静
 
 Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 
-- [x] `scripts/verify-harmonyos/run.sh` (package build) and `run.sh <target>` (RCP 28, libcurl 20): the committed file from an
+- [x] `scripts/verify-harmonyos/run.sh` (package build) and `run.sh <target>` (RCP 28, libcurl 27): the committed file from an
   LF checkout, with `DEVECO`, `PYTHON`, `TMPDIR` and `MSYS2_ARG_CONV_EXCL=/CN=` set, and Python also on `PATH` as
   `python3` for `make-cert.sh`. Both modules `Failure: 0, Error: 0`, no `LEAK`. / 提交的脚本原样运行，只设置环境变量。
 - [ ] The same run on a Mac. / 在 Mac 上复跑。
-- [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 20/20 against that `x86_64`
-  binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 20/20。
+- [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 27/27 against that `x86_64`
+  binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 27/27。
 - [ ] `host-check.sh` step 3 with the two new `curl-addon-test.mjs` cases (queued cancel, read timeout): no C++ compiler on the
   Windows machine; steps 1 and 2 passed. / 第 3 步（含两个新用例）未运行。
 - [ ] A real device (arm64-v8a). / 真机。
