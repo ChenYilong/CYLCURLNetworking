@@ -257,10 +257,26 @@ final class CYLCurlTests: XCTestCase {
         // 192.0.2.1 (TEST-NET-1) never answers: the second client must try it, not reuse the first client's connection
         XCTAssertNotEqual(status(url, mapping(["shared.cyl.test": "192.0.2.1"])), 200)
     }
-    func testAHostMappedToSeveralAddressesUsesTheFirst() throws {
+    /// [EN] A dead first address and a live second one: libcurl tries the next address, and the mapping stays private.
+    /// [CN] 第一个地址不可达、第二个可达：libcurl 会尝试下一个地址，且映射不外泄。
+    func testAHostMappedToSeveralAddressesFallsBackToTheNext() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
-        let url = URL(string: "http://several.cyl.test:\(Fixtures.httpbin.port!)/")!
-        XCTAssertEqual(status(url, mapping(["several.cyl.test": "127.0.0.1,192.0.2.1"])), 200)
+        let port = Fixtures.httpbin.port!
+        let url = URL(string: "http://several.cyl.test:\(port)/")!
+        let configuration = mapping(["several.cyl.test": "192.0.2.1,127.0.0.1"]) // TEST-NET-1 never answers
+        configuration.connectTimeoutInterval = 8
+        XCTAssertEqual(status(url, configuration), 200, "the second address must be tried")
+        XCTAssertNotEqual(status(url, Self.patient()), 200, "the list must not leak to a client without a mapping")
+        XCTAssertNotEqual(status(url, mapping(["several.cyl.test": "192.0.2.1"])), 200, "nor to a client with another list")
+    }
+    /// [EN] A redirect from a mapped host to another host works. The mapping is for the host of the first request only:
+    /// libcurl resolves the redirect target by the system DNS, not by this configuration's mapping.
+    /// [CN] 从已映射主机重定向到另一个主机可以正常完成。映射只针对第一次请求的主机，重定向目标由系统 DNS 解析。
+    func testRedirectFromAMappedHost() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let url = URL(string: "http://first.cyl.test:\(Fixtures.httpbin.port!)/redirect-to?url=/")!
+        XCTAssertEqual(status(url, mapping(["first.cyl.test": "127.0.0.1"])), 200)
+        XCTAssertEqual(status(url, mapping(["first.cyl.test": "127.0.0.1,192.0.2.1"])), 200)
     }
     /// [EN] Status of `url` through a session with this configuration, or the negative error code.
     /// [CN] 按此配置请求 `url`，返回状态码；失败时返回负的错误码。

@@ -225,6 +225,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var inputStream: InputStream?
     private var requestHeaderFields: UnsafeMutablePointer<curl_slist>?
     private var resolveList: UnsafeMutablePointer<curl_slist>?
+    private var mappedResolveList: UnsafeMutablePointer<curl_slist>?
     private var totalBytesSent: Int64 = 0
     private var totalBytesExpected: Int64 = 0
     private let currentResponse = CurlHTTPResponse()
@@ -1310,15 +1311,30 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         cylLogDebug("EC-DNS", "Resolved \(host) to IPs: \(address)")
         cylLogDebug("EC-DNS", String(format: "DNS resolution took %.2fms", resolutionTime))
 
-        // CURLOPT_CONNECT_TO, not CURLOPT_RESOLVE: a resolve entry goes into the DNS cache that every handle of
-        // CYLCurlManager shares, so one client's mapping would reach all other clients. A connect-to entry is part of the
-        // connection key: the host name stays in the Host header, SNI and certificate check, and other clients are
-        // untouched. libcurl takes one target, so of several addresses ("a,b") the first is used.
-        guard let first = address.split(separator: ",").first?.trimmingCharacters(in: .whitespaces), !first.isEmpty else {
+        // CURLOPT_CONNECT_TO, not a CURLOPT_RESOLVE entry for the host itself: that entry would go into the DNS cache
+        // that every handle of CYLCurlManager shares, so one client's mapping would reach all other clients and the host
+        // app. A connect-to entry is part of the connection key; the host name stays in the Host header, SNI and
+        // certificate check.
+        let addresses = address.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
+            .filter { !$0.isEmpty }
+        guard let first = addresses.first else {
             cylLogError("EC-DNS", "Custom DNS resolver returned no address for domain: \(host)")
             return false
         }
-        let target = first.hasPrefix("[") || !first.contains(":") ? first : "[\(first)]" // IPv6 literals need brackets
+        func bracketed(_ ip: String) -> String { ip.contains(":") ? "[\(ip)]" : ip }
+        let target: String
+        if addresses.count == 1 {
+            target = bracketed(first)
+        } else {
+            // Several addresses: libcurl takes one connect target, but a resolve entry can hold many and libcurl then tries
+            // the next when one fails. So the target is a generated name that exists only for this address list, and only
+            // that name gets the resolve entry: the shared DNS cache holds nothing under the real host name.
+            target = "cylmap-\(cylStableHash("\(host):\(resolvedPort):\(addresses.joined(separator: ","))")).invalid"
+            mappedResolveList = curl_slist_append(mappedResolveList, "\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
+            guard mappedResolveList != nil else { return false }
+            cylcurl_easy_setopt_slist(easyHandle, CURLOPT_RESOLVE, mappedResolveList)
+        }
         // Format: {host}:{port}:{target}: (an empty last field keeps the port)
         resolveList = curl_slist_append(resolveList, "\(host):\(resolvedPort):\(target):")
         if resolveList != nil {
@@ -1326,6 +1342,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return true
         }
         return false
+    }
+
+    /// FNV-1a of the text as 16 hex digits: stable across runs, so the same address list gives the same generated name.
+    private func cylStableHash(_ text: String) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+        return String(format: "%016llx", hash)
     }
 
     // 过滤Accept-Encoding头部，只保留libcurl支持的编码方法（gzip和deflate）
@@ -1647,6 +1670,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         if resolveList != nil {
             curl_slist_free_all(resolveList)
             resolveList = nil
+        }
+        if mappedResolveList != nil {
+            curl_slist_free_all(mappedResolveList)
+            mappedResolveList = nil
         }
         easyHandle = nil
     }
