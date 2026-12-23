@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 // Every `rcp.*` name below is written from memory of the Remote Communication Kit d.ts; the owner's compile confirms it.
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { BusinessError } from '@kit.BasicServicesKit';

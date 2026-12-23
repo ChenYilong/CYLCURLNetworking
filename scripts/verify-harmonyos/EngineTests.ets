@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 // Shared by RcpList.test.ets and CurlList.test.ets. The server is scripts/verify-ios/server.py on port 18443;
 // run.sh writes VerifyConfig.ets (SERVER_IP, CA_PEM) next to this file. No live third-party host, no fixed sleep:
 // the timing checks use the server's own /slow (5 s) and elapsed-time bounds.

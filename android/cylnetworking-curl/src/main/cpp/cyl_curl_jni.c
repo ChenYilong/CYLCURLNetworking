@@ -91,7 +91,11 @@ static pthread_mutex_t cyl_pool_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static time_t cyl_now(void) {
     struct timespec now = {0};
+#ifdef CLOCK_BOOTTIME
     clock_gettime(CLOCK_BOOTTIME, &now); // Counts the time the device sleeps.
+#else
+    clock_gettime(CLOCK_MONOTONIC, &now); // curl-host.sh on a Mac.
+#endif
     return now.tv_sec;
 }
 

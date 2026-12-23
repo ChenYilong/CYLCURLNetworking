@@ -1,7 +1,6 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 // Entry of the cyl_curl module's ohosTest. The builder checks run in RcpList.test.ets only.
 import { describe, it, expect } from '@ohos/hypium';
-import { CylHttpClientBuilder, CylNetworkEngine, CylRequestBuilder } from 'cyl-curl-networking';
+import { CylHttpClientBuilder, CylNetworkEngine, CylRequest, CylRequestBuilder } from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
 import { CA_PEM, SERVER_IP } from './VerifyConfig';
@@ -12,6 +11,23 @@ export default function curlListTest(): void {
   }, true);
 
   describe('libcurl only', () => {
+    // httpbin.py listens on loopback only, so this needs the rport mapping, not CYL_SERVER_IP.
+    it('libcurl_delete_becomes_get_after_303_and_stays_after_307', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = new CylHttpClientBuilder().engine(new CylCurlEngine()).build();
+      const answers: string[] = [];
+      const codes: number[] = [303, 307];
+      for (let i = 0; i < codes.length; i++) {
+        const request: CylRequest = new CylRequestBuilder()
+          .url('http://127.0.0.1:18445/redirect-code?code=' + codes[i] + '&to=/method').delete().build();
+        const response = await client.newCall(request).execute();
+        answers.push(response.body.string());
+      }
+      expect(answers.join(' ')).assertEqual('{"method": "GET"} {"method": "DELETE"}');
+    });
+
     it('libcurl_read_timeout', 0, async (): Promise<void> => {
       const mappings: Record<string, string> = {};
       mappings['api.cyl.test'] = SERVER_IP;

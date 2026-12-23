@@ -211,6 +211,11 @@ class CYLCurlEngineTest {
     @Test
     fun connectToLinesForHostMappings() {
         assertNull(CYLCurlEngine.connectToLines(emptyMap()))
+        // curl gets the URL's host in punycode, so the mapping must name it the same way.
+        assertEquals(
+            listOf("xn--bcher-kva.cyl.test::203.0.113.7:"),
+            CYLCurlEngine.connectToLines(mapOf("B\u00fccher.cyl.test" to "203.0.113.7"))!!.toList(),
+        )
         assertEquals(
             listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
             CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),

@@ -1,4 +1,3 @@
-# Unverified: written without DevEco Studio (2026-12-18).
 cmake_minimum_required(VERSION 3.5.0)
 project(cylcurlnapi CXX)
 # Prebuilt by scripts/build-libcurl-harmonyos.sh. Six levels up from this folder is the repository root.

@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 // [EN] Node-API bridge from CylCurlEngine (ArkTS) to libcurl: one easy handle per request, run on a worker thread.
 // [CN] CylCurlEngine 到 libcurl 的 Node-API 桥：每个请求一个 easy handle，在工作线程上执行。
 // Only Node-API calls are used, so scripts/verify-harmonyos/host-check.sh can build this file against Node.js.

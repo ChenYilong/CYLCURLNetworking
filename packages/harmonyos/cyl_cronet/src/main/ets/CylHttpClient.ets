@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 import { CylEngineOptions, CylExchange, CylIOException, CylNetworkEngine } from './CylNetworkEngine';
 import { CylRcpEngine } from './CylRcpEngine';
 import { CylRequest } from './CylRequest';

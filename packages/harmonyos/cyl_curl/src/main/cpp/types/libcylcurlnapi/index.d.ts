@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 export interface CurlArgs {
   url: string;
   method: string;

@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 import { util } from '@kit.ArkTS';
 import curl from 'libcylcurlnapi.so';
 import { CurlArgs, CurlResult } from 'libcylcurlnapi.so';
