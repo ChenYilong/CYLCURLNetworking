@@ -1509,10 +1509,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     /// [EN] Whether libcurl itself follows redirects. Not when the configuration turns it off, nor when the method is a custom
     /// one (libcurl keeps DELETE or PATCH after a 303 instead of switching to GET), nor when a resolver maps hosts (libcurl
-    /// would resolve the next hop by the system DNS): the redirect then goes to the URL loading system, which asks again
-    /// for every hop, with the method, body and credentials corrected by `redirectRequest`.
+    /// would resolve the next hop by the system DNS). Then, with built-in redirection on, this protocol follows every hop
+    /// itself (`followRedirect`, asking the resolver each time); with it off the redirect is handed to the URL loading
+    /// system (`handOverRedirect`). The method, body and credentials are corrected by `redirectRequest` either way.
     /// [CN] 是否由 libcurl 自己跟随重定向。配置关闭、自定义方法（303 后 libcurl 仍保留 DELETE/PATCH）、或设置了域名映射
-    /// （libcurl 会用系统 DNS 解析下一跳）时都不是：此时重定向交给 URL 加载系统，每一跳重新走本协议。
+    /// （libcurl 会用系统 DNS 解析下一跳）时都不是：内置重定向开启时由本协议逐跳自己跟随（`followRedirect`，每次询问解析器）；
+    /// 关闭时把重定向交给 URL 加载系统（`handOverRedirect`）。方法、请求体与凭据两种情况下都由 `redirectRequest` 修正。
     private var followsRedirectsItself: Bool { followsRedirects }
 
     private func decideWhoFollowsRedirects() -> Bool {

@@ -258,9 +258,8 @@ class ServerV6(Server):
 # Plain HTTP on purpose, on loopback only: the proxy test needs it, and the tests trust no certificate here.
 for server in (Server(("127.0.0.1", PORT), Handler), ServerV6(("::1", PORT), Handler)):
     threading.Thread(target=server.serve_forever, daemon=True).start()
-try:  # a second port, for a redirect to another port of the same host (the test skips itself without it)
-    for server in (Server(("127.0.0.1", PORT + 1), Handler), ServerV6(("::1", PORT + 1), Handler)):
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-except OSError:
-    pass
+# A second port, for a redirect to another port of the same host. No silent fallback: a taken port fails the start
+# (OSError), so a test that needs it never runs against a missing server.
+for server in (Server(("127.0.0.1", PORT + 1), Handler), ServerV6(("::1", PORT + 1), Handler)):
+    threading.Thread(target=server.serve_forever, daemon=True).start()
 threading.Event().wait()

@@ -222,6 +222,7 @@ final class CYLSessionEngineTests: XCTestCase {
         defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
         let response = await session().request(url("/")).serializingString().response
         XCTAssertNotNil(response.error, "a request outside the allow list must fail, not go to the system loader")
+        XCTAssertEqual((response.error?.underlyingError as NSError?)?.code, NSURLErrorResourceUnavailable)
         XCTAssertNil(response.value)
     }
 
@@ -247,7 +248,8 @@ final class CYLSessionEngineTests: XCTestCase {
         let first = await session.request(tls).serializingString().response
         XCTAssertNil(first.error, "the first request, no pinning: \(String(describing: first.error))")
         // the server's key is not in this file: the pin must refuse the next request
-        try Data(contentsOf: URL(fileURLWithPath: folder + "/ca.pem")).write(to: URL(fileURLWithPath: folder + "/wrong.pub"))
+        // wrong.pub is the real public key of the root (unit.sh made it): a valid key that is not the server's.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/wrong.pub"))
         CYLCurlProtocol.setPublicKeyPinningKeyPath(folder + "/wrong.pub")
         let second = await session.request(tls).serializingString().response
         XCTAssertNotNil(second.error, "a pinning key set after the first request must be applied")
@@ -311,11 +313,31 @@ final class CYLSessionEngineTests: XCTestCase {
         }
     }
 
+    /// [EN] These timing tests need 192.0.2.1 (TEST-NET-1) to swallow the connect: a network that answers at once (refused,
+    /// unreachable) makes them meaningless, so they are skipped there.
+    /// [CN] 这些计时测试要求 192.0.2.1（TEST-NET-1）吞掉连接：网络立即应答（拒绝、不可达）时测试没有意义，因此跳过。
+    private func requireBlackHole() throws {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(descriptor) }
+        _ = fcntl(descriptor, F_SETFL, O_NONBLOCK)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(81).bigEndian
+        address.sin_addr.s_addr = inet_addr("192.0.2.1")
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+        let answered = result == 0 || errno != EINPROGRESS || poll(&poller, 1, 1500) > 0
+        try XCTSkipIf(answered, "192.0.2.1 answers at once here: the connect timeout cannot be observed")
+    }
+
     /// [EN] `CYLNetworkEngine.configure` with an untouched connect timeout keeps the `.libcurl` session at 30 s: a connect to a
     /// black hole is still waiting after 5 s.
     /// [CN] 连接超时未改动时调用 `CYLNetworkEngine.configure`，`.libcurl` 会话仍是 30 秒：连向黑洞地址 5 秒后仍在等待。
     func testConfigureWithTheUntouchedTimeoutKeepsTheLibcurlSessionAt30Seconds() async throws {
         try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        try requireBlackHole()
         try CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
         defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
         nonisolated(unsafe) var ended = false
@@ -331,6 +353,7 @@ final class CYLSessionEngineTests: XCTestCase {
     /// [CN] 首次请求之后设置的 2.5 秒连接超时，对下一次请求生效。
     func testConnectTimeoutAssignedAfterTheFirstRequestApplies() async throws {
         try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        try requireBlackHole()
         let saved = CYLCurlProtocol.defaultConfiguration()
         defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
         CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())

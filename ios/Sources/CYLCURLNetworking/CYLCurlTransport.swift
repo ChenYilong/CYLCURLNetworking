@@ -19,7 +19,7 @@ import Foundation
 final class CYLCurlRefusingProtocol: URLProtocol {
     static var error: URLError {
         URLError(.resourceUnavailable, userInfo: [
-            NSLocalizedDescriptionKey: "The libcurl engine does not take this request: the host is outside the domain allow list or on the deny list, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
+            NSLocalizedDescriptionKey: "The libcurl engine does not take this request. Possible reasons: the scheme is not http or https, the URL has no host, the host is outside the domain allow list or on the deny list, the path is on the path block list, the User-Agent contains HttpdnsSDK, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
         ])
     }
     override class func canInit(with _: URLRequest) -> Bool { true }
