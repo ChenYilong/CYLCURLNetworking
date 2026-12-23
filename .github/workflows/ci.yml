@@ -91,7 +91,7 @@ jobs:
       - name: Flutter Android bridge with the engines (cylEnginesVersion)
         run: |
           cd packages/flutter/cyl_cronet/example
-          echo "cylEnginesVersion=$ENGINES_VERSION" >> android/gradle.properties
+          printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
           flutter pub get --enforce-lockfile
           flutter build apk --debug
       - name: React Native Android bridge with the engines (cylEnginesVersion)
@@ -105,7 +105,7 @@ jobs:
           npm install --package-lock-only --ignore-scripts > ../npm.log
           npm ci --ignore-scripts >> ../npm.log
           npm install --ignore-scripts --no-audit ../cyl-curl-networking-react-native-*.tgz >> ../npm.log
-          echo "cylEnginesVersion=$ENGINES_VERSION" >> android/gradle.properties
+          printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
           sed -i 's|mavenCentral()|mavenLocal()\n        mavenCentral()|' android/build.gradle || true
           (cd android && ./gradlew --no-daemon :app:assembleDebug)
 
