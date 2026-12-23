@@ -22,12 +22,16 @@ buildscript {
     }
 }
 
+// With the engines enabled, also look in mavenLocal: they are not released yet.
+val cylUseMavenLocal = findProperty("cylEnginesVersion") != null
+
 // The app resolves this plugin's dependencies with its own repositories, so add the repository to every project.
 rootProject.allprojects {
     repositories {
         google()
         mavenCentral()
         maven { url = uri(cylCronetMavenUrl) }
+        if (cylUseMavenLocal) mavenLocal()
     }
 }
 

@@ -21,12 +21,16 @@ def cylCronetMavenUrl = project.findProperty("cylCronetMavenUrl")
     ?: (localMaven.isDirectory() ? localMaven.toURI().toString()
         : "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
 
+// With the engines enabled, also look in mavenLocal: they are not released yet.
+def cylUseMavenLocal = project.findProperty("cylEnginesVersion") != null
+
 // The app resolves this module's dependencies with its own repositories, so add the repository to every project.
 rootProject.allprojects {
     repositories {
         google()
         mavenCentral()
         maven { url cylCronetMavenUrl }
+        if (cylUseMavenLocal) mavenLocal()
     }
 }
 
