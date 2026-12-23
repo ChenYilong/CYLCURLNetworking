@@ -78,6 +78,10 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
             CYLCurlProtocol.setUploadProgressUpdateBlockFor(mutable) { _, _, totalSent, totalExpected in
                 events.sent(totalSent, totalExpected)
             }
+            // The URL loading system times a task out when its protocol makes no client call for `timeoutInterval`, and an
+            // upload makes none: it gets a long limit, and CYLCurl enforces the real idle time (data in either direction).
+            CYLCurlProtocol.setIdleTimeout(mutable.timeoutInterval, for: mutable)
+            mutable.timeoutInterval = 7 * 24 * 3600
             request = mutable as URLRequest
         }
         // One lock for the session, the accept check and the task: a `configure` in between cannot invalidate the session or

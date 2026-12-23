@@ -559,3 +559,11 @@
 - **Rubric:** 100 = each security item has a test that fails first and passes after; 12 redirected requests 0.3 s apart with a 0.4 s resolver all arrive (20 rounds); stream bodies are sent again or fail with `NSURLErrorRequestBodyStreamExhausted`; `unit.sh` and `run.sh` pass on the pushed commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): third review round of the iOS part, ea0d987 (pull request 29)
+
+- **Prompt (summary) / 摘要:** Reviewers read the whole iOS part at ea0d987: 5 serious points (10 upload idle time, 11 Cronet idle timer, 1 cached 206, 3 cachePolicy, M1 Vary: Cookie), small fixes, tests and texts. Details in the review notes by number; check each point in the code before changing it.
+- **Rubric:** 100 = each serious point has a test that fails first and passes after (own commit first); small fixes one place each; docs and Known limits true in both languages; full unit.sh and run.sh on the last commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).

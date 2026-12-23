@@ -27,6 +27,31 @@ final class CYLSessionEngineTests: XCTestCase {
         return Session(configuration: configuration)
     }
 
+    /// [EN] `timeoutIntervalForRequest` is an idle time: an upload that sends for longer than it, with bytes flowing, is not timed out.
+    /// [CN] `timeoutIntervalForRequest` 是空闲时间：持续有数据在发送的上传，即使总时长超过它也不会超时。
+    func uploadLongerThanTheIdleTimeout(_ engine: SessionConfiguration.Engine) async -> (status: Int?, error: Error?, body: String?, seconds: TimeInterval) {
+        var configuration = SessionConfiguration()
+        configuration.engine = engine
+        configuration.timeoutIntervalForRequest = 3
+        let started = Date()
+        let response = await Session(configuration: configuration)
+            .upload(Data(repeating: 0x61, count: 16 << 20), to: url("/slow-sink")).serializingString().response
+        return (response.response?.statusCode, response.error, response.value, Date().timeIntervalSince(started))
+    }
+    func testLibcurlUploadLongerThanTheIdleTimeoutIsNotTimedOut() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let result = await uploadLongerThanTheIdleTimeout(.libcurl)
+        XCTAssertNil(result.error, "after \(result.seconds) s: \(String(describing: result.error))")
+        XCTAssertEqual(result.body, String(format: "%012d", 16 << 20))
+        XCTAssertGreaterThan(result.seconds, 3, "the upload was meant to take longer than the idle timeout")
+    }
+    func testCronetUploadLongerThanTheIdleTimeoutIsNotTimedOut() async throws {
+        let result = await uploadLongerThanTheIdleTimeout(.cronet)
+        XCTAssertNil(result.error, "after \(result.seconds) s: \(String(describing: result.error))")
+        XCTAssertEqual(result.body, String(format: "%012d", 16 << 20))
+        XCTAssertGreaterThan(result.seconds, 3, "the upload was meant to take longer than the idle timeout")
+    }
+
     func testCronetIsTheDefault() {
         XCTAssertEqual(SessionConfiguration().engine, .cronet)
         XCTAssertEqual(SessionConfiguration.default.engine, .cronet)

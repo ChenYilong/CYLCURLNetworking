@@ -64,6 +64,20 @@ class Handler(BaseHTTPRequestHandler):
         answer.status, answer.headers = int(query["code"][0]), [("Location", query["to"][0])]
         answer.body = b"location body"
 
+    def route_vary_cookie(self, answer, query, received):  # cacheable, but the answer depends on the cookie
+        COUNTER[0] += 1
+        answer.headers, answer.body = [("Cache-Control", "public, max-age=600"), ("Vary", "Cookie")], str(COUNTER[0]).encode()
+
+    def route_ranged(self, answer, query, received):  # abcdef, or the part the Range header asks for (206), cacheable
+        data, requested = b"abcdef", self.headers.get("Range")
+        answer.headers = [("Cache-Control", "public, max-age=60"), ("ETag", '"v1"')]
+        if requested:
+            first, last = (int(number) for number in requested.split("=")[1].split("-"))
+            answer.status, answer.body = 206, data[first:last + 1]
+            answer.headers.append(("Content-Range", f"bytes {first}-{last}/{len(data)}"))
+        else:
+            answer.body = data
+
     def route_loop(self, answer, query, received):  # redirects to itself, for ever
         answer.status, answer.headers = 302, [("Location", "/loop")]
 
@@ -116,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/ranged": route_ranged,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
@@ -133,6 +147,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
         time.sleep(0.5)
         self.wfile.write(f"{len(self.body()):012d}".encode())
+
+    def slow_sink(self):
+        """Reads the request body slowly (256 KiB every 0.1 s, so 16 MiB take 6.4 s) and answers with its size (12 digits): bytes keep flowing for seconds."""
+        self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)  # the client cannot park the body in buffers
+        remaining, total = int(self.headers.get("Content-Length") or 0), 0
+        while remaining > 0:
+            chunk = self.rfile.read(min(262144, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            total += len(chunk)
+            time.sleep(0.1)
+        body = f"{total:012d}".encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def early_413(self):
         """Answers 413 and closes, before it reads the request body; the answer's body follows 0.3 s after its headers."""
@@ -152,6 +183,8 @@ class Handler(BaseHTTPRequestHandler):
         self.path_only = path
         if path == "/read-late":
             return self.read_late()
+        if path == "/slow-sink":
+            return self.slow_sink()
         if path == "/early-413":
             return self.early_413()
         received = b"" if path == "/early-redirect" else self.body()  # that route answers before the body is read

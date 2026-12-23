@@ -383,8 +383,9 @@ final class CYLCurlTests: XCTestCase {
     struct Outcome { var status = 0; var error: String?; var body = ""; var finished = false; var asked = 0 }
     /// [EN] Sends `request` with a delegate that follows or refuses redirects; a task that does not end within 15 s is `finished == false`.
     /// [CN] 用会跟随或拒绝重定向的代理发送请求；15 秒内未结束则 `finished == false`。
-    func outcome(_ request: URLRequest, _ configuration: CYLCurlConfiguration, follows: Bool) -> Outcome {
+    func outcome(_ request: URLRequest, _ configuration: CYLCurlConfiguration, follows: Bool, urlCache: URLCache? = nil) -> Outcome {
         let session = URLSessionConfiguration.ephemeral
+        session.urlCache = urlCache
         CYLCurlProtocol.install(into: session, with: configuration)
         let delegate = RedirectDelegate(follows: follows)
         let urlSession = URLSession(configuration: session, delegate: delegate, delegateQueue: nil)
@@ -780,6 +781,64 @@ final class CYLCurlTests: XCTestCase {
         lock.lock(); let seen = calls; lock.unlock()
         XCTAssertEqual(seen.filter { !$0.0 }.count, 1, "\(seen)")
         XCTAssertEqual(seen.last?.1, NSURLErrorHTTPTooManyRedirects, "\(seen)")
+    }
+    /// [EN] A partial response (206) is never stored, and a request with `Range` neither reads the cache nor writes it: another
+    /// range, and a request for the whole file, get their own answer.
+    /// [CN] 206 部分响应从不存储，带 `Range` 的请求既不读也不写缓存：其他区间与整文件请求得到各自的响应。
+    func testPartialResponsesAreNotCached() throws {
+        try localOnly()
+        let url = onLoopback("/ranged?\(UUID().uuidString)")
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        func get(_ range: String?) -> (status: Int, body: String) {
+            var request = req(url)
+            if let range { request.setValue("bytes=\(range)", forHTTPHeaderField: "Range") }
+            let result = fetch(request, configuration)
+            return (result.status, result.body)
+        }
+        XCTAssertEqual(get("0-2").body, "abc")
+        let second = get("3-5")
+        XCTAssertEqual(second.status, 206)
+        XCTAssertEqual(second.body, "def", "another range got the stored first range")
+        let whole = get(nil)
+        XCTAssertEqual(whole.status, 200)
+        XCTAssertEqual(whole.body, "abcdef", "a request for the whole file got a stored part")
+    }
+    /// [EN] `cachePolicy`: a reload policy skips the stored answer, `returnCacheDataDontLoad` answers from the cache or fails
+    /// with NSURLErrorResourceUnavailable; a plain second request is a cache hit (positive control).
+    /// [CN] `cachePolicy`：reload 策略跳过已存响应，`returnCacheDataDontLoad` 只用缓存、没有则以 NSURLErrorResourceUnavailable 失败；
+    /// 普通的第二个请求命中缓存（正向对照）。
+    func testCachePolicyIsHonoured() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let tag = UUID().uuidString
+        let url = onLoopback("/cache-count/600?\(tag)")
+        func body(_ policy: URLRequest.CachePolicy, _ target: URL = url) -> Outcome {
+            var request = req(target)
+            request.cachePolicy = policy
+            return outcome(request, configuration, follows: true, urlCache: URLCache.shared)
+        }
+        let first = body(.useProtocolCachePolicy).body
+        XCTAssertEqual(body(.useProtocolCachePolicy).body, first, "a second plain request must be a cache hit")
+        XCTAssertEqual(body(.returnCacheDataDontLoad).body, first, "returnCacheDataDontLoad must answer from the stored entry")
+        let reloaded = body(.reloadIgnoringLocalCacheData).body
+        XCTAssertNotEqual(reloaded, first, "reloadIgnoringLocalCacheData was answered from the cache")
+        let cacheOnly = body(.returnCacheDataDontLoad)
+        XCTAssertEqual(cacheOnly.body, reloaded, "returnCacheDataDontLoad must answer from the cache (the reload was stored): \(cacheOnly)")
+        let unknown = body(.returnCacheDataDontLoad, onLoopback("/cache-count/600?never-\(tag)"))
+        XCTAssertEqual(unknown.error, "NSURLErrorDomain/\(NSURLErrorResourceUnavailable)")
+    }
+    /// [EN] An answer with `Vary: Cookie` is not stored: the cookies are not a request header the entry could be matched by.
+    /// [CN] `Vary: Cookie` 的响应不存储：Cookie 不在请求头里，缓存条目无法据此匹配。
+    func testVaryCookieAnswersAreNotCached() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let url = onLoopback("/vary-cookie?\(UUID().uuidString)")
+        let first = fetch(req(url), configuration).body
+        let second = fetch(req(url), configuration).body
+        XCTAssertNotEqual(first, second, "the answer of one user was given to the next one from the cache")
     }
     /// [EN] A 3xx whose Location is empty is the response itself, not a redirect.
     /// [CN] Location 为空的 3xx 本身就是响应，不是重定向。
