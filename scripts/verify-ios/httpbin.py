@@ -69,6 +69,14 @@ class Handler(BaseHTTPRequestHandler):
         COUNTER[0] += 1
         answer.headers, answer.body = [("Cache-Control", "public, max-age=600"), ("Vary", "Cookie")], str(COUNTER[0]).encode()
 
+    def route_vary_star(self, answer, query, received):  # cacheable, but `*` stands among the names of Vary
+        COUNTER[0] += 1
+        answer.headers, answer.body = [("Cache-Control", "public, max-age=600"), ("Vary", "Accept-Encoding, *")], str(COUNTER[0]).encode()
+
+    def route_stale_etag(self, answer, query, received):  # stale after 1 s, with an ETag (the entry may be answered offline)
+        COUNTER[0] += 1
+        answer.headers, answer.body = [("Cache-Control", "max-age=1"), ("ETag", '"s1"')], str(COUNTER[0]).encode()
+
     def route_ranged(self, answer, query, received):  # abcdef, or the part the Range header asks for (206), cacheable
         data, requested = b"abcdef", self.headers.get("Range")
         answer.headers = [("Cache-Control", "public, max-age=60"), ("ETag", '"v1"')]
@@ -141,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
