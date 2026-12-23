@@ -17,7 +17,13 @@ python3 -I "$here/httpbin.py" "$port" &
 server=$!
 python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/server.log" &
 tls=$!
-trap 'rc=$?; kill $server $tls 2>/dev/null; [ $rc -ne 0 ] && tail -n 15 "$work/test.log" 2>/dev/null; true' EXIT
+cleanup() {
+  local rc=$?
+  kill $server $tls 2>/dev/null
+  [ $rc -ne 0 ] && tail -n 15 "$work/test.log" 2>/dev/null
+  return 0
+}
+trap cleanup EXIT
 sleep 1
 kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null || { echo "a local server did not start: is port $port or 18443 taken?"; exit 1; }
 

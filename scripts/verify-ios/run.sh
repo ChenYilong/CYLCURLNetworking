@@ -23,7 +23,13 @@ python3 "$here/server.py" 18443 leaf.pem leaf.key server.log &
 server=$!
 python3 -I "$here/httpbin.py" 8080 & # CYLCurlTests' hosts (TestFixtures.swift)
 httpbin=$!
-trap 'rc=$?; kill $server $httpbin 2>/dev/null; [ $rc -ne 0 ] && tail -n 15 "$work/test.log" 2>/dev/null; true' EXIT
+cleanup() {
+  local rc=$?
+  kill $server $httpbin 2>/dev/null
+  [ $rc -ne 0 ] && tail -n 15 "$work/test.log" 2>/dev/null
+  return 0
+}
+trap cleanup EXIT
 sleep 1
 kill -0 "$server" 2>/dev/null && kill -0 "$httpbin" 2>/dev/null || { echo "a local server did not start: is port 8080, 8081 or 18443 taken?"; exit 1; }
 

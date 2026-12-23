@@ -1479,7 +1479,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         } else {
             connectTimeout = configuration.connectTimeoutInterval
         }
-        cylcurl_easy_setopt_long(easyHandle, CURLOPT_CONNECTTIMEOUT_MS, saturatingInt(connectTimeout * 1000))
+        // libcurl checks the low speed only while it transfers, not while it resolves or connects. When the idle time was
+        // handed to the protocol (the URL loading system does not time that task), it limits the connect too.
+        var connectLimit = connectTimeout
+        if let given = (URLProtocol.property(forKey: kCYLCurlIdleTimeoutKey, in: frozenRequest) as? NSNumber)?.doubleValue, given > 0 {
+            connectLimit = connectTimeout > 0 ? min(connectTimeout, given) : given
+        }
+        cylcurl_easy_setopt_long(easyHandle, CURLOPT_CONNECTTIMEOUT_MS, saturatingInt(connectLimit * 1000))
 
         // 设置请求超时时间（空闲超时模式）：使用 LOW_SPEED_LIMIT + LOW_SPEED_TIME 模拟空闲超时
         let idleTimeout = idleTimeoutSeconds(for: (URLProtocol.property(forKey: kCYLCurlIdleTimeoutKey, in: frozenRequest) as? NSNumber)?.doubleValue

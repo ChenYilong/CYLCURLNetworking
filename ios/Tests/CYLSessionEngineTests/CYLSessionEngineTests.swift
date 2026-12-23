@@ -332,6 +332,25 @@ final class CYLSessionEngineTests: XCTestCase {
         try XCTSkipIf(answered, "192.0.2.1 answers at once here: the connect timeout cannot be observed")
     }
 
+    /// [EN] `timeoutIntervalForRequest` also limits the connect: to a black hole the request times out after about that
+    /// interval, not after the 30 s connect timeout.
+    /// [CN] `timeoutIntervalForRequest` 同样限制连接：连向黑洞地址时约在该时间后超时，而不是等 30 秒连接超时。
+    func testLibcurlIdleTimeoutAlsoLimitsTheConnect() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        try requireBlackHole()
+        var configuration = SessionConfiguration()
+        configuration.engine = .libcurl
+        configuration.timeoutIntervalForRequest = 3
+        let started = Date()
+        let response = await Session(configuration: configuration)
+            .request(URL(string: "http://192.0.2.1:81/")!).serializingString().response
+        let seconds = Date().timeIntervalSince(started)
+        XCTAssertNotNil(response.error)
+        XCTAssertEqual(((response.error?.underlyingError) as NSError?)?.code, NSURLErrorTimedOut)
+        XCTAssertGreaterThan(seconds, 2.5)
+        XCTAssertLessThan(seconds, 8, "the 3 s interval did not apply to the connect")
+    }
+
     /// [EN] `CYLNetworkEngine.configure` with an untouched connect timeout keeps the `.libcurl` session at 30 s: a connect to a
     /// black hole is still waiting after 5 s.
     /// [CN] 连接超时未改动时调用 `CYLNetworkEngine.configure`，`.libcurl` 会话仍是 30 秒：连向黑洞地址 5 秒后仍在等待。
