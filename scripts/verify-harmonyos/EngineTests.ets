@@ -200,9 +200,8 @@ export function engineTests(engineName: string,
       const outcome = await run(untrusted.newCall(get('/json')));
       expect(outcome.error === undefined).assertFalse();
       const message = (outcome.error as Error).message;
-      // curl error 60: the CA is not trusted. curl error 77: the system CA file (unverified path) does not exist.
-      expect(message.startsWith('rcp error') || message.startsWith('curl error 60') ||
-        message.startsWith('curl error 77')).assertTrue();
+      // curl error 60: the CA is not trusted. curl error 77 (no system CA file) is a failure: nothing was verified.
+      expect(message.startsWith('rcp error') || message.startsWith('curl error 60') ? '' : message).assertEqual('');
     });
 
     it(engineName + '_15_port_1_rejected', 0, async (): Promise<void> => {
