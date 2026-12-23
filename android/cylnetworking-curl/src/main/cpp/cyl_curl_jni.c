@@ -145,13 +145,13 @@ static int cyl_string_list(JNIEnv *env, jobjectArray headers, struct curl_slist 
 // The options of one request, kept in the handle for perform.
 JNIEXPORT void JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_configure(
-        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jboolean follow_redirects, jbyteArray ca_pem, // NOSONAR: c:S995, JNI fixes the parameter types
-        jobjectArray connect_to, jboolean http3) {
+        JNIEnv *env, jclass type, jlong handle, jlong connect_timeout_ms, jint flags, jbyteArray ca_pem, // NOSONAR: c:S995, JNI fixes the parameter types
+        jobjectArray connect_to) {
     (void) type;
     cyl_handle *state = (cyl_handle *) (intptr_t) handle;
     state->connect_timeout_ms = (long) connect_timeout_ms;
-    state->follow_redirects = follow_redirects;
-    state->http3 = http3;
+    state->follow_redirects = (flags & 1) != 0; // CYLCurlNative.FOLLOW_REDIRECTS
+    state->http3 = (flags & 2) != 0; // CYLCurlNative.HTTP3
     // A second call replaces the first one.
     curl_slist_free_all(state->connect_to);
     state->connect_to = NULL;

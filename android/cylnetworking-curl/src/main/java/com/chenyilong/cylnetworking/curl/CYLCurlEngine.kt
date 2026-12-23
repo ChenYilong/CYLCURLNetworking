@@ -58,7 +58,9 @@ class CYLCurlEngine @JvmOverloads constructor(
                 if (canceled) throw IOException("Canceled")
                 CYLCurlNative.create().also {
                     handle = it
-                    CYLCurlNative.configure(it, options.connectTimeoutMillis, options.followRedirects, ca, connectTo, http3)
+                    CYLCurlNative.configure(
+                        it, options.connectTimeoutMillis, CYLCurlNative.flags(options.followRedirects, http3), ca, connectTo,
+                    )
                 }
             }
             val result = try {
@@ -181,10 +183,16 @@ internal object CYLCurlNative {
     /** curl's version line, for example `libcurl/8.17.0 OpenSSL/3.5.9 zlib/1.3 nghttp2/1.68.0`. */
     @JvmStatic external fun version(): String
 
-    /** The options of the handle's request; call before [perform]. */
+    private const val FOLLOW_REDIRECTS = 1
+    private const val HTTP3 = 2
+
+    /** The two on/off options of [configure] as one number, which keeps the native signature short. */
+    fun flags(followRedirects: Boolean, http3: Boolean): Int =
+        (if (followRedirects) FOLLOW_REDIRECTS else 0) or (if (http3) HTTP3 else 0)
+
+    /** The options of the handle's request; call before [perform]. `flags` comes from [flags]. */
     @JvmStatic external fun configure(
-        handle: Long, connectTimeoutMillis: Long, followRedirects: Boolean, caPem: ByteArray?, connectTo: Array<String>?,
-        http3: Boolean,
+        handle: Long, connectTimeoutMillis: Long, flags: Int, caPem: ByteArray?, connectTo: Array<String>?,
     )
 
     @JvmStatic external fun perform(
