@@ -1,10 +1,8 @@
 # HarmonyOS network engines / 鸿蒙网络引擎
 
-> **Status / 状态：engine tests pass on an x86_64 emulator / x86_64 模拟器上引擎测试通过。** [EN] 2026-12-23, DevEco Studio on
-> Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 25/25 and libcurl 16/16. arm64-v8a and real
-> devices have not run. The libcurl binaries (both ABIs) are in `Binaries/harmonyos/libcurl`.
-> [CN] 2026-12-23 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 25/25、libcurl 16/16。arm64-v8a 与真机未运行；libcurl
-> 两个 ABI 的 libcurl 二进制在 `Binaries/harmonyos/libcurl`。
+> **Status / 状态：tested on an x86_64 emulator; arm64-v8a and real devices never ran. / 在 x86_64 模拟器上测试通过；arm64-v8a 与真机从未运行。**
+> [EN] 2026-12-24, DevEco Studio on Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 28/28 and
+> libcurl 20/20 with libcurl 8.24.0. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 20/20（libcurl 8.24.0）。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -124,9 +122,9 @@ have not been run against released files.
 [EN] `scripts/build-libcurl-harmonyos.sh` builds `Binaries/harmonyos/libcurl/<abi>/libcylcurl.so` (`arm64-v8a`, `x86_64`)
 and the headers from the same curl, nghttp2 and OpenSSL as Android and iOS, with the OpenHarmony NDK (zlib from its sysroot).
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
-committed binaries were built on Windows from a clean work dir (2026-12-23), with no local path recorded; licence texts are in
+committed binaries were built on Windows from a clean work dir (2026-12-24), with no local path recorded; licence texts are in
 `Binaries/harmonyos/libcurl/licenses`. The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` was not run.
-[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-23），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
+[CN] 二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-24），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
 
 ### Building on Windows / 在 Windows 上构建
 
@@ -176,13 +174,14 @@ RCP, ArkTS and hypium types are written from memory) / 已在 Linux 运行的静
   stays on the mapping (`CURLOPT_CONNECT_TO`), and a 307 of a PUT that keeps its method: 12/12 (2026-12-21, macOS, Node 22, host libcurl 8.7.1). / 在 Node.js 上真实加载并执行，12/12（含 307 跳转保留 PUT 方法）。
 - [x] `.json5` files valid; `bash -n` and shellcheck for the new scripts. / JSON5 与 shell 检查通过。
 
-Device run / 设备运行（2026-12-23，Windows，x86_64 emulator）：
+Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 
-- [x] `scripts/verify-harmonyos/run.sh <target>`: both modules `Failure: 0, Error: 0` (RCP 25, libcurl 16), `A sni=api.cyl.test`,
-  no `LEAK`, no mapping left in `hdc fport ls`. The loopback mapping works through `rport` when it is set just before
-  `aa test`. The script's paths are for macOS; on Windows a local copy with the Windows paths ran it (not committed).
-  / 两个模块全部通过；`rport` 需在 `aa test` 前设置。脚本路径按 macOS 编写，Windows 上用本地改写副本运行（未提交）。
+- [x] `scripts/verify-harmonyos/run.sh` (package build) and `run.sh <target>` (RCP 28, libcurl 20): the committed file from an
+  LF checkout, with `DEVECO`, `PYTHON`, `TMPDIR` and `MSYS2_ARG_CONV_EXCL=/CN=` set, and Python also on `PATH` as
+  `python3` for `make-cert.sh`. Both modules `Failure: 0, Error: 0`, no `LEAK`. / 提交的脚本原样运行，只设置环境变量。
 - [ ] The same run on a Mac. / 在 Mac 上复跑。
-- [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 16/16 against that `x86_64`
-  binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 16/16。
+- [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 20/20 against that `x86_64`
+  binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 20/20。
+- [ ] `host-check.sh` step 3 with the two new `curl-addon-test.mjs` cases (queued cancel, read timeout): no C++ compiler on the
+  Windows machine; steps 1 and 2 passed. / 第 3 步（含两个新用例）未运行。
 - [ ] A real device (arm64-v8a). / 真机。

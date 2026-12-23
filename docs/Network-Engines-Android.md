@@ -144,4 +144,9 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
   system CAs read from `AndroidCAStore` (more than 100).
   [CN] 2026-12-21 在 API 35 arm64 模拟器（NDK 27.2.12479018）通过：三个引擎的共同用例（含 307 保留 PUT）、libcurl HTTPDNS、系统 CA 读取。
 - [x] [EN] Connection reuse for libcurl: a pool of idle easy handles keeps their connections, and one thread owns a handle (and its connection cache) at a time, because libcurl does not support sharing a connection cache between threads that run together; no `close()` API, idle connections expire. / libcurl 连接复用：空闲 easy handle 池保留连接，同一时刻只有一个线程拥有某个 handle 及其连接缓存（libcurl 不支持多线程同时共享连接缓存）；无 `close()`，空闲连接会过期。
+- [x] [EN] 2026-12-24, libcurl 8.24.0 libraries built on Windows: `run.sh` on an x86_64 API 34 emulator with `CYL_TEST_LIVE=1`,
+  21 device tests, none failed or skipped (redirects after 303 and 307, connection reuse, a second CA, a second mapping,
+  concurrent calls, fallback from HTTP/3 to HTTP/2, two live HTTP/3 requests over IPv4, read timeout, a body larger than the
+  heap); the release AAR built for all four ABIs. arm64-v8a and armeabi-v7a were compiled, not run.
+  [CN] 2026-12-24 用 Windows 构建的 8.24.0 库在 API 34 x86_64 模拟器上 21 个用例全部通过；四个 ABI 的 release AAR 编译通过，arm64-v8a 与 armeabi-v7a 未运行。
 - [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。
