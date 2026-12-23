@@ -1,0 +1,70 @@
+// HTTP/2 (TLS, ALPN) server for CYLCurlHTTP2Tests. Run by unit.sh. usage: node h2_server.js <cert> <key>
+// Every answer names the connection (x-session). Only Node's own modules.
+'use strict';
+const crypto = require('crypto');
+const fs = require('fs');
+const http2 = require('http2');
+
+const PORT = 19448;
+const sessions = new WeakMap();
+let lastSession = 0;
+const held = [];   // answers that wait: for /release, for a full gate, or for a reset
+let resets = 0;
+
+const bytes = (count) => Buffer.from({ length: count }, (_, i) => (i * 31 + 7) % 251);
+const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+
+function answer(stream, body, headers = {}) {
+  if (stream.destroyed || stream.closed) return;
+  stream.respond({ ':status': 200, 'content-length': body.length, 'x-session': sessions.get(stream.session), ...headers });
+  stream.end(body);
+}
+
+const release = () => held.splice(0).forEach((waiting) => waiting());
+
+const server = http2.createSecureServer({ cert: fs.readFileSync(process.argv[2]), key: fs.readFileSync(process.argv[3]) });
+server.on('session', (session) => sessions.set(session, String(++lastSession)));
+server.on('stream', (stream, headers) => {
+  const url = new URL(headers[':path'], 'https://localhost');
+  const count = Number(url.searchParams.get('count') || 0);
+  stream.on('error', () => {});   // a reset or cancelled stream is what some tests are about
+  console.log(sessions.get(stream.session), headers[':method'], headers[':path']);
+
+  if (url.pathname === '/reset') {   // resets the upload once some of it has arrived
+    let seen = 0;
+    stream.on('data', (chunk) => {
+      seen += chunk.length;
+      if (seen >= 64 * 1024 && !stream.closed) {
+        resets += 1;
+        stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
+      }
+    });
+    return;
+  }
+  const chunks = [];
+  stream.on('data', (chunk) => chunks.push(chunk));
+  stream.on('end', () => {
+    const body = Buffer.concat(chunks);
+    const report = () => answer(stream, Buffer.from(`${body.length} ${sha256(body)}`), { 'x-resets': String(resets) });
+    if (url.pathname === '/bytes') {
+      const data = bytes(count);
+      answer(stream, data, { 'x-sha256': sha256(data) });
+    } else if (url.pathname === '/upload') {
+      report();
+    } else if (url.pathname === '/hold') {
+      held.push(report);
+    } else if (url.pathname === '/gate') {   // answers nobody until `count` requests are open at the same time
+      held.push(report);
+      if (held.length >= count) release();
+    } else if (url.pathname === '/held') {
+      answer(stream, Buffer.from(String(held.length)));
+    } else if (url.pathname === '/release') {
+      const released = held.length;
+      release();
+      answer(stream, Buffer.from(String(released)));
+    } else {
+      answer(stream, Buffer.from(`h2 ${headers[':method']}`));
+    }
+  });
+});
+server.listen(PORT, '127.0.0.1', () => console.log('ready', PORT));

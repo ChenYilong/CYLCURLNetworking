@@ -112,11 +112,15 @@ private func wrappedError(code: Int, userInfo: [String: Any]) -> NSError {
 
 private final class CYLCurlRequest {
     let easy: UnsafeMutableRawPointer
+    /// The request's URL, for what libcurl cannot name itself: it has no URL of its own for one it refused.
+    let url: String
+    let enqueued = DispatchTime.now()
     let isCancelled: () -> Bool
     let completion: CYLCurlManager.Completion
 
-    init(easy: UnsafeMutableRawPointer, isCancelled: @escaping () -> Bool, completion: @escaping CYLCurlManager.Completion) {
+    init(easy: UnsafeMutableRawPointer, url: String, isCancelled: @escaping () -> Bool, completion: @escaping CYLCurlManager.Completion) {
         self.easy = easy
+        self.url = url
         self.isCancelled = isCancelled
         self.completion = completion
     }
@@ -189,10 +193,10 @@ final class CYLCurlManager: @unchecked Sendable {
         cylLogInfo("EC-Manager", "CYLCurlManager initialized successfully with network thread started")
     }
 
-    func enqueue(easyHandle: UnsafeMutableRawPointer, isCancelled: @escaping () -> Bool, completion: @escaping Completion) {
+    func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, isCancelled: @escaping () -> Bool, completion: @escaping Completion) {
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SHARE, shareHandle)
 
-        let request = CYLCurlRequest(easy: easyHandle, isCancelled: isCancelled, completion: completion)
+        let request = CYLCurlRequest(easy: easyHandle, url: url, isCancelled: isCancelled, completion: completion)
 
         condition.lock()
         pendingAddQueue.append(request)
@@ -340,7 +344,7 @@ final class CYLCurlManager: @unchecked Sendable {
         // 获取请求的URL以便记录日志
         var urlp: UnsafeMutablePointer<CChar>?
         cylcurl_easy_getinfo_string(easy, CURLINFO_EFFECTIVE_URL, &urlp)
-        let url = urlp.flatMap { String(validatingUTF8: $0) } ?? "unknown URL"
+        let url = urlp.flatMap { String(validatingUTF8: $0) } ?? request?.url ?? "unknown URL"
 
         // 获取响应状态码
         var responseCode = 0
@@ -365,6 +369,11 @@ final class CYLCurlManager: @unchecked Sendable {
         }
 
         let metrics = extractMetrics(easy)
+        if metrics.effectiveURL == nil { metrics.effectiveURL = request?.url }
+        // libcurl has no total time for a transfer ended before it was connected (cancelled during DNS, connect or TLS).
+        if metrics.totalTime == 0, let enqueued = request?.enqueued {
+            metrics.totalTime = Double(DispatchTime.now().uptimeNanoseconds - enqueued.uptimeNanoseconds) / 1e9
+        }
 
         curl_multi_remove_handle(multiHandle, easy)
         // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁

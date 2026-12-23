@@ -438,6 +438,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     // 公钥固定(Public Key Pinning)使用的 PEM 公钥文件路径，传入nil时清除。
+    // 支持 RSA 2048、RSA 4096、EC P-256、EC P-384；其他密钥（如 RSA 3072）即使固定值正确也会被拒绝。
+    // Supported keys: RSA 2048, RSA 4096, EC P-256, EC P-384. A correct pin for another key (RSA 3072) is refused.
     // 从证书提取公钥: openssl x509 -in your-cert.pem -pubkey -noout -out publickey.pem
     @objc(setPublicKeyPinningKeyPath:)
     open class func setPublicKeyPinningKeyPath(_ publicKeyPath: String?) {
@@ -758,7 +760,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
-        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
+        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -1542,6 +1544,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
     }
 
+    /// Scheme, host and effective port (80 or 443 when the URL names none), which is what libcurl compares.
+    private func isSameOrigin(_ first: URL?, _ second: URL?) -> Bool {
+        guard let first, let second else { return false }
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        return first.scheme?.lowercased() == second.scheme?.lowercased() && first.host?.lowercased() == second.host?.lowercased()
+            && port(first) == port(second)
+    }
+
     private func redirectRequest(to target: URL, status: Int, from source: URL?) -> URLRequest? {
         let redirected = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
         URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: redirected)
@@ -1555,12 +1565,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
         }
         // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed, as in
-        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first host.
+        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first
+        // origin (scheme, host, port), as in libcurl 8.24.0: it stays behind when any of the three changes.
         if !keepsCredentials(from: source, to: target) {
             redirected.setValue(nil, forHTTPHeaderField: "Authorization")
             redirected.setValue(nil, forHTTPHeaderField: "Cookie")
         }
-        if target.host?.lowercased() != source?.host?.lowercased() {
+        if !isSameOrigin(source, target) {
             redirected.setValue(nil, forHTTPHeaderField: "Host")
         }
         // A request that keeps its body, given as a stream that was read (the copy shares it; a body given as `Data` gets a new
@@ -1650,7 +1661,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             // that name gets the resolve entry: the shared DNS cache holds nothing under the real host name.
             // The name hashes the sorted list (a resolver that rotates its answers keeps one name and its connections); the
             // entry keeps the resolver's order. No leading "+": that would make the entry expire (60 s), and a late retry on a
-            // new connection would then look the generated name up in the system DNS (lib/hostip.c, Curl_loadhostpairs).
+            // new connection would then look the generated name up in the system DNS (lib/vdns/dnscache.c, Curl_loadhostpairs).
             target = "cylmap-\(cylStableHash("\(host):\(resolvedPort):\(addresses.sorted().joined(separator: ","))")).invalid"
             mappedResolveList = curl_slist_append(mappedResolveList, "\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
             guard mappedResolveList != nil else { return false }
@@ -1799,13 +1810,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     /// [EN] The URL cookies are kept under: with a Host header of the caller (an IP address in the URL, the name in the header,
-    /// the HTTPDNS form) the host of the header, as libcurl's cookie engine matches by it. After a redirect to another host
-    /// the header is gone and the URL itself counts.
+    /// the HTTPDNS form) the host of the header, as libcurl's cookie engine matches by it. After a redirect to another origin
+    /// (scheme, host or port) the header is gone and the URL itself counts.
     /// [CN] Cookie 的归属 URL：调用方带 Host 头（URL 是 IP、头里是域名，即 HTTPDNS 的用法）时用头里的主机，libcurl 的
-    /// Cookie 引擎也按它匹配；重定向到其他主机后该头已去掉，直接用 URL。
+    /// Cookie 引擎也按它匹配；重定向到其他源（协议、主机或端口不同）后该头已去掉，直接用 URL。
     private func cookieURL(_ url: URL?) -> URL? {
         guard let url, let header = frozenRequest.value(forHTTPHeaderField: "Host"), !header.isEmpty,
-              url.host?.lowercased() == frozenRequest.url?.host?.lowercased(),
+              isSameOrigin(url, frozenRequest.url),
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         let parts = header.split(separator: ":", maxSplits: 1).map(String.init)
         guard let name = parts.first, !name.isEmpty, !name.contains("[") else { return url }

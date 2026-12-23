@@ -1,0 +1,179 @@
+// libcurl engine only. Needs scripts/verify-ios/h2_server.js, which unit.sh starts (env CYL_TEST_TLS_DIR).
+#if libcurl && !Cronet
+import CryptoKit
+import XCTest
+import CYLCurl
+
+/// [EN] HTTP/2 over the shipped libcurl and nghttp2: negotiation, large bodies, streams of one connection.
+/// [CN] 发布的 libcurl 与 nghttp2 上的 HTTP/2：协商、大请求体与响应体、同一连接上的多个流。
+final class CYLCurlHTTP2Tests: XCTestCase {
+    private struct Answer {
+        var status = 0, error = 0, body = Data()
+        var session = "", sha256 = ""
+        var text: String { String(decoding: body, as: UTF8.self) }
+    }
+
+    private var client: URLSession!
+    private let protocols = Protocols()
+
+    private final class Protocols: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: Set<String> = []
+        func add(_ name: String) { lock.withLock { _ = names.insert(name) } }
+        var all: Set<String> { lock.withLock { names } }
+    }
+
+    override func setUpWithError() throws {
+        let folder = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(folder == nil, "needs unit.sh")
+        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        configuration.connectTimeoutInterval = 20
+        configuration.cacheEnabled = false
+        configuration.caFilePath = folder! + "/ca.pem"
+        configuration.transactionMetricsObserver = { [protocols] _, success, _, metrics in
+            if success { protocols.add(metrics.networkProtocolName ?? "") }
+        }
+        let session = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: session, with: configuration)
+        client = URLSession(configuration: session)
+    }
+
+    private func start(_ path: String, upload: Data? = nil, _ answer: @escaping @Sendable (Answer) -> Void) -> URLSessionDataTask {
+        var request = URLRequest(url: URL(string: "https://localhost:19448/\(path)")!)
+        if let upload {
+            request.httpMethod = "POST"
+            request.httpBody = upload
+        }
+        let done = expectation(description: path)
+        let task = client.dataTask(with: request) { data, response, error in
+            let http = response as? HTTPURLResponse
+            answer(Answer(status: http?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0, body: data ?? Data(),
+                          session: http?.value(forHTTPHeaderField: "x-session") ?? "",
+                          sha256: http?.value(forHTTPHeaderField: "x-sha256") ?? ""))
+            done.fulfill()
+        }
+        task.resume()
+        return task
+    }
+
+    private final class Box: @unchecked Sendable {
+        private let lock = NSLock()
+        private var answers: [Int: Answer] = [:]
+        subscript(index: Int) -> Answer {
+            get { lock.withLock { answers[index] ?? Answer() } }
+            set { lock.withLock { answers[index] = newValue } }
+        }
+    }
+
+    private func load(_ path: String, upload: Data? = nil) -> Answer {
+        let box = Box()
+        _ = start(path, upload: upload) { box[0] = $0 }
+        waitForExpectations(timeout: 60)
+        return box[0]
+    }
+
+    private func body(_ count: Int, seed: Int) -> Data { Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ seed) }) }
+
+    private func hex(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// What the server answers to a whole upload.
+    private func report(_ data: Data) -> String { "\(data.count) \(hex(data))" }
+
+    func testHTTP2IsNegotiated() {
+        let answer = load("hello")
+        XCTAssertEqual(answer.text, "h2 GET", "error \(answer.error)")
+        // The observer runs on its own queue, before or right after the completion.
+        let deadline = Date().addingTimeInterval(5)
+        while protocols.all.isEmpty, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertEqual(protocols.all, ["http/2"])
+    }
+
+    func testDownloadLargerThanTheWindow() {
+        let answer = load("bytes?count=4194304")
+        XCTAssertEqual(answer.body.count, 4_194_304, "error \(answer.error)")
+        XCTAssertEqual(hex(answer.body), answer.sha256)
+    }
+
+    /// 4 MiB, 64 times the 65 535 byte window the server starts a stream with.
+    func testUploadLargerThanTheWindow() {
+        let data = body(4_194_304, seed: 1)
+        XCTAssertEqual(load("upload", upload: data).text, report(data))
+    }
+
+    /// The server answers none of them until all eight are open, all on the connection the first request made.
+    func testRequestsAtOnceShareOneConnection() {
+        let session = load("hello").session
+        let box = Box()
+        let bodies = (0..<8).map { body(200_000, seed: $0) }
+        for (index, data) in bodies.enumerated() { _ = start("gate?count=8", upload: data) { box[index] = $0 } }
+        waitForExpectations(timeout: 60)
+        for (index, data) in bodies.enumerated() {
+            XCTAssertEqual(box[index].text, report(data), "stream \(index), error \(box[index].error)")
+            XCTAssertEqual(box[index].session, session, "stream \(index) went to another connection")
+        }
+    }
+
+    /// Waits until the server holds `count` requests. It asks with its own blocking request, outside XCTest's
+    /// expectations: the requests under test are still waiting on those.
+    private func pollHeld(_ count: Int) {
+        let deadline = Date().addingTimeInterval(30)
+        let box = Box()
+        repeat {
+            let answered = DispatchSemaphore(value: 0)
+            client.dataTask(with: URL(string: "https://localhost:19448/held")!) { data, _, _ in
+                box[0] = Answer(body: data ?? Data())
+                answered.signal()
+            }.resume()
+            _ = answered.wait(timeout: .now() + 10)
+        } while box[0].text != String(count) && Date() < deadline
+        XCTAssertEqual(box[0].text, String(count), "the streams never were open at the server together")
+    }
+
+    /// The server resets one upload (INTERNAL_ERROR) while other uploads are open on the same connection.
+    func testResetStreamLeavesTheOthersCorrect() {
+        let session = load("hello").session
+        let box = Box()
+        let bodies = (0..<4).map { body(1_000_000, seed: $0 + 10) }
+        for (index, data) in bodies.enumerated() { _ = start("hold", upload: data) { box[index] = $0 } }
+        // These four wait at the server until `release`, so they are open while the fifth is reset.
+        pollHeld(4)
+        let reset = DispatchSemaphore(value: 0)
+        var request = URLRequest(url: URL(string: "https://localhost:19448/reset")!)
+        request.httpMethod = "POST"
+        request.httpBody = body(4_194_304, seed: 99)
+        client.dataTask(with: request) { _, response, error in
+            box[4] = Answer(status: (response as? HTTPURLResponse)?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0)
+            reset.signal()
+        }.resume()
+        XCTAssertEqual(reset.wait(timeout: .now() + 60), .success)
+        XCTAssertNotEqual(box[4].error, 0, "the reset upload must fail, status \(box[4].status)")
+        XCTAssertNotEqual(box[4].error, NSURLErrorTimedOut)
+        _ = start("release") { _ in }
+        waitForExpectations(timeout: 60)
+        for (index, data) in bodies.enumerated() {
+            XCTAssertEqual(box[index].text, report(data), "stream \(index), error \(box[index].error)")
+            XCTAssertEqual(box[index].session, session, "stream \(index) went to another connection")
+        }
+    }
+
+    /// One stream is cancelled while others wait for their answers on the same connection.
+    func testCancelledStreamLeavesTheOthersCorrect() {
+        let session = load("hello").session
+        let box = Box()
+        let bodies = (0..<4).map { body(100_000, seed: $0 + 20) }
+        for (index, data) in bodies.enumerated() { _ = start("hold", upload: data) { box[index] = $0 } }
+        let cancelled = start("hold", upload: body(100_000, seed: 30)) { box[4] = $0 }
+        pollHeld(5)
+        cancelled.cancel()
+        Thread.sleep(forTimeInterval: 0.5)
+        _ = start("release") { _ in }
+        waitForExpectations(timeout: 60)
+        XCTAssertEqual(box[4].error, NSURLErrorCancelled)
+        for (index, data) in bodies.enumerated() {
+            XCTAssertEqual(box[index].text, report(data), "stream \(index), error \(box[index].error)")
+            XCTAssertEqual(box[index].session, session, "stream \(index) went to another connection")
+        }
+        XCTAssertEqual(load("hello").session, session, "the connection did not survive the cancel")
+    }
+}
+#endif

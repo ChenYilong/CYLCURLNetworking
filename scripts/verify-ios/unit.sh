@@ -1,11 +1,15 @@
 #!/bin/bash
 # Runs the libcurl engine tests (CYLCurlTests) on an iOS simulator against the local server, not the internet.
 # Usage: scripts/verify-ios/unit.sh <booted simulator UDID> [<more xcodebuild arguments>]. Env CYL_TEST_PORT (8080).
+# Needs node (HTTP/2 server). Use your own simulator: it gets a test root certificate, for the https:// proxy tests.
 set -euo pipefail
 udid=${1:?simulator UDID}
 shift
 port=${CYL_TEST_PORT:-8080}
 here=$(cd "$(dirname "$0")" && pwd)
+# First line of every log: what was tested.
+echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ] && echo "clean tree" || echo "tree not clean")"
+command -v node >/dev/null || { echo "node is not installed: the HTTP/2 tests need it (scripts/verify-ios/h2_server.js)"; exit 1; }
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
 
@@ -16,22 +20,29 @@ rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/r
 mkdir "$work/b"
 (cd "$work/b" && openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout leaf.key -out leaf.csr 2>/dev/null &&
   openssl x509 -req -in leaf.csr -CA ../ca.pem -CAkey ../ca.key -CAcreateserial -days 30 -extfile ../leaf.ext -out leaf.pem 2>/dev/null)
+# The https:// proxy has its own root, trusted by the simulator: CYLCurl has no proxy CA setting. The servers' root
+# stays untrusted, so the tests of a custom CA still mean something.
+mkdir "$work/proxy"
+(cd "$work/proxy" && CYL_ROOT_CN="CYL verify proxy root" "$here/make-cert.sh")
+xcrun simctl keychain "$udid" add-root-cert "$work/proxy/ca.pem"
 
 python3 -I "$here/httpbin.py" "$port" &
 server=$!
 python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/server.log" &
 tls=$!
-python3 -I "$here/pin_servers.py" "$work" "$work/b" > "$work/pin-server.log" &
+python3 -I "$here/pin_servers.py" "$work" "$work/b" "$work/proxy" > "$work/pin-server.log" &
 pins=$!
+node "$here/h2_server.js" "$work/leaf.pem" "$work/leaf.key" > "$work/h2-server.log" &
+h2=$!
 cleanup() {
   local rc=$?
-  kill $server $tls $pins 2>/dev/null
+  kill $server $tls $pins $h2 2>/dev/null
   [ $rc -ne 0 ] && tail -n 15 "$work/test.log" 2>/dev/null
   return 0
 }
 trap cleanup EXIT
 sleep 1
-kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null && kill -0 "$pins" 2>/dev/null || { echo "a local server did not start: is port $port, 18443 or 19443-19447 taken?"; exit 1; }
+kill -0 "$server" 2>/dev/null && kill -0 "$tls" 2>/dev/null && kill -0 "$pins" 2>/dev/null && kill -0 "$h2" 2>/dev/null || { echo "a local server did not start: is port $port, $((port + 1)), 18443 or 19443-19449 taken?"; exit 1; }
 
 cd "$work/repo"
 status=0

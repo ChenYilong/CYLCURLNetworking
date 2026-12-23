@@ -4,6 +4,8 @@
 set -euo pipefail
 udid=${1:?simulator UDID}
 here=$(cd "$(dirname "$0")" && pwd)
+# First line of every log: what was tested.
+echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ] && echo "clean tree" || echo "tree not clean")"
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
 mkdir "$work/repo/VerifyTests"

@@ -18,7 +18,9 @@ final class CYLCurlPinRedirectTests: XCTestCase {
         return configuration
     }
 
-    private func status(_ url: String, _ configuration: CYLCurlConfiguration) -> Int {
+    private func status(_ url: String, _ configuration: CYLCurlConfiguration,
+                        reused: (@Sendable (Bool) -> Void)? = nil) -> Int {
+        if let reused { configuration.transactionMetricsObserver = { _, _, _, metrics in reused(metrics.reusedConnection) } }
         let session = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: session, with: configuration)
         let done = expectation(description: url)
@@ -42,6 +44,15 @@ final class CYLCurlPinRedirectTests: XCTestCase {
         // Built outside the assertions: inside one, the skip of `client` would count as a failure.
         let unpinned = try client(pinned: false)
         XCTAssertEqual(status("https://localhost:19446/hello", unpinned), 200)
+        // Proof that a connection waits in the pool: a second request without a pin reuses it.
+        let measured = expectation(description: "metrics")
+        nonisolated(unsafe) var pooled = false
+        XCTAssertEqual(status("https://localhost:19446/hello", try client(pinned: false)) {
+            pooled = $0
+            measured.fulfill()
+        }, 200)
+        wait(for: [measured], timeout: 10)
+        XCTAssertTrue(pooled, "no connection was pooled, the test would prove nothing")
         let answer = status("https://localhost:19443/to/localhost:19446", try client(pinned: true))
         XCTAssertEqual(answer, NSURLErrorServerCertificateUntrusted)
     }
@@ -49,10 +60,25 @@ final class CYLCurlPinRedirectTests: XCTestCase {
     func testPinThatMatchesBothHopsSucceeds() throws {
         let pinned = try client(pinned: true)
         XCTAssertEqual(status("https://localhost:19443/to/127.0.0.1:19443", pinned), 200)
-        // And over the connection an unpinned client left behind.
+        // And after an unpinned client left a connection behind (the pinned request opens a new one).
         let unpinned = try client(pinned: false)
         XCTAssertEqual(status("https://localhost:19447/hello", unpinned), 200)
         XCTAssertEqual(status("https://localhost:19443/to/localhost:19447", pinned), 200)
+    }
+
+    /// An `https://` proxy has its own key: the pin is for the server behind it. The proxy's certificate is from a second
+    /// test root, which unit.sh adds to the simulator's keychain (there is no setting for a proxy CA).
+    func testPinIsForTheServerNotForAnHTTPSProxy() throws {
+        let pinned = try client(pinned: true)
+        pinned.proxyServer = "https://localhost:19449"
+        XCTAssertEqual(status("https://localhost:19443/hello", pinned), 200)
+    }
+
+    func testWrongPinThroughAnHTTPSProxyIsRefused() throws {
+        let wrong = try client(pinned: false)
+        wrong.proxyServer = "https://localhost:19449"
+        wrong.publicKeyPinningKeyPath = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]! + "/wrong.pub"
+        XCTAssertEqual(status("https://localhost:19443/hello", wrong), NSURLErrorServerCertificateUntrusted)
     }
 }
 #endif

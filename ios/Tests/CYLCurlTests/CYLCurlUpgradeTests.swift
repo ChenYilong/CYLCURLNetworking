@@ -5,6 +5,8 @@ import XCTest
 
 /// Names under `.hang.test` block until `release`; `healthy.cyl.test` is this machine. Everything else is the system's.
 private let hanging = DispatchSemaphore(value: 0)
+/// A documentation address (RFC 5737): nothing answers it.
+private let nat64Literal = "192.0.2.77"
 private typealias GetAddrInfo = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?, UnsafePointer<addrinfo>?,
                                                 UnsafeMutablePointer<UnsafeMutablePointer<addrinfo>?>?) -> Int32
 
@@ -19,6 +21,8 @@ func cylTestGetAddrInfo(_ node: UnsafePointer<CChar>?, _ service: UnsafePointer<
         return EAI_FAIL
     }
     if name == "healthy.cyl.test" { return system("127.0.0.1", service, hints, result) }
+    // A NAT64 network: only an AF_UNSPEC lookup of the IPv4 literal gives an address that answers (here ::1).
+    if name == nat64Literal, hints?.pointee.ai_family == AF_UNSPEC { return system("::1", service, hints, result) }
     return system(node, service, hints, result)
 }
 
@@ -96,8 +100,9 @@ final class CYLCurlUpgradeTests: XCTestCase {
         }
         let request = NSMutableURLRequest(url: URL(string: "https://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/")!)
         let ended = expectation(description: "transfer ended")
-        CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, _ in
+        CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
+            XCTAssertGreaterThan(total, 500, "total time of a transfer cancelled after 1 s, in milliseconds")
             ended.fulfill()
         }
         let task = load(session { $0.connectTimeoutInterval = 30 }, request as URLRequest,
@@ -148,6 +153,18 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let port = Fixtures.httpbin.port ?? 8080
         _ = load(client, URLRequest(url: URL(string: "http://healthy.cyl.test:\(port)/")!), done) { code, _ in status = code }
         waitForExpectations(timeout: 30)
+        XCTAssertEqual(status, 200)
+    }
+
+    /// An IPv4 literal is looked up with AF_UNSPEC too, so that it works on an IPv6-only (NAT64) network.
+    func testIPv4LiteralIsLookedUpForNAT64() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let port = Fixtures.httpbin.port ?? 8080
+        let done = expectation(description: "nat64")
+        nonisolated(unsafe) var status = 0
+        _ = load(session { $0.connectTimeoutInterval = 10 }, URLRequest(url: URL(string: "http://\(nat64Literal):\(port)/")!),
+                 done) { code, _ in status = code }
+        wait(for: [done], timeout: 30)
         XCTAssertEqual(status, 200)
     }
 

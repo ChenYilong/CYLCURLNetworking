@@ -97,6 +97,10 @@ class Handler(BaseHTTPRequestHandler):
     def route_hits(self, answer, query, received):  # ?of=/path?query: how many requests it got
         answer.body = str(HITS.get(query["of"][0], 0)).encode()
 
+    def route_host_cookie(self, answer, query, received):  # sets a cookie and says which Host and Cookie arrived
+        answer.headers = [("Set-Cookie", "cylhost=new; Path=/")]
+        answer.body = json.dumps({"host": self.headers.get("Host"), "cookie": self.headers.get("Cookie", "")}).encode()
+
     def route_loop(self, answer, query, received):  # redirects to itself, for ever
         answer.status, answer.headers = 302, [("Location", "/loop")]
 
@@ -149,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/host-cookie": route_host_cookie, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}

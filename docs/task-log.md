@@ -583,3 +583,11 @@
 - **Rubric:** 100 = merge commit with no lost behaviour of either side; full `unit.sh`, `run.sh` and `unit.sh` with Thread Sanitizer pass on the pushed commit; result on the pull request.
 - **Done / 完成:** see the evidence comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): close the review gaps of pull request 30 (ec52455)
+
+- **Prompt (summary) / 摘要:** Fix four regressions against curl 8.17.0 (Host header after a redirect, total time of an early cancel, URL of a refused transfer, note upper-cased percent escapes); add HTTP/2, proxy pin, pooled pin and NAT64 tests; link the package for device and x86_64 in CI; licence file and texts.
+- **Rubric:** 100 = each fix has a test that failed first and passes after; full `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; both builds link; one evidence comment on the pull request.
+- **Done / 完成:** see the evidence comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
