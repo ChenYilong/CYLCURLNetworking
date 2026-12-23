@@ -1,5 +1,6 @@
 package com.chenyilong.cyl_cronet
 
+import com.chenyilong.cylcronet.CYLCronet
 import com.chenyilong.cylnetworking.CYLCall
 import com.chenyilong.cylnetworking.CYLCallback
 import com.chenyilong.cylnetworking.CYLHttpClient
@@ -15,13 +16,16 @@ import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import okhttp3.Dns
+import okhttp3.OkHttpClient
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * UNVERIFIED (not compiled): the `cyl_http_client` channel of `CylHttpClient` (lib/cyl_http_client.dart), over
+ * the `cyl_http_client` channel of `CylHttpClient` (lib/cyl_http_client.dart), over
  * `io.github.chenyilong:cyl-curl-networking` and its engines. Compiled in only with the Gradle property
  * `cylEnginesVersion` (see android/build.gradle.kts). The Cronet engine sends through `CYLCronet`: call
  * `CylCronet.start()` first.
@@ -60,9 +64,12 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
     private fun newClient(call: MethodCall, result: MethodChannel.Result) {
         val mappings = call.argument<Map<String, String>>("hostMappings") ?: emptyMap()
         val engine: CYLNetworkEngine = when (val name = call.argument<String>("engine") ?: "default") {
-            "default", "okhttp" -> CYLOkHttpEngine()
+            "default", "okhttp" -> CYLOkHttpEngine(OkHttpClient.Builder().dns(mappedDns(mappings)).build())
             "libcurl" -> CYLCurlEngine(hostMappings = mappings)
-            "cronet" -> CYLCronetEngine()
+            "cronet" -> {
+                require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }
+                CYLCronetEngine()
+            }
             else -> throw IllegalArgumentException("unknown engine $name")
         }
         val client = CYLHttpClient.Builder()
@@ -75,10 +82,19 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
         result.success(id)
     }
 
+    /** The OkHttp engine's HTTPDNS: a mapped host resolves to its address; TLS still checks the host name. */
+    private fun mappedDns(mappings: Map<String, String>): Dns {
+        val byHost = mappings.mapKeys { it.key.lowercase() }
+        return Dns { host -> byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun execute(call: MethodCall, result: MethodChannel.Result) {
         val client = clients[call.argument<Int>("clientId")] ?: return result.error("not_started", "unknown client", null)
         val callId = call.argument<Int>("callId")!!
+        if (client.engine is CYLCronetEngine && !cronetStarted()) {
+            return result.error("not_started", "call CylCronet.start() before using the cronet engine", null)
+        }
         val builder = CYLRequest.Builder().url(call.argument<String>("url")!!)
         (call.argument<List<List<String>>>("headers") ?: emptyList()).forEach { builder.addHeader(it[0], it[1]) }
         val body = call.argument<ByteArray>("body")?.let { CYLRequestBody(null, it) }
@@ -95,6 +111,13 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
                 main.post { result.success(response.toMap()) }
             }
         })
+    }
+
+    private fun cronetStarted() = try {
+        CYLCronet.engine()
+        true
+    } catch (_: IllegalStateException) {
+        false
     }
 
     private fun CYLResponse.toMap() = mapOf(

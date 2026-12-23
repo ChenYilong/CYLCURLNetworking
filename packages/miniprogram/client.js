@@ -30,7 +30,7 @@ function checkHostMappings(hostMappings) {
     if (address.length === 0 || /[\s[\]%]/.test(address)) {
       throw new CylIOException('invalid_argument', `host mapping: bad address "${address}" for ${rawHost}`);
     }
-    if (address.indexOf(':') >= 0) {
+    if (address.includes(':')) {
       const colons = address.split(':').length - 1;
       if (colons < 2 || !/^[0-9a-fA-F:.]+$/.test(address)) {
         throw new CylIOException('invalid_argument', `host mapping: "${address}" is not an IP address without a port`);
@@ -41,25 +41,57 @@ function checkHostMappings(hostMappings) {
   return out;
 }
 
+/** UTF-8 in plain JavaScript: not every WeChat base library has TextDecoder. A lone surrogate becomes U+FFFD. */
 function utf8Bytes(text) {
-  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
-  const s = unescape(encodeURIComponent(text));
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i += 1) out[i] = s.charCodeAt(i);
-  return out;
+  const out = [];
+  for (const ch of text) {
+    let c = ch.codePointAt(0);
+    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return new Uint8Array(out);
 }
 
+/** Lenient: an invalid sequence becomes U+FFFD, a leading byte order mark is dropped. */
 function utf8Text(buffer) {
   const bytes = new Uint8Array(buffer);
-  if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(bytes);
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
-  return decodeURIComponent(escape(s));
+  let out = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const b = bytes[i++];
+    let n = 0;
+    let c = b;
+    let min = 0;
+    if (b >= 0x80) {
+      if (b >= 0xc2 && b <= 0xdf) { n = 1; c = b & 31; min = 0x80; }
+      else if (b >= 0xe0 && b <= 0xef) { n = 2; c = b & 15; min = 0x800; }
+      else if (b >= 0xf0 && b <= 0xf4) { n = 3; c = b & 7; min = 0x10000; }
+      else { out += '\ufffd'; continue; }
+      let k = 0;
+      for (; k < n && (bytes[i] & 0xc0) === 0x80; k++) c = (c << 6) | (bytes[i++] & 63);
+      if (k < n || c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) c = 0xfffd;
+    }
+    out += String.fromCodePoint(c);
+  }
+  return out.startsWith('\ufeff') ? out.slice(1) : out;
 }
 
 function headerLines(headers) {
   if (!headers) return [];
   return Array.isArray(headers) ? headers.map((p) => [p[0], p[1]]) : Object.keys(headers).map((n) => [n, headers[n]]);
+}
+
+/** `wx.request` takes one value per name: repeated names are joined (Cookie with "; ", the others with ", "). */
+function headerObject(lines) {
+  const out = {};
+  for (const [name, value] of lines) {
+    const separator = name.toLowerCase() === 'cookie' ? '; ' : ', ';
+    out[name] = name in out ? out[name] + separator + value : value;
+  }
+  return out;
 }
 
 let warned = false;
@@ -88,7 +120,7 @@ class CylCall {
     return new Promise((resolve, reject) => {
       let timer = null;
       if (o.callTimeoutMs > 0) {
-        timer = setTimeout(() => { this._timedOut = true; if (this._task && this._task.abort) this._task.abort(); }, o.callTimeoutMs);
+        timer = setTimeout(() => { this._timedOut = true; this._task?.abort?.(); }, o.callTimeoutMs);
       }
       const finish = () => { if (timer) clearTimeout(timer); };
       let body = r.body;
@@ -99,7 +131,7 @@ class CylCall {
       this._task = wx.request({
         url: r.url,
         method: (r.method || 'GET').toUpperCase(),
-        header: Object.fromEntries(headerLines(r.headers)),
+        header: headerObject(headerLines(r.headers)),
         data: body,
         responseType: 'arraybuffer',
         dataType: 'other',
@@ -133,7 +165,7 @@ class CylCall {
           finish();
           if (this._timedOut) reject(new CylIOException('timeout', 'call timed out'));
           else if (this._canceled) reject(new CylIOException('canceled', 'canceled'));
-          else reject(new CylIOException('network', (err && err.errMsg) || 'request failed'));
+          else reject(new CylIOException('network', err?.errMsg || 'request failed'));
         },
       });
     });
@@ -142,7 +174,7 @@ class CylCall {
   cancel() {
     if (this._canceled) return;
     this._canceled = true;
-    if (this._task && this._task.abort) this._task.abort();
+    this._task?.abort?.();
   }
 }
 
@@ -176,7 +208,7 @@ class CylHttpClient {
   get engine() { return this.options.engine; }
 
   newCall(request) {
-    if (!request || !request.url) throw new CylIOException('invalid_argument', 'url is required');
+    if (!request?.url) throw new CylIOException('invalid_argument', 'url is required');
     return new CylCall(this, request);
   }
 }

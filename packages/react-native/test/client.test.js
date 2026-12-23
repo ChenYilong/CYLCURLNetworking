@@ -7,7 +7,7 @@ Module._load = function (request, ...rest) {
   if (request === 'react-native') return { NativeModules: {} };
   return realLoad.call(this, request, ...rest);
 };
-const { CylHttpClient, checkHostMappings, toBase64, fromBase64, CylIOException } = require('../lib/client.js');
+const { CylHttpClient, checkHostMappings, toBase64, fromBase64, utf8Encode, utf8Decode, CylIOException } = require('../lib/client.js');
 
 function fake(handler) {
   const calls = [];
@@ -92,4 +92,54 @@ test('one native client for many calls, closed once', async () => {
   await client.close();
   assert.strictEqual(t.calls.filter((c) => c[0] === 'newClient').length, 1);
   assert.deepStrictEqual(t.calls.at(-1), ['closeClient', 7]);
+});
+
+test('utf-8 matches Node, valid and invalid', () => {
+  for (const s of ['', 'abc', 'h\u00e9llo \u2713 \u{1F600}', '\ud800x']) assert.deepStrictEqual(Buffer.from(utf8Encode(s)), Buffer.from(s));
+  for (const b of [[0xff, 0x61], [0xc3], [0xe2, 0x9c], [0xc0, 0xaf], [0xf0, 0x9f, 0x98, 0x80]]) {
+    assert.strictEqual(utf8Decode(new Uint8Array(b)), new TextDecoder().decode(new Uint8Array(b)), String(b));
+  }
+  assert.strictEqual(utf8Decode(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])), 'a');
+});
+
+test('the module loads and works without TextEncoder and TextDecoder (Hermes)', async () => {
+  const { TextEncoder: E, TextDecoder: D } = globalThis;
+  delete globalThis.TextEncoder;
+  delete globalThis.TextDecoder;
+  delete require.cache[require.resolve('../lib/client.js')];
+  try {
+    const fresh = require('../lib/client.js');
+    const t = fake(ok('h\u00e9'));
+    const r = await new fresh.CylHttpClient(t).newCall({ url: 'https://a.test/', method: 'POST', body: '\u00e9' }).execute();
+    assert.strictEqual(r.text(), 'h\u00e9');
+    assert.strictEqual(t.calls[1][6], 'w6k=');
+  } finally {
+    globalThis.TextEncoder = E;
+    globalThis.TextDecoder = D;
+  }
+});
+
+test('cancel or timeout while the native client is being made: nothing is sent', async () => {
+  for (const [options, code] of [[{}, 'canceled'], [{ callTimeoutMs: 5 }, 'timeout']]) {
+    const t = fake(ok());
+    t.newClient = () => new Promise((r) => setTimeout(() => r(7), 30));
+    const call = new CylHttpClient(t, options).newCall({ url: 'https://a.test/' });
+    const p = call.execute();
+    if (code === 'canceled') call.cancel();
+    await assert.rejects(p, (e) => e.code === code);
+    assert.ok(!t.calls.some((c) => c[0] === 'execute'));
+  }
+});
+
+test('a failed newClient is retried, and close after a failure does nothing', async () => {
+  const t = fake(ok());
+  let n = 0;
+  t.newClient = async () => { n += 1; if (n === 1) throw { code: 'unsupported', message: 'x' }; return 7; };
+  const client = new CylHttpClient(t);
+  await assert.rejects(() => client.newCall({ url: 'https://a.test/' }).execute(), (e) => e.code === 'unsupported');
+  await client.newCall({ url: 'https://a.test/' }).execute();
+  assert.strictEqual(n, 2);
+  const bad = new CylHttpClient({ ...t, newClient: async () => { throw new Error('no'); } });
+  await assert.rejects(() => bad.newCall({ url: 'https://a.test/' }).execute());
+  await bad.close();
 });

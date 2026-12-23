@@ -105,13 +105,45 @@ export function checkHostMappings(hostMappings: Record<string, string> | undefin
 
 declare function setTimeout(handler: () => void, ms: number): unknown;
 declare function clearTimeout(id: unknown): void;
-// React Native (Hermes) provides these; the tsconfig has no DOM lib, so declare what is used.
-declare class TextEncoder { encode(input: string): Uint8Array }
-declare class TextDecoder { constructor(label?: string); decode(input: Uint8Array): string }
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8');
+// The tsconfig has no DOM lib, so the two timer functions are declared above.
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** UTF-8 in plain JavaScript: Hermes has no TextDecoder. A lone surrogate becomes U+FFFD. */
+export function utf8Encode(text: string): Uint8Array {
+  const out: number[] = [];
+  for (const ch of text) {
+    let c = ch.codePointAt(0) as number;
+    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return new Uint8Array(out);
+}
+
+/** Lenient: an invalid sequence becomes U+FFFD, a leading byte order mark is dropped. */
+export function utf8Decode(bytes: Uint8Array): string {
+  let out = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const b = bytes[i++];
+    let n = 0;
+    let c = b;
+    let min = 0;
+    if (b >= 0x80) {
+      if (b >= 0xc2 && b <= 0xdf) { n = 1; c = b & 31; min = 0x80; }
+      else if (b >= 0xe0 && b <= 0xef) { n = 2; c = b & 15; min = 0x800; }
+      else if (b >= 0xf0 && b <= 0xf4) { n = 3; c = b & 7; min = 0x10000; }
+      else { out += '\ufffd'; continue; }
+      let k = 0;
+      for (; k < n && (bytes[i] & 0xc0) === 0x80; k++) c = (c << 6) | (bytes[i++] & 63);
+      if (k < n || c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) c = 0xfffd;
+    }
+    out += String.fromCodePoint(c);
+  }
+  return out.startsWith('\ufeff') ? out.slice(1) : out;
+}
 
 export function toBase64(bytes: Uint8Array): string {
   let out = '';
@@ -125,7 +157,9 @@ export function toBase64(bytes: Uint8Array): string {
 }
 
 export function fromBase64(text: string): Uint8Array {
-  const clean = text.replace(/=+$/, '');
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '=') end--;
+  const clean = text.slice(0, end);
   const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
   let o = 0;
   for (let i = 0; i < clean.length; i += 4) {
@@ -171,9 +205,14 @@ export class CylCall {
     }
     try {
       const body = this.request.body;
-      const bytes = typeof body === 'string' ? encoder.encode(body) : body;
+      const bytes = typeof body === 'string' ? utf8Encode(body) : body;
+      const id = await clientId();
+      // cancel() or the timer may have run while the native client was being made: the native side does not know
+      // this call yet, so it must not be sent.
+      if (this.timedOut) throw new CylIOException('timeout', 'call timed out');
+      if (this.canceled) throw new CylIOException('canceled', 'canceled');
       const raw = await transport.execute(
-        await clientId(), this.callId, this.request.url, (this.request.method ?? 'GET').toUpperCase(),
+        id, this.callId, this.request.url, (this.request.method ?? 'GET').toUpperCase(),
         headerLines(this.request.headers), bytes ? toBase64(bytes) : null,
       );
       const data = fromBase64(raw.bodyBase64);
@@ -184,7 +223,7 @@ export class CylCall {
         headers: lines,
         header: (name) => [...lines].reverse().find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1],
         bytes: () => data.slice(),
-        text: () => decoder.decode(data),
+        text: () => utf8Decode(data),
       };
     } catch (e) {
       if (e instanceof CylIOException) throw e;
@@ -226,10 +265,12 @@ export class CylHttpClient {
     return new CylCall(this, request);
   }
 
-  /** Releases the native client. Calls in flight are cancelled by the native side. */
+  /** Releases the native client. Calls already sent keep running; cancel them first if needed. */
   async close(): Promise<void> {
-    if (this.id) await this.transport.closeClient(await this.id);
+    const pending = this.id;
     this.id = undefined;
+    const id = await pending?.catch(() => undefined);
+    if (id !== undefined) await this.transport.closeClient(id);
   }
 
   /** @internal */
@@ -237,7 +278,11 @@ export class CylHttpClient {
     return {
       transport: this.transport,
       options: this.config,
-      clientId: () => (this.id ??= this.transport.newClient(this.config)),
+      clientId: () =>
+        (this.id ??= this.transport.newClient(this.config).catch((e: unknown) => {
+          this.id = undefined; // a failed start is not kept: the next call tries again
+          throw e;
+        })),
     };
   }
 }

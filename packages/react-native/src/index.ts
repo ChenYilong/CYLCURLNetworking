@@ -5,7 +5,7 @@
  * CYLCURLNetworking Swift package. Both are built from the binaries in https://github.com/ChenYilong/CYLCURLNetworking.
  */
 import { NativeModules } from 'react-native';
-import { CylHttpClient, type CylClientOptions, type CylTransport } from './client';
+import { CylHttpClient, CylIOException, type CylClientOptions, type CylTransport } from './client';
 
 /** Engine options. The same fields exist in every platform wrapper. */
 export interface CylCronetOptions {
@@ -87,7 +87,8 @@ export * from './client';
 export function createClient(options?: CylClientOptions): CylHttpClient {
   const module = (NativeModules as Record<string, unknown>).CylHttpClient as CylTransport | undefined;
   if (!module) {
-    throw new Error(
+    throw new CylIOException(
+      'unsupported',
       'cyl-curl-networking-react-native: the CylHttpClient native module is not linked. On Android set the Gradle property cylEnginesVersion, see docs/Usage-ReactNative.md.',
     );
   }

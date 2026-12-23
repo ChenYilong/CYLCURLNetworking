@@ -96,8 +96,9 @@ class CylResponse {
     protocol: map['protocol']! as String,
     engine: map['engine']! as String,
     headers: [
-      for (final line in map['headers']! as List<Object?>)
-        MapEntry((line! as List<Object?>)[0]! as String, line[1]! as String),
+      for (final line
+          in (map['headers']! as List<Object?>).cast<List<Object?>>())
+        MapEntry(line[0]! as String, line[1]! as String),
     ],
     body: map['body']! as Uint8List,
   );
@@ -182,8 +183,7 @@ class _ChannelTransport implements CylHttpTransport {
   });
 
   @override
-  Future<void> cancel(int callId) =>
-      _call<void>('cancel', {'callId': callId});
+  Future<void> cancel(int callId) => _call<void>('cancel', {'callId': callId});
 
   @override
   Future<void> closeClient(int clientId) =>
@@ -198,15 +198,24 @@ Map<String, String> checkHostMappings(Map<String, String> hostMappings) {
   hostMappings.forEach((rawHost, address) {
     final host = rawHost.toLowerCase();
     if (host.isEmpty || RegExp(r'[:\s]').hasMatch(host)) {
-      throw CylIOException('invalid_argument', 'host mapping: bad host name "$rawHost"');
+      throw CylIOException(
+        'invalid_argument',
+        'host mapping: bad host name "$rawHost"',
+      );
     }
     if (address.isEmpty || RegExp(r'[\s\[\]%]').hasMatch(address)) {
-      throw CylIOException('invalid_argument', 'host mapping: bad address "$address" for $rawHost');
+      throw CylIOException(
+        'invalid_argument',
+        'host mapping: bad address "$address" for $rawHost',
+      );
     }
     if (address.contains(':')) {
       final colons = ':'.allMatches(address).length;
       if (colons < 2 || !RegExp(r'^[0-9a-fA-F:.]+$').hasMatch(address)) {
-        throw CylIOException('invalid_argument', 'host mapping: "$address" is not an IP address without a port');
+        throw CylIOException(
+          'invalid_argument',
+          'host mapping: "$address" is not an IP address without a port',
+        );
       }
     }
     out[host] = address;
@@ -232,7 +241,10 @@ class CylCall {
   /// Throws [CylIOException] (`network`, `canceled`, `timeout`, `already_executed`, ...).
   Future<CylResponse> execute() async {
     if (_executed) {
-      throw const CylIOException('already_executed', 'a call runs once; make a new one');
+      throw const CylIOException(
+        'already_executed',
+        'a call runs once; make a new one',
+      );
     }
     _executed = true;
     if (_canceled) throw const CylIOException('canceled', 'canceled');
@@ -247,18 +259,26 @@ class CylCall {
     }
     try {
       final clientId = await _client._clientId();
+      // cancel() or the timer may have run while the native client was being made: the native side does not know
+      // this call yet, so it must not be sent.
+      if (_timedOut) throw const CylIOException('timeout', 'call timed out');
+      if (_canceled) throw const CylIOException('canceled', 'canceled');
       final raw = await transport.execute(
         clientId,
         _id,
         request.url,
         request.method.toUpperCase(),
-        [for (final h in request.headers) [h.key, h.value]],
+        [
+          for (final h in request.headers) [h.key, h.value],
+        ],
         request.body == null ? null : Uint8List.fromList(request.body!),
       );
       return CylResponse.fromMap(raw);
     } on CylIOException catch (e) {
       if (_timedOut) throw const CylIOException('timeout', 'call timed out');
-      if (_canceled && e.code == 'network') throw const CylIOException('canceled', 'canceled');
+      if (_canceled && e.code == 'network') {
+        throw const CylIOException('canceled', 'canceled');
+      }
       rethrow;
     } finally {
       timer?.cancel();
@@ -274,15 +294,17 @@ class CylCall {
 
 class CylHttpClient {
   /// [transport] is for tests; the default talks to the native plugin.
-  CylHttpClient([CylClientOptions options = const CylClientOptions(), CylHttpTransport? transport])
-    : options = CylClientOptions(
-        engine: options.engine,
-        hostMappings: checkHostMappings(options.hostMappings),
-        connectTimeout: options.connectTimeout,
-        callTimeout: options.callTimeout,
-        followRedirects: options.followRedirects,
-      ),
-      _transport = transport ?? _ChannelTransport();
+  CylHttpClient([
+    CylClientOptions options = const CylClientOptions(),
+    CylHttpTransport? transport,
+  ]) : options = CylClientOptions(
+         engine: options.engine,
+         hostMappings: checkHostMappings(options.hostMappings),
+         connectTimeout: options.connectTimeout,
+         callTimeout: options.callTimeout,
+         followRedirects: options.followRedirects,
+       ),
+       _transport = transport ?? _ChannelTransport();
 
   final CylClientOptions options;
   final CylHttpTransport _transport;
@@ -297,12 +319,28 @@ class CylHttpClient {
     return CylCall._(this, request);
   }
 
-  Future<int> _clientId() => _id ??= _transport.newClient(options.toMap());
+  Future<int> _clientId() => _id ??= _newClient();
 
-  /// Releases the native client.
+  Future<int> _newClient() async {
+    try {
+      return await _transport.newClient(options.toMap());
+    } catch (_) {
+      _id = null; // a failed start is not kept: the next call tries again
+      rethrow;
+    }
+  }
+
+  /// Releases the native client. Calls already sent keep running; cancel them first if needed.
   Future<void> close() async {
-    final id = _id;
+    final pending = _id;
     _id = null;
-    if (id != null) await _transport.closeClient(await id);
+    if (pending == null) return;
+    final int id;
+    try {
+      id = await pending;
+    } catch (_) {
+      return;
+    }
+    await _transport.closeClient(id);
   }
 }

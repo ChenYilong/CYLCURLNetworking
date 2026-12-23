@@ -44,6 +44,7 @@ android {
     compileSdk safeExtGet("compileSdkVersion", 35)
     defaultConfig {
         minSdk Math.max(24, safeExtGet("minSdkVersion", 24) as int)
+        consumerProguardFiles "consumer-rules.pro"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -47,6 +47,7 @@ android {
 
     defaultConfig {
         minSdk = 24
+        consumerProguardFiles("consumer-rules.pro")
     }
 
 }
@@ -67,7 +68,9 @@ dependencies {
 // from android/ in the CYLCURLNetworking repository). Without it nothing below is compiled.
 val cylEnginesVersion = findProperty("cylEnginesVersion") as String?
 if (cylEnginesVersion != null) {
-    android.sourceSets.getByName("main").java.srcDir("src/engines/kotlin")
+    // By the public interface type: with android.newDsl=false (the Flutter template) the script accessor fails to cast.
+    extensions.getByType(com.android.build.api.dsl.LibraryExtension::class.java)
+        .sourceSets.getByName("main").java.srcDir("src/engines/kotlin")
     dependencies {
         implementation("io.github.chenyilong:cyl-curl-networking:$cylEnginesVersion")
         implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:$cylEnginesVersion")

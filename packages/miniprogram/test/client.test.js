@@ -81,3 +81,10 @@ test('network error, cancel and timeout', async () => {
   behaviour = { onAbort: (o) => setImmediate(() => o.fail({ errMsg: 'request:fail abort' })) };
   await assert.rejects(() => new CylHttpClient({ callTimeoutMs: 10 }).newCall({ url: 'https://a.test/' }).execute(), (e) => e.code === 'timeout');
 });
+
+test('repeated request headers are joined, and binary text does not throw', async () => {
+  behaviour = { success: { statusCode: 200, header: {}, data: new Uint8Array([0xef, 0xbb, 0xbf, 0xff, 0x61]).buffer } };
+  const r = await new CylHttpClient().newCall({ url: 'https://a.test/', headers: [['A', '1'], ['A', '2'], ['Cookie', 'a=1'], ['Cookie', 'b=2']] }).execute();
+  assert.deepStrictEqual(last.header, { A: '1, 2', Cookie: 'a=1; b=2' });
+  assert.strictEqual(r.text(), '\ufffda');
+});
