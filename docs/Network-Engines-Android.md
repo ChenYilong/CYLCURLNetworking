@@ -92,7 +92,7 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   `UnsatisfiedLinkError` on an ABI the curl AAR does not ship) goes to `onFailure` as the cause of an
   `IOException("engine failed: …")` (OkHttp would end the thread without a callback). Other `Error`s are not caught.
   [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
-- [EN] libcurl keeps connections in a pool of at most 8 idle handles: a request takes one (or makes one), so one thread owns a handle and its connections at a time. A handle idle for more than 118 s is closed by the next request. libcurl never reuses a connection whose CA, certificate checks or host mapping differ. Each handle keeps at most 5 open connections. A failed or cancelled request leaves its handle in the pool, unless a DNS lookup failed or had not finished. [CN] libcurl 在最多 8 个空闲 handle 的池中保留连接：请求取出一个（没有则新建），同一时刻只有一个线程拥有它；空闲超过 118 秒的 handle 由下一个请求关闭；CA、证书校验或域名映射不同的连接不会被复用。每个 handle 最多保留 5 条连接。请求失败或取消后 handle 仍留在池中，DNS 查询失败或尚未完成时除外。
+- [EN] libcurl keeps connections in a pool of at most 8 idle handles: a request takes one (or makes one), so one thread owns a handle and its connections at a time. A handle idle for more than 118 s is closed by the next request. libcurl never reuses a connection whose CA, certificate checks or host mapping differ. Each handle keeps at most 5 open connections. A failed or cancelled request (also a failed DNS lookup) leaves its handle in the pool with its connections and DNS cache cleared, so the next request connects anew; a handle whose DNS lookup had not finished, also after a redirect, is closed. Up to 64 resolver threads per handle. [CN] libcurl 在最多 8 个空闲 handle 的池中保留连接：请求取出一个（没有则新建），同一时刻只有一个线程拥有它；空闲超过 118 秒的 handle 由下一个请求关闭；CA、证书校验或域名映射不同的连接不会被复用。每个 handle 最多保留 5 条连接。请求失败或取消（含 DNS 查询失败）后 handle 仍留在池中，但清空其连接与 DNS 缓存，下一个请求重新建连；DNS 查询尚未完成（重定向后同样）的 handle 会被关闭。每个 handle 最多 64 个解析线程。
 - [EN] `http3 = true` races QUIC against TCP. Where the host has an IPv6 address that the network cannot reach, the request can end up on HTTP/2: on an x86_64 emulator libcurl 8.24.0 did so for a dual-stack host and used HTTP/3 once the host was mapped to its IPv4 address (8.17.0 used HTTP/3 without the mapping). [CN] `http3 = true` 时 QUIC 与 TCP 竞速：若主机的 IPv6 地址在当前网络不可达，请求可能落到 HTTP/2；在 x86_64 模拟器上 libcurl 8.24.0 对双栈主机即如此，映射到 IPv4 地址后使用 HTTP/3（8.17.0 无需映射）。
 - [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
   `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
@@ -100,8 +100,9 @@ cronet.newCall(request).enqueue(object : CYLCallback {
 - [EN] A non-ASCII host is encoded as OkHttp does (UTS #46 nontransitional: `ß` stays, so `faß.de` is `xn--fa-hia.de`), in URLs and in `hostMappings`.
   [CN] 非 ASCII 域名按 OkHttp 的规则（UTS #46 nontransitional，保留 `ß`）转为 punycode，URL 与 `hostMappings` 相同。
 - [EN] Refused with `IllegalArgumentException`: a backslash in a URL's authority (OkHttp ends the host there, curl does
-  not), and a non-ASCII host that the mapping turns into something with a URL delimiter, such as `U+FF0F` into `/`.
-  [CN] 以下情况抛出 `IllegalArgumentException`：URL 权限部分含反斜杠（OkHttp 在此结束主机名，curl 不会）；非 ASCII 主机名映射后含 URL 分隔符，例如 `U+FF0F` 变为 `/`。
+  not), an empty host (`http:///name`), and a host that the mapping (non-ASCII) or percent-decoding turns into something
+  with a URL delimiter, such as `U+FF0F` or `%2F` into `/`.
+  [CN] 以下情况抛出 `IllegalArgumentException`：URL 权限部分含反斜杠（OkHttp 在此结束主机名，curl 不会）；主机名为空（`http:///name`）；主机名经映射（非 ASCII）或百分号解码后含 URL 分隔符，例如 `U+FF0F` 或 `%2F` 变为 `/`。
 - [EN] A response body or header block of 2 GiB or more fails the request.
   [CN] 响应体或响应头达到 2 GiB 时请求失败。
 

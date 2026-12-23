@@ -8,6 +8,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
@@ -262,22 +263,73 @@ class CurlBridgeVerifyTest {
 
     private fun threads() = File("/proc/self/task").list().orEmpty().size
 
-    @Test
-    fun refusedCallsLeaveNoThreads() {
-        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    /** 100 calls to [url] that each fail with curl error [code] must not leave a thread each behind. */
+    private fun assertNoThreadsLeft(url: String, code: Int) {
         val client = client(CYLCurlEngine())
         val before = threads()
         repeat(100) {
             try {
-                client.get("http://localhost:$port/") // a name, so curl resolves it on a thread
-                fail("nothing listens on the port")
+                client.get(url)
+                fail("$url answered")
             } catch (e: IOException) {
-                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 7"))
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error $code"))
             }
         }
         val after = threads()
         assertTrue("$before threads before, $after after", after - before < 20)
     }
+
+    @Test
+    fun refusedCallsLeaveNoThreads() {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        // curl answers "localhost" itself; this name it resolves on a thread.
+        assertNoThreadsLeft("http://ip6-localhost:$port/", 7)
+    }
+
+    @Test
+    fun failedLookupsLeaveNoThreads() = assertNoThreadsLeft("http://nowhere.cyl.invalid/", 6)
+
+    /**
+     * An HTTP/2 server whose connections each answer their first request and give [later] to every further one.
+     * The second call shows the reuse (it fails), the third succeeds on a new connection.
+     */
+    private fun failsOnceOnHttp2(later: MockResponse, failure: String, cancel: Boolean = false) {
+        val certificate = certificate()
+        val server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = if (request.exchangeIndex == 0) body("ok") else later
+            }
+            useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
+            start(InetAddress.getByName("127.0.0.1"), 0)
+        }
+        server.use {
+            val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 1000))
+            val request = CYLRequest.Builder().url("https://localhost:${it.port}/").build()
+            val first = client.newCall(request).execute()
+            assertEquals("h2", first.protocol)
+            assertEquals("ok", first.body.string())
+            val call = client.newCall(request)
+            val canceler = if (cancel) thread { Thread.sleep(300); call.cancel() } else null
+            val error = runCatching { call.execute() }.exceptionOrNull()
+            canceler?.join()
+            assertTrue("got ${error?.message}", error?.message.orEmpty().startsWith(failure))
+            assertEquals("ok", client.newCall(request).execute().body.string())
+        }
+    }
+
+    private fun silent() = MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).body("late").build()
+
+    @Test
+    fun aCallAfterASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "curl error 28")
+
+    @Test
+    fun aCallAfterACanceledCallOnASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "Canceled", cancel = true)
+
+    @Test
+    fun aCallAfterAResetHttp2StreamSucceeds() = failsOnceOnHttp2(
+        MockResponse.Builder().onResponseStart(SocketEffect.CloseStream(2)).build(), // 2: INTERNAL_ERROR
+        "curl error 92",
+    )
 
     @Test
     fun theReadTimeoutStopsWhileADeadConnectionIsReplaced() {
@@ -340,11 +392,13 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun aBackslashInTheAuthorityIsRefused() {
-        try {
-            client(CYLCurlEngine()).get("http://trusted.test\\@127.0.0.1:1/")
-            fail("curl got a URL it reads differently")
-        } catch (e: IllegalArgumentException) {
-            assertNotEquals(-1, e.message.orEmpty().indexOf("invalid host"))
+        for (url in listOf("http://trusted.test\\@127.0.0.1:1/", "http:///trusted.test\\@127.0.0.1:1/")) {
+            try {
+                client(CYLCurlEngine()).get(url)
+                fail("curl got a URL it reads differently")
+            } catch (e: IllegalArgumentException) {
+                assertNotEquals(-1, e.message.orEmpty().indexOf("invalid host"))
+            }
         }
     }
 

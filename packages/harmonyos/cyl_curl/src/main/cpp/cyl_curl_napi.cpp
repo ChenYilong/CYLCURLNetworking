@@ -123,6 +123,7 @@ struct Connection {
 constexpr size_t kPoolMax = 8;
 constexpr time_t kPoolIdleSeconds = 118;
 constexpr long kMaxConnects = 5;
+constexpr long kResolveThreads = 64; // as CYL_RESOLVE_THREADS in cyl_curl_jni.c
 
 time_t Uptime() {
     struct timespec now = {0, 0};
@@ -180,6 +181,7 @@ public:
 #if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
             // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
             curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
+            curl_multi_setopt(connection.multi, CURLMOPT_RESOLVE_THREADS_MAX, kResolveThreads);
 #endif
         }
         return connection;
@@ -224,14 +226,25 @@ struct ReadClock {
     CURL *curl = nullptr;
     bool connected = false;
     long redirects = 0; // CURLINFO_REDIRECT_COUNT when the connection became ready.
+    long resolved = -1; // CURLINFO_REDIRECT_COUNT when the last lookup was over; -1 while one may be running.
     curl_off_t bytes = 0;
     std::chrono::steady_clock::time_point last_byte;
 };
 
+// A name is about to be looked up (also to replace a dead connection): the read timeout stops.
+int ResolverStarts(void *, void *, void *user) {
+    auto *clock = static_cast<ReadClock *>(user);
+    clock->connected = false;
+    clock->resolved = -1;
+    return 0;
+}
+
 // A new socket: curl connects again (a redirect, or a reused connection that was dead), so the read timeout stops
-// until that connection is ready.
+// until that connection is ready. It has an address, so the lookup is over.
 int SocketOpened(void *user, curl_socket_t, curlsocktype) {
-    static_cast<ReadClock *>(user)->connected = false;
+    auto *clock = static_cast<ReadClock *>(user);
+    clock->connected = false;
+    curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &clock->resolved);
     return CURL_SOCKOPT_OK;
 }
 
@@ -239,6 +252,7 @@ int Connected(void *user, char *, char *, int, int) {
     auto *clock = static_cast<ReadClock *>(user);
     clock->connected = true;
     curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &clock->redirects);
+    clock->resolved = clock->redirects;
     clock->last_byte = std::chrono::steady_clock::now();
     return CURL_PREREQFUNC_OK;
 }
@@ -263,12 +277,12 @@ long ReadTimeLeft(ReadClock *clock, const std::string &headers, long timeout_ms)
 }
 
 // Whether the pair may go back to the pool (the rule of cyl_keeps in cyl_curl_jni.c): a kept multi handle is never
-// joined by cancel and leaves no thread behind for every failed call; it is closed when a lookup failed or may still be
+// joined by cancel and leaves no thread behind for every failed call; it is closed only when a lookup may still be
 // running.
-bool Keeps(CURL *curl, CURLcode result, bool connected) {
-    curl_off_t lookup = 0;
-    curl_easy_getinfo(curl, CURLINFO_NAMELOOKUP_TIME_T, &lookup);
-    return result == CURLE_OK || (result != CURLE_COULDNT_RESOLVE_HOST && (connected || lookup > 0));
+bool Keeps(const ReadClock &clock, CURLcode result) {
+    long redirects = 0;
+    curl_easy_getinfo(clock.curl, CURLINFO_REDIRECT_COUNT, &redirects);
+    return result == CURLE_OK || result == CURLE_COULDNT_RESOLVE_HOST || clock.resolved == redirects;
 }
 
 // curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
@@ -280,6 +294,8 @@ CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, con
     if (task->canceled.load()) return CURLE_ABORTED_BY_CALLBACK;
     ReadClock clock;
     clock.curl = curl;
+    curl_easy_setopt(curl, CURLOPT_RESOLVER_START_FUNCTION, ResolverStarts);
+    curl_easy_setopt(curl, CURLOPT_RESOLVER_START_DATA, &clock);
     curl_easy_setopt(curl, CURLOPT_PREREQFUNCTION, Connected);
     curl_easy_setopt(curl, CURLOPT_PREREQDATA, &clock);
     curl_easy_setopt(curl, CURLOPT_SOCKOPTFUNCTION, SocketOpened);
@@ -316,8 +332,12 @@ CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, con
         std::scoped_lock lock(task->wake_mutex);
         task->multi = nullptr;
     }
-    *keep = Keeps(curl, result, clock.connected);
+    *keep = Keeps(clock, result);
     curl_multi_remove_handle(multi, curl);
+#ifdef CURLMNWC_CLEAR_ALL // Older headers (host-check.sh can build against them) do not have it.
+    // After a failure the connections and the DNS cache may be bad (the reason in cyl_curl_jni.c).
+    if (result != CURLE_OK) curl_multi_setopt(multi, CURLMOPT_NETWORK_CHANGED, CURLMNWC_CLEAR_ALL);
+#endif
     return result;
 }
 

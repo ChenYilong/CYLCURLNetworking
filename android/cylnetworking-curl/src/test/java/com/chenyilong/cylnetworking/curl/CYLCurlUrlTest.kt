@@ -1,5 +1,6 @@
 package com.chenyilong.cylnetworking.curl
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -19,6 +20,17 @@ class CYLCurlUrlTest {
 
     @Test
     fun aBackslashInTheAuthorityIsRefused() {
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.encodeUrl("http://trusted.test\\@attacker.test/") }
+        for (url in listOf("http://trusted.test\\@attacker.test/", "http:///trusted.test\\@attacker.test/")) {
+            assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.encodeUrl(url) }
+        }
+    }
+
+    @Test
+    fun percentEscapesInAHostAreDecodedAndChecked() {
+        assertEquals("http://xn--bcher-kva.test:8/", CYLCurlEngine.encodeUrl("http://b%C3%BCcher.test:8/"))
+        assertEquals("http://[fe80::1%25eth0]/", CYLCurlEngine.encodeUrl("http://[fe80::1%25eth0]/"))
+        for (escape in listOf("%2F", "%40", "%5C", "%3A")) {
+            assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.encodeUrl("http://a${escape}b.test/") }
+        }
     }
 }

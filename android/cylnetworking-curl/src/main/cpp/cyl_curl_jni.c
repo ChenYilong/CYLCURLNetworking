@@ -87,14 +87,18 @@ static jobject cyl_integer(JNIEnv *env, long value) {
 // [EN] Idle easy handles keep their open connections. A request takes a handle from this pool (or makes one), so one thread
 // owns a handle and its connection cache at a time: libcurl does not support sharing a connection cache between threads
 // that run at the same time. libcurl only reuses a connection whose TLS settings (CA, verification), host mapping and
-// proxy match the new request. Only a handle that finished a request normally goes back.
+// proxy match the new request. A pair also goes back after a failed request, with its connections and DNS cache cleared
+// (cyl_keeps and cyl_run).
 // [CN] 空闲的 easy handle 保留已打开的连接。请求从池中取一个 handle（没有则新建），同一时刻只有一个线程拥有该 handle 及其连接缓存
-// （libcurl 不支持多线程同时共享连接缓存）。libcurl 只会复用 CA、校验设置、域名映射与代理都一致的连接；只有正常完成请求的 handle 才放回池中。
+// （libcurl 不支持多线程同时共享连接缓存）。libcurl 只会复用 CA、校验设置、域名映射与代理都一致的连接；请求失败后这一对对象
+// 也会放回池中，但先清空其连接与 DNS 缓存（见 cyl_keeps 与 cyl_run）。
 #define CYL_POOL_MAX 8
 // A handle idle this long is closed (the age after which curl itself no longer reuses a connection).
 #define CYL_POOL_IDLE_SECONDS 118
 // Open connections a multi handle keeps (curl_easy_perform keeps 5; a multi handle of its own only 2 per transfer).
 #define CYL_MAX_CONNECTS 5L
+// Resolver threads of a multi handle: with a few, unanswered queries make the next lookup wait (the iOS engine uses 64).
+#define CYL_RESOLVE_THREADS 64L
 // The open connections belong to the multi handle that ran the transfer, so the two are pooled together.
 typedef struct {
     CURLM *multi;
@@ -166,6 +170,7 @@ static cyl_connection cyl_acquire(void) {
 #if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
         // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
         curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
+        curl_multi_setopt(connection.multi, CURLMOPT_RESOLVE_THREADS_MAX, CYL_RESOLVE_THREADS);
 #endif
     }
     return connection;
@@ -191,15 +196,27 @@ typedef struct {
     CURL *easy;
     int connected;
     long redirects; // CURLINFO_REDIRECT_COUNT when the connection became ready.
+    long resolved;  // CURLINFO_REDIRECT_COUNT when the last lookup was over; -1 while one may be running.
     curl_off_t bytes;
     int64_t last_byte_millis;
 } cyl_read_clock;
 
+// A name is about to be looked up (also to replace a dead connection): the read timeout stops.
+static int cyl_resolver_starts(void *resolver_state, void *reserved, void *user) {
+    (void) resolver_state; (void) reserved;
+    cyl_read_clock *clock = user;
+    clock->connected = 0;
+    clock->resolved = -1;
+    return 0;
+}
+
 // A new socket: curl connects again (a redirect, or a reused connection that was dead), so the read timeout stops
-// until that connection is ready.
+// until that connection is ready. It has an address, so the lookup is over.
 static int cyl_socket_opened(void *user, curl_socket_t socket, curlsocktype purpose) {
     (void) socket; (void) purpose;
-    ((cyl_read_clock *) user)->connected = 0;
+    cyl_read_clock *clock = user;
+    clock->connected = 0;
+    curl_easy_getinfo(clock->easy, CURLINFO_REDIRECT_COUNT, &clock->resolved);
     return CURL_SOCKOPT_OK;
 }
 
@@ -208,6 +225,7 @@ static int cyl_connected(void *user, char *remote_ip, char *local_ip, int remote
     cyl_read_clock *clock = user;
     clock->connected = 1;
     curl_easy_getinfo(clock->easy, CURLINFO_REDIRECT_COUNT, &clock->redirects);
+    clock->resolved = clock->redirects;
     clock->last_byte_millis = cyl_millis();
     return CURL_PREREQFUNC_OK;
 }
@@ -231,20 +249,22 @@ static int64_t cyl_read_time_left(cyl_read_clock *clock, const cyl_buffer *heade
 }
 
 // Whether the pair may go back to the pool. Its multi handle owns the resolver threads, so one that is kept is never
-// joined by cancel and leaves no thread behind for every failed call. It is closed, with CURLMOPT_QUICK_EXIT, when a
-// lookup failed (the multi would answer the next request from that failure) or may still be running. curl records the
-// lookup time only for a new connection, so a reused one is recognised by the prerequest callback.
-static int cyl_keeps(CURL *easy, CURLcode result, int connected) {
-    curl_off_t lookup = 0;
-    curl_easy_getinfo(easy, CURLINFO_NAMELOOKUP_TIME_T, &lookup);
-    return result == CURLE_OK || (result != CURLE_COULDNT_RESOLVE_HOST && (connected || lookup > 0));
+// joined by cancel and leaves no thread behind for every failed call. It is closed, with CURLMOPT_QUICK_EXIT, only when
+// a lookup may still be running: the request ended before the current host (also after a redirect) had a socket or a
+// ready connection, and not with a failed lookup.
+static int cyl_keeps(const cyl_read_clock *clock, CURLcode result) {
+    long redirects = 0;
+    curl_easy_getinfo(clock->easy, CURLINFO_REDIRECT_COUNT, &redirects);
+    return result == CURLE_OK || result == CURLE_COULDNT_RESOLVE_HOST || clock->resolved == redirects;
 }
 
 // curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
 // not stop DNS, connect or the TLS handshake. This loop looks at the flag on every turn and cancel wakes the poll.
 static CURLcode cyl_run(cyl_connection connection, cyl_handle *handle, const cyl_buffer *headers, char *error, int *keep) {
     if (atomic_load(&handle->canceled)) return CURLE_ABORTED_BY_CALLBACK;
-    cyl_read_clock clock = {.easy = connection.easy};
+    cyl_read_clock clock = {.easy = connection.easy, .resolved = -1};
+    curl_easy_setopt(connection.easy, CURLOPT_RESOLVER_START_FUNCTION, cyl_resolver_starts);
+    curl_easy_setopt(connection.easy, CURLOPT_RESOLVER_START_DATA, &clock);
     curl_easy_setopt(connection.easy, CURLOPT_PREREQFUNCTION, cyl_connected);
     curl_easy_setopt(connection.easy, CURLOPT_PREREQDATA, &clock);
     curl_easy_setopt(connection.easy, CURLOPT_SOCKOPTFUNCTION, cyl_socket_opened);
@@ -280,8 +300,13 @@ static CURLcode cyl_run(cyl_connection connection, cyl_handle *handle, const cyl
     pthread_mutex_lock(&cyl_wake_lock);
     handle->multi = NULL;
     pthread_mutex_unlock(&cyl_wake_lock);
-    *keep = cyl_keeps(connection.easy, result, clock.connected);
+    *keep = cyl_keeps(&clock, result);
     curl_multi_remove_handle(connection.multi, connection.easy);
+#ifdef CURLMNWC_CLEAR_ALL // Older headers (curl-host.sh can build against them) do not have it.
+    // After a failure the connections and the DNS cache may be bad: curl keeps a silent or resetting HTTP/2 connection
+    // (only one that is not multiplexed is closed), and a failed lookup or a dead address stays cached.
+    if (result != CURLE_OK) curl_multi_setopt(connection.multi, CURLMOPT_NETWORK_CHANGED, CURLMNWC_CLEAR_ALL);
+#endif
     return result;
 }
 
