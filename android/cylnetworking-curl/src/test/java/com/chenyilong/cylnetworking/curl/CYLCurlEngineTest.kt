@@ -6,8 +6,10 @@ import com.chenyilong.cylnetworking.CYLHttpClient
 import com.chenyilong.cylnetworking.CYLRequest
 import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody
 import com.chenyilong.cylnetworking.CYLResponse
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.Protocol
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -304,6 +306,35 @@ class CYLCurlEngineTest {
             fail("expected a certificate error")
         } catch (e: IOException) {
             assertTrue(e.message, e.message!!.startsWith("curl error 60"))
+        }
+    }
+
+    @Test
+    fun manyConcurrentCallsGetTheirOwnAnswerWhileOthersAreCanceled() {
+        requireNative()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().body(request.url.encodedPath).build()
+        }
+        val count = 48
+        val results = List(count) { CompletableFuture<String>() }
+        val calls = List(count) { client.newCall(CYLRequest.Builder().url(url("/p$it")).build()) }
+        calls.forEachIndexed { index, call ->
+            call.enqueue(object : CYLCallback {
+                override fun onFailure(call: CYLCall, e: IOException) { results[index].completeExceptionally(e) }
+                override fun onResponse(call: CYLCall, response: CYLResponse) { results[index].complete(response.body.string()) }
+            })
+        }
+        calls.filterIndexed { index, _ -> index % 4 == 3 }.forEach { it.cancel() }
+
+        for (index in 0 until count) {
+            val outcome = runCatching { results[index].get(20, TimeUnit.SECONDS) }
+            if (index % 4 == 3) {
+                // A canceled call may fail or, if it was already done, answer: never with another call's body.
+                outcome.onSuccess { assertEquals("/p$index", it) }
+            } else {
+                assertEquals("/p$index", outcome.getOrThrow())
+            }
         }
     }
 
