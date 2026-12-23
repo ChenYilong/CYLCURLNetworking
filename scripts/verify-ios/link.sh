@@ -4,7 +4,11 @@
 # Usage: scripts/verify-ios/link.sh [<more xcodebuild arguments>], for example -jobs 2
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([[ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ]] && echo "clean tree" || echo "tree not clean")"
+if commit=$(git -C "$here" rev-parse HEAD 2>/dev/null) && changes=$(git -C "$here" status --porcelain 2>/dev/null); then
+  echo "commit $commit $([[ -z "$changes" ]] && echo "clean tree" || echo "tree not clean")"
+else
+  echo "commit unknown"
+fi
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
 extra=("$@")

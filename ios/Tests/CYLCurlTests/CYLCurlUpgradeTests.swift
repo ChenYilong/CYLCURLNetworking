@@ -58,6 +58,21 @@ private final class ResponseWatcher: NSObject, URLSessionDataDelegate {
     }
 }
 
+private final class Collector: NSObject, URLSessionDataDelegate {
+    let done: XCTestExpectation
+    nonisolated(unsafe) var body = Data()
+    nonisolated(unsafe) var error: Error?
+
+    init(_ done: XCTestExpectation) { self.done = done }
+
+    func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive data: Data) { body.append(data) }
+
+    func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: Error?) {
+        self.error = error
+        done.fulfill()
+    }
+}
+
 final class CYLCurlUpgradeTests: XCTestCase {
     private func session(_ configure: (CYLCurlConfiguration) -> Void) -> URLSession {
         let configuration = CYLCurlConfiguration.defaultConfiguration()
@@ -157,6 +172,174 @@ final class CYLCurlUpgradeTests: XCTestCase {
     func testCancelWhileTheSecondHopConnectsReportsTheWholeTime() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         cancelAfterOneSecond { Fixtures.httpbin("location?code=302&to=https://127.0.0.1:\($0)/") }
+    }
+
+    /// The listener's queue is full, so the TCP connect of the request gets no answer.
+    func testCancelWhileTheTCPConnectGetsNoAnswer() throws {
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        var sockets = [listener]
+        defer { sockets.forEach { close($0) } }
+        withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                XCTAssertEqual(bind(listener, $0, length), 0)
+                XCTAssertEqual(listen(listener, 1), 0)
+                XCTAssertEqual(getsockname(listener, $0, &length), 0)
+            }
+        }
+        /// Fills the queue: the first connect that is still pending after half a second shows it is full.
+        var full = false
+        for _ in 0..<32 where !full {
+            let filler = socket(AF_INET, SOCK_STREAM, 0)
+            sockets.append(filler)
+            _ = fcntl(filler, F_SETFL, O_NONBLOCK)
+            _ = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(filler, $0, length) }
+            }
+            var poller = pollfd(fd: filler, events: Int16(POLLOUT), revents: 0)
+            full = poll(&poller, 1, 500) == 0
+        }
+        try XCTSkipUnless(full, "this machine answers every connect to a full queue")
+        cancelAfterOneSecondOfWaiting(URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/")!)
+    }
+
+    private func cancelAfterOneSecondOfWaiting(_ url: URL) {
+        let request = NSMutableURLRequest(url: url)
+        nonisolated(unsafe) var cancelled = Date.distantPast
+        let ended = expectation(description: "transfer ended")
+        CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
+            XCTAssertGreaterThan(total, 900, "total time in milliseconds")
+            XCTAssertLessThan(Date().timeIntervalSince(cancelled), 4, "seconds from cancel() to the end of the transfer")
+            ended.fulfill()
+        }
+        let done = expectation(description: "task")
+        let task = session { $0.connectTimeoutInterval = 30 }.dataTask(with: request as URLRequest) { _, _, _ in done.fulfill() }
+        task.resume()
+        Thread.sleep(forTimeInterval: 1)
+        cancelled = Date()
+        task.cancel()
+        wait(for: [ended, done], timeout: 20)
+    }
+
+    /// Status (or error code) and body of one request.
+    private func answer(_ client: URLSession, _ request: URLRequest) -> (status: Int, body: String) {
+        let done = expectation(description: request.url!.absoluteString)
+        nonisolated(unsafe) var result = (0, "")
+        _ = load(client, request, done) { result = ($0, $1) }
+        wait(for: [done], timeout: 30)
+        return result
+    }
+
+    /// The login of the request URL goes on to the same origin, whatever the form of the Location, and nowhere else.
+    func testTheLoginOfTheURLOnRedirects() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let port = Fixtures.httpbin.port ?? 8080
+        let origin = "localhost:\(port)"
+        func redirect(_ login: String, to target: String, method: String = "GET", header: String? = nil,
+                      builtIn: Bool = true) -> (status: Int, body: String) {
+            var parts = URLComponents(string: "http://\(origin)/location")!
+            parts.queryItems = [URLQueryItem(name: "code", value: "307"), URLQueryItem(name: "to", value: target)]
+            var request = URLRequest(url: URL(string: "http://\(login)\(origin)/location?\(parts.percentEncodedQuery!)")!)
+            request.httpMethod = method
+            if let header { request.setValue(header, forHTTPHeaderField: "Authorization") }
+            return answer(session { $0.enableBuiltInRedirection = builtIn }, request)
+        }
+        func basic(_ login: String) -> String { "Basic " + Data(login.utf8).base64EncodedString() }
+        let auth = "/basic-auth?login=al@ice:p:w"
+        for target in ["http://\(origin)\(auth)", auth] {
+            // GET: libcurl follows. PATCH: the protocol follows. Redirection off: the URL loading system follows.
+            for (method, builtIn) in [("GET", true), ("PATCH", true), ("GET", false)] {
+                let got = redirect("al%40ice:p%3Aw@", to: target, method: method, builtIn: builtIn)
+                XCTAssertEqual(got.status, 200, "\(method), built in \(builtIn), \(target): \(got.body)")
+                XCTAssertEqual(got.body, basic("al@ice:p:w"))
+            }
+        }
+        for method in ["GET", "PATCH"] {
+            let other = redirect("alice:pw@", to: "http://localhost:\(port + 1)/headers", method: method)
+            XCTAssertEqual(other.status, 200)
+            XCTAssertFalse(other.body.contains("Authorization"), "\(method), another port: \(other.body)")
+        }
+        let there = redirect("alice:pw@", to: "http://bob:x@localhost:\(port + 1)/basic-auth?login=bob:x")
+        XCTAssertEqual(there.status, 200, "login of a Location to another port: \(there.body)")
+        let here = redirect("alice:pw@", to: "http://bob:x@\(origin)/basic-auth?login=bob:x")
+        XCTAssertEqual(here.status, 200, "login of a Location to the same origin: \(here.body)")
+        let own = redirect("alice:pw@", to: "http://\(origin)/basic-auth?login=app:key", header: basic("app:key"))
+        XCTAssertEqual(own.status, 200, "the app's Authorization header: \(own.body)")
+        // A control character is part of the login, for HTTP, and goes on like the rest.
+        let control = redirect("a%0A:b@", to: "http://\(origin)/basic-auth?login=a%0A:b")
+        XCTAssertEqual(control.status, 200, "a line feed in the login: \(control.body)")
+        // `%00` cannot be part of one: libcurl refuses the URL, as before.
+        XCTAssertEqual(answer(session { _ in }, URLRequest(url: URL(string: "http://a%00:b@\(origin)/")!)).status,
+                       NSURLErrorBadURL)
+    }
+
+    /// A redirected answer fetched with the URL's login is not given to a request without it.
+    func testARedirectedAnswerWithAKeptLoginIsNotCached() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let port = Fixtures.httpbin.port ?? 8080
+        for builtIn in [true, false] {
+            let client = session {
+                $0.cacheEnabled = true
+                $0.enableBuiltInRedirection = builtIn
+            }
+            let target = "http://localhost:\(port)/cache-count/600?id=\(UUID().uuidString)"
+            var parts = URLComponents(string: "http://alice:pw@localhost:\(port)/location")!
+            parts.queryItems = [URLQueryItem(name: "code", value: "302"), URLQueryItem(name: "to", value: target)]
+            let redirected = answer(client, URLRequest(url: parts.url!))
+            XCTAssertEqual(redirected.status, 200)
+            XCTAssertNotEqual(answer(client, URLRequest(url: URL(string: target)!)).body, redirected.body,
+                              "built in redirection \(builtIn)")
+        }
+    }
+
+    /// Forty requests at once, five times over: the connections of one round serve the next.
+    func testFortyParallelRequestsKeepTheirConnections() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let opened = NSMutableArray()
+        let lock = NSLock()
+        let measured = expectation(description: "metrics")
+        measured.expectedFulfillmentCount = 200
+        let client = session {
+            $0.transactionMetricsObserver = { _, _, _, metrics in
+                lock.lock()
+                if !metrics.reusedConnection { opened.add(1) }
+                lock.unlock()
+                measured.fulfill()
+            }
+        }
+        for round in 0..<5 {
+            let dones = (0..<40).map { expectation(description: "round \(round) request \($0)") }
+            for done in dones {
+                _ = load(client, URLRequest(url: Fixtures.httpbin("delay/1")), done) { code, _ in XCTAssertEqual(code, 200) }
+            }
+            wait(for: dones, timeout: 60)
+        }
+        wait(for: [measured], timeout: 10)
+        lock.lock()
+        defer { lock.unlock() }
+        print("RESULT new connections \(opened.count) for 200 requests, 40 at once")
+        // 40 are needed; a few more are allowed for a request that started before a connection was free again.
+        XCTAssertLessThanOrEqual(opened.count, 48)
+    }
+
+    /// curl 8.24.0 fails a compressed answer that has no end; all of its data was delivered before.
+    func testACutGzipAnswerFailsAfterItsBody() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let done = expectation(description: "cut gzip")
+        let collector = Collector(done)
+        let configuration = CYLCurlConfiguration.defaultConfiguration()
+        configuration.cacheEnabled = false
+        let ephemeral = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: ephemeral, with: configuration)
+        URLSession(configuration: ephemeral, delegate: collector, delegateQueue: nil)
+            .dataTask(with: Fixtures.httpbin("cut-gzip")).resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(String(decoding: collector.body, as: UTF8.self), "the whole body")
+        XCTAssertEqual((collector.error as NSError?)?.code, NSURLErrorCannotDecodeContentData)
     }
 
     /// The lookup never returns while the request is cancelled: libcurl calls no progress callback there.

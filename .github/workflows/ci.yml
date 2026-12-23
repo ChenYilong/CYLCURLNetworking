@@ -26,6 +26,8 @@ jobs:
           mapfile -t files < <(git ls-files 'scripts/*.sh' 'scripts/**/*.sh')
           for file in "${files[@]}"; do bash -n "$file"; done
           shellcheck -S warning "${files[@]}"
+      - name: The iOS libcurl patch applies to the pinned curl (build-libcurl.sh --check-patch)
+        run: scripts/build-libcurl.sh --check-patch "$RUNNER_TEMP/curl-patch"
       - name: Python scripts compile
         run: git ls-files -z 'scripts/*.py' 'scripts/**/*.py' | xargs -0 python3 -I -m py_compile
       - name: The version floor passes at the floor and fails below it

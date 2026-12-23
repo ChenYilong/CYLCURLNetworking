@@ -607,3 +607,11 @@
 - **Rubric:** 100 = new tests for points 1, 2 and 5 fail without the fix and pass with it; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; one push, one comment.
 - **Done / 完成:** see the comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): score gap of pull request 30 (ec8075c, target 90)
+
+- **Prompt (summary) / 摘要:** Keep a URL login over an absolute same-origin redirect; fix the idle connection limit; document and test the curl 8.24.0 changes (CONNECT error code, cut gzip, GOAWAY with error); h2 reset codes; cancel tests red without the loop; "commit unknown"; AddressSanitizer and NAT64; rebuild comparison; CI patch check; texts.
+- **Rubric:** 100 = each new test fails without its fix; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh`, `run.sh` pass on the pushed commit; one push, one comment.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).

@@ -10,6 +10,8 @@ const sessions = new WeakMap();
 let lastSession = 0;
 const held = [];   // answers that wait: for /release, for a full gate, or for a reset
 let resets = 0;
+const failedOnce = new Set();   // ids of /reset and /goaway requests that already failed once
+const seen = new Map();         // id -> how many /reset and /goaway requests arrived with it
 
 const bytes = (count) => Buffer.from(Uint8Array.from({ length: count }, (_, i) => (i * 31 + 7) % 251));
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -32,23 +34,60 @@ function hold(stream, waiting) {
 }
 
 const pem = fs.readFileSync(0);   // certificate and key on standard input: OpenSSL finds its block in the same text
-const server = http2.createSecureServer({ cert: pem, key: pem });
+// The paths that look at or release what the server holds, the same over both protocols; null for another path.
+function control(url) {
+  if (url.pathname === '/seen') return Buffer.from(String(seen.get(url.searchParams.get('of')) || 0));
+  if (url.pathname === '/held') return Buffer.from(String(held.length));
+  if (url.pathname !== '/release') return null;
+  const released = held.length;
+  release();
+  return Buffer.from(String(released));
+}
+
+const count = (id) => { if (id) seen.set(id, (seen.get(id) || 0) + 1); };
+
+// HTTP/1.1 too: libcurl repeats over it what was reset with HTTP_1_1_REQUIRED.
+const server = http2.createSecureServer({ cert: pem, key: pem, allowHTTP1: true });
+server.on('request', (request, response) => {
+  if (request.httpVersionMajor !== 1) return;   // HTTP/2 requests are answered as streams
+  const url = new URL(request.url, 'https://localhost');
+  count(url.searchParams.get('id'));
+  const chunks = [];
+  request.on('data', (chunk) => chunks.push(chunk));
+  request.on('end', () => {
+    const body = Buffer.concat(chunks);
+    const text = control(url) ?? `${body.length} ${sha256(body)}`;
+    response.writeHead(200, { 'content-length': text.length, 'x-session': 'http1', 'x-resets': String(resets) });
+    response.end(text);
+  });
+});
 server.on('session', (session) => sessions.set(session, String(++lastSession)));
 server.on('stream', (stream, headers) => {
   const url = new URL(headers[':path'], 'https://localhost');
-  const count = Number(url.searchParams.get('count') || 0);
+  const wanted = Number(url.searchParams.get('count') || 0);
   stream.on('error', () => {});   // a reset or cancelled stream is what some tests are about
   console.log(sessions.get(stream.session), headers[':method'], headers[':path']);
 
-  if (url.pathname === '/reset') {   // resets the upload once some of it has arrived
-    let seen = 0;
+  const id = url.searchParams.get('id');
+  const code = Number(url.searchParams.get('code') ?? http2.constants.NGHTTP2_INTERNAL_ERROR);
+  count(id);
+  const fail = !failedOnce.has(id);   // without an id every time, with one only the first time
+  if (url.pathname === '/reset' && fail) {   // resets the upload once some of it has arrived
+    if (id) failedOnce.add(id);
+    let arrived = 0;
     stream.on('data', (chunk) => {
-      seen += chunk.length;
-      if (seen >= 64 * 1024 && !stream.closed) {
+      arrived += chunk.length;
+      if (arrived >= 64 * 1024 && !stream.closed) {
         resets += 1;
-        stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
+        stream.close(code);
       }
     });
+    return;
+  }
+  if (url.pathname === '/goaway' && fail) {   // GOAWAY that says this stream was never processed
+    failedOnce.add(id);
+    if (stream.id < 3) { answer(stream, Buffer.from('goaway needs an earlier stream')); return; }
+    stream.session.goaway(code, stream.id - 2);
     return;
   }
   const chunks = [];
@@ -57,23 +96,17 @@ server.on('stream', (stream, headers) => {
     const body = Buffer.concat(chunks);
     const report = () => answer(stream, Buffer.from(`${body.length} ${sha256(body)}`), { 'x-resets': String(resets) });
     if (url.pathname === '/bytes') {
-      const data = bytes(count);
+      const data = bytes(wanted);
       answer(stream, data, { 'x-sha256': sha256(data) });
-    } else if (url.pathname === '/upload') {
+    } else if (url.pathname === '/upload' || url.pathname === '/reset') {   // /reset: what is sent again
       report();
     } else if (url.pathname === '/hold') {
       hold(stream, report);
     } else if (url.pathname === '/gate') {   // answers nobody until `count` requests are open at the same time
       hold(stream, report);
-      if (held.length >= count) release();
-    } else if (url.pathname === '/held') {
-      answer(stream, Buffer.from(String(held.length)));
-    } else if (url.pathname === '/release') {
-      const released = held.length;
-      release();
-      answer(stream, Buffer.from(String(released)));
+      if (held.length >= wanted) release();
     } else {
-      answer(stream, Buffer.from(`h2 ${headers[':method']}`));
+      answer(stream, control(url) ?? Buffer.from(`h2 ${headers[':method']}`));
     }
   });
 });

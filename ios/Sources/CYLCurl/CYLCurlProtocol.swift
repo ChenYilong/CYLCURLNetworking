@@ -1223,6 +1223,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 配置URL
         cylcurl_easy_setopt_string(easyHandle, CURLOPT_URL, request.url?.absoluteString)
+        // libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would
+        // lose it. Given as options it goes on to the same origin, and only there. A login with `%00`, which an option cannot
+        // hold, is left to the URL, which ends the request as before (other control characters are accepted for HTTP).
+        if let login = urlLogin(request.url) {
+            cylcurl_easy_setopt_string(easyHandle, CURLOPT_USERNAME, login.user)
+            cylcurl_easy_setopt_string(easyHandle, CURLOPT_PASSWORD, login.password)
+        }
 
         // 配置 http version
         let version11 = Int(CURL_HTTP_VERSION_1_1)
@@ -1555,6 +1562,27 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         url?.user != nil || url?.password != nil
     }
 
+    /// The percent-decoded user and password of a URL, or nil when it has neither or one that cannot be passed on.
+    private func urlLogin(_ url: URL?) -> (user: String, password: String)? {
+        guard hasUserInfo(url), let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return nil }
+        func decoded(_ part: String?) -> String? {
+            guard let text = (part ?? "").removingPercentEncoding, !text.contains("\0") else { return nil }
+            return text
+        }
+        guard let user = decoded(parts.percentEncodedUser), let password = decoded(parts.percentEncodedPassword) else { return nil }
+        return (user, password)
+    }
+
+    /// `target` with the login of `source`, when both have the same origin and `target` names none itself.
+    private func keepingLogin(of source: URL?, in target: URL) -> URL {
+        guard isSameOrigin(source, target), !hasUserInfo(target), hasUserInfo(source), let source,
+              let from = URLComponents(url: source, resolvingAgainstBaseURL: true),
+              var parts = URLComponents(url: target, resolvingAgainstBaseURL: true) else { return target }
+        parts.percentEncodedUser = from.percentEncodedUser
+        parts.percentEncodedPassword = from.percentEncodedPassword
+        return parts.url ?? target
+    }
+
     /// Scheme, host (as written, case aside) and effective port (80 or 443 when the URL names none). libcurl compares the
     /// same three, after it has shortened an IPv6 literal.
     private func isSameOrigin(_ first: URL?, _ second: URL?) -> Bool {
@@ -1567,7 +1595,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private func redirectRequest(to target: URL, status: Int, from source: URL?) -> URLRequest? {
         let redirected = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
         URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: redirected)
-        redirected.url = target
+        redirected.url = keepingLogin(of: source, in: target)
         let method = (frozenRequest.httpMethod ?? kCYLHTTPMethodGet).uppercased()
         if status == 303 && method != kCYLHTTPMethodHead || (status == 301 || status == 302) && method == kCYLHTTPMethodPost {
             redirected.httpMethod = kCYLHTTPMethodGet
@@ -1886,7 +1914,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }?.value.trimmingCharacters(in: .whitespaces)
         // libcurl follows any 3xx that has a Location with a value; an empty one is no Location, and the 3xx is the response.
         if let location, !location.isEmpty, followsRedirectsItself, (300..<400).contains(statusCode) {
-            redirectCarriedCredentials = redirectCarriedCredentials || hasUserInfo(redirectTarget(location, relativeTo: url))
+            if hasUserInfo(redirectTarget(location, relativeTo: url)) {
+                redirectCarriedCredentials = true
+                // The options would win over the login of this Location; without them libcurl reads it from the URL.
+                if let easyHandle {
+                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_USERNAME, nil)
+                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_PASSWORD, nil)
+                }
+            }
             currentResponse.reset()
             return
         }

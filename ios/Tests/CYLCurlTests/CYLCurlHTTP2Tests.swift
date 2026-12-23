@@ -14,6 +14,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
     }
 
     private var client: URLSession!
+    private var host = "localhost"
     private let protocols = Protocols()
 
     private final class Protocols: @unchecked Sendable {
@@ -39,7 +40,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
     }
 
     private func start(_ path: String, upload: Data? = nil, _ answer: @escaping @Sendable (Answer) -> Void) -> URLSessionDataTask {
-        var request = URLRequest(url: URL(string: "https://localhost:19448/\(path)")!)
+        var request = URLRequest(url: URL(string: "https://\(host):19448/\(path)")!)
         if let upload {
             request.httpMethod = "POST"
             request.httpBody = upload
@@ -122,7 +123,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         let box = Box()
         repeat {
             let answered = DispatchSemaphore(value: 0)
-            client.dataTask(with: URL(string: "https://localhost:19448/held")!) { data, _, _ in
+            client.dataTask(with: URL(string: "https://\(host):19448/held")!) { data, _, _ in
                 box[0] = Answer(body: data ?? Data())
                 answered.signal()
             }.resume()
@@ -141,7 +142,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         // These four wait at the server until `release`, so they are open while the fifth is reset.
         pollHeld(4)
         let reset = DispatchSemaphore(value: 0)
-        var request = URLRequest(url: URL(string: "https://localhost:19448/reset")!)
+        var request = URLRequest(url: URL(string: "https://\(host):19448/reset")!)
         request.httpMethod = "POST"
         request.httpBody = body(4_194_304, seed: 99)
         client.dataTask(with: request) { _, response, error in
@@ -157,6 +158,61 @@ final class CYLCurlHTTP2Tests: XCTestCase {
             XCTAssertEqual(box[index].text, report(data), "stream \(index), error \(box[index].error)")
             XCTAssertEqual(box[index].session, session, "stream \(index) went to another connection")
             XCTAssertEqual(box[index].resets, resetsBefore + 1, "the server did not reset the fifth stream")
+        }
+    }
+
+    /// Like `load`, but outside XCTest's expectations: other requests are still waiting on those.
+    private func blocking(_ path: String, upload: Data? = nil) -> Answer {
+        var request = URLRequest(url: URL(string: "https://\(host):19448/\(path)")!)
+        if let upload {
+            request.httpMethod = "POST"
+            request.httpBody = upload
+        }
+        let answered = DispatchSemaphore(value: 0)
+        let box = Box()
+        client.dataTask(with: request) { data, response, error in
+            box[0] = Answer(status: (response as? HTTPURLResponse)?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0,
+                            body: data ?? Data())
+            answered.signal()
+        }.resume()
+        XCTAssertEqual(answered.wait(timeout: .now() + 60), .success, path)
+        return box[0]
+    }
+
+    /// REFUSED_STREAM and HTTP_1_1_REQUIRED, the codes of CVE-2026-92392: the refused upload is sent again and arrives
+    /// complete, the other uploads on the connection are unharmed.
+    func testRefusedUploadsArriveCompleteAndTheOthersAreUnharmed() {
+        // Its own origin: the HTTP/1.1 connection that HTTP_1_1_REQUIRED leaves in the pool must not serve other tests.
+        host = "127.0.0.1"
+        for code in [7, 13] {
+            let session = load("hello").session
+            let box = Box()
+            let bodies = (0..<4).map { body(1_000_000, seed: $0 + 40 + code) }
+            for (index, data) in bodies.enumerated() { _ = start("hold", upload: data) { box[index] = $0 } }
+            pollHeld(4)
+            let refused = body(1_000_000, seed: 50 + code)
+            let id = UUID().uuidString
+            let answer = blocking("reset?code=\(code)&id=\(id)", upload: refused)
+            XCTAssertEqual(answer.text, report(refused), "code \(code), error \(answer.error)")
+            XCTAssertEqual(blocking("seen?of=\(id)").text, "2", "code \(code): once refused, once sent again")
+            _ = start("release") { _ in }
+            waitForExpectations(timeout: 60)
+            for (index, data) in bodies.enumerated() {
+                XCTAssertEqual(box[index].text, report(data), "code \(code), stream \(index), error \(box[index].error)")
+                XCTAssertEqual(box[index].session, session, "code \(code), stream \(index)")
+            }
+        }
+    }
+
+    /// GOAWAY for a request the server did not process: with an error code it fails, without one it is sent again.
+    func testGoAway() {
+        for (code, sent, status) in [(0, "2", 200), (2, "1", NSURLErrorBadServerResponse)] {
+            _ = load("hello")
+            let id = UUID().uuidString
+            let answer = load("goaway?code=\(code)&id=\(id)")
+            XCTAssertEqual(code == 0 ? (answer.text == "h2 GET" ? 200 : answer.error) : answer.error, status,
+                           "code \(code): \(answer.text)")
+            XCTAssertEqual(load("seen?of=\(id)").text, sent, "code \(code)")
         }
     }
 

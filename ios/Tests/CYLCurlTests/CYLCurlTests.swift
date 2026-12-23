@@ -667,6 +667,8 @@ final class CYLCurlTests: XCTestCase {
                 let name = "CONNECT \(code), redirection \(redirection)"
                 XCTAssertEqual(result.status, 0, "\(name): the proxy's answer reached the app as a response: \(result.body)")
                 XCTAssertNotNil(result.error, name)
+                // curl 8.24.0 reports a refused CONNECT as a failed connect.
+                if code != 302 { XCTAssertEqual(result.error, "NSURLErrorDomain/\(NSURLErrorCannotConnectToHost)", name) }
                 XCTAssertFalse(result.body.contains("Example Domain"), "\(name): the redirect of the proxy was followed")
                 XCTAssertFalse(HTTPCookieStorage.shared.cookies?.contains { $0.name == "cylconnect" } ?? false, "\(name): cookie of the proxy stored")
             }

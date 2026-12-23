@@ -5,7 +5,11 @@ set -euo pipefail
 udid=${1:?simulator UDID}
 here=$(cd "$(dirname "$0")" && pwd)
 # First line of every log: what was tested.
-echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([[ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ]] && echo "clean tree" || echo "tree not clean")"
+if commit=$(git -C "$here" rev-parse HEAD 2>/dev/null) && changes=$(git -C "$here" status --porcelain 2>/dev/null); then
+  echo "commit $commit $([[ -z "$changes" ]] && echo "clean tree" || echo "tree not clean")"
+else
+  echo "commit unknown"
+fi
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
 mkdir "$work/repo/VerifyTests"
@@ -43,7 +47,7 @@ xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -deriv
 read -r passed skipped failed < <(grep -Eo "Test Case '[^']*' (passed|failed|skipped)" "$work/test.log" | sort -u \
   | awk '{n[$NF]++} END {print n["passed"] + 0, n["skipped"] + 0, n["failed"] + 0}')
 echo "run.sh: xcodebuild exit $status; $((passed + skipped + failed)) run, $passed passed, $skipped skipped, $failed failed"
-if [ "$status" -eq 0 ] && [ "$passed" -eq 0 ]; then echo "run.sh: no test case passed"; status=1; fi
+if [[ "$status" -eq 0 ]] && [[ "$passed" -eq 0 ]]; then echo "run.sh: no test case passed"; status=1; fi
 grep -E "CYLVERIFY|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
 # The demo app, pointed at this copy of the package instead of the released one, sends one request with a resolve header.
 python3 -I - CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj <<'PY'

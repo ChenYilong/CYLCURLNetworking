@@ -2,6 +2,7 @@
 # Build Binaries/ios/libcurl-HTTP2.xcframework (curl with SecureTransport and nghttp2) from source.
 # Keep: rerun to upgrade curl or nghttp2 (change the refs below).
 # Usage: scripts/build-libcurl.sh <work dir>   (needs cmake and Xcode; the work dir is emptied; env JOBS, default 8)
+#        scripts/build-libcurl.sh --check-patch <work dir>   (only fetches curl, applies the patch and checks it; no Xcode)
 # Source paths are mapped away, so the archives carry no local folder names.
 set -euo pipefail
 
@@ -13,7 +14,9 @@ IOS_MIN=15.0
 JOBS=${JOBS:-8}
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-[[ $# -eq 1 ]] || { echo "usage: $0 <work dir>" >&2; exit 2; }
+check_only=0
+if [[ ${1:-} == --check-patch ]]; then check_only=1; shift; fi
+[[ $# -eq 1 ]] || { echo "usage: $0 [--check-patch] <work dir>" >&2; exit 2; }
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
 rm -rf "$work/curl" "$work/nghttp2" "$work/out"
@@ -25,7 +28,6 @@ fetch() { # <name> <url> <commit>
     git -C "$work/$name" checkout -q FETCH_HEAD
 }
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
-fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 git -C "$work/curl" apply "$repo/scripts/libcurl-sectransp.patch"
 # Three behaviours this library needs and upstream does not have; a port of the patch must not lose them.
 grep -q 'Curl_is_ipv4addr(item->hostname)' "$work/curl/lib/vdns/asyn-thrdd.c" \
@@ -37,6 +39,8 @@ grep -q 'STRING_SSL_PINNEDPUBLICKEY_PROXY' "$work/curl/lib/vtls/sectransp.c" \
 ! grep -q 'ssl_origin->pinned_key = NULL' "$work/curl/lib/vtls/vtls_config.c" \
     && grep -q 'ssl_origin->pinned_key = ssl_easy_steal(data, STRING_SSL_PINNEDPUBLICKEY);' "$work/curl/lib/vtls/vtls_config.c" \
     || { echo "the patched curl lacks the pin on every redirect hop" >&2; exit 1; }
+if [[ $check_only -eq 1 ]]; then echo "curl $CURL_REF: the patch applies and the three checks pass"; exit 0; fi
+fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 
 for slice in iphoneos:arm64 iphonesimulator:arm64 iphonesimulator:x86_64; do
     sdk=${slice%:*}; arch=${slice#*:}

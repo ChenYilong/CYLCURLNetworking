@@ -8,7 +8,11 @@ shift
 port=${CYL_TEST_PORT:-8080}
 here=$(cd "$(dirname "$0")" && pwd)
 # First line of every log: what was tested.
-echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([[ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ]] && echo "clean tree" || echo "tree not clean")"
+if commit=$(git -C "$here" rev-parse HEAD 2>/dev/null) && changes=$(git -C "$here" status --porcelain 2>/dev/null); then
+  echo "commit $commit $([[ -z "$changes" ]] && echo "clean tree" || echo "tree not clean")"
+else
+  echo "commit unknown"
+fi
 command -v node >/dev/null || { echo "node is not installed: the HTTP/2 tests need it (scripts/verify-ios/h2_server.js)"; exit 1; }
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
@@ -57,7 +61,7 @@ TEST_RUNNER_CYL_TEST_EXAMPLE="http://localhost:$port/" TEST_RUNNER_CYL_TEST_HTTP
 read -r passed skipped failed < <(grep -Eo "Test Case '[^']*' (passed|failed|skipped)" "$work/test.log" | sort -u \
   | awk '{n[$NF]++} END {print n["passed"] + 0, n["skipped"] + 0, n["failed"] + 0}')
 echo "unit.sh: xcodebuild exit $status; $((passed + skipped + failed)) run, $passed passed, $skipped skipped, $failed failed"
-if [ "$status" -eq 0 ] && [ "$passed" -eq 0 ]; then echo "unit.sh: no test case passed"; status=1; fi
+if [[ "$status" -eq 0 ]] && [[ "$passed" -eq 0 ]]; then echo "unit.sh: no test case passed"; status=1; fi
 grep -E "RESULT|WARNING: ThreadSanitizer|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
 echo "work folder: $work (xcodebuild exit $status)"
 exit $status
