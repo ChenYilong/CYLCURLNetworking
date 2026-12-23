@@ -567,3 +567,11 @@
 - **Rubric:** 100 = each serious point has a test that fails first and passes after (own commit first); small fixes one place each; docs and Known limits true in both languages; full unit.sh and run.sh on the last commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): review of 8303dd4..79f5b7c, iOS (pull request 29)
+
+- **Prompt (summary) / 摘要:** 17 points and one major: the refusing URL protocol stood behind the system's HTTP protocol (9), the idle time of a `.libcurl` Session needs a timer in the transport (10, 11, 12), `CYLNetworkEngine.data(for:)` uploads died after 60 s (M1), small fixes (6, 7, 13, 14) and texts (1 to 5, 15 to 17), `__pycache__` out of git.
+- **Rubric:** 100 = each fix has a test that failed first and passed after; texts true in both languages; full unit.sh and run.sh on the last commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).

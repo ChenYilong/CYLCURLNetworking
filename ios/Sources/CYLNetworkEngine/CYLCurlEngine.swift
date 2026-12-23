@@ -2,7 +2,7 @@
 // [CN] libcurl 引擎（trait `libcurl`，默认）：每个协议要求都对应到 CYLCurl。
 #if libcurl && !Cronet
 import Foundation
-import CYLCurl
+@_spi(CYLCURLNetworking) import CYLCurl
 
 extension CYLCurlTransactionMetrics: CYLNetworkTransactionMetrics {}
 
@@ -137,7 +137,15 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
             _session = current
             _sessionBase = base
         }
-        current.dataTask(with: request) { data, response, error in
+        // The URL loading system would time the task out after `timeoutInterval` of silence from the protocol, and an
+        // upload is silent: the task gets a long limit and CYLCurl keeps the idle time (data in either direction).
+        var task = request
+        if let mutable = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest {
+            CYLCurlProtocol.setIdleTimeout(mutable.timeoutInterval, for: mutable)
+            mutable.timeoutInterval = 7 * 24 * 3600
+            task = mutable as URLRequest
+        }
+        current.dataTask(with: task) { data, response, error in
             completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)
         }.resume()
     }

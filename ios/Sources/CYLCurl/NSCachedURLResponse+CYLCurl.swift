@@ -349,9 +349,12 @@ private let httpDateFormatters: [DateFormatter] = [
 }
 
 /// 将HTTP日期字符串转换为Date
-/// Whether a `Vary` value lists `Cookie`.
+/// Whether a `Vary` value lists `Cookie` or `*` (as one of several names too): such an answer is neither stored nor served.
 func cylVaryNamesCookie(_ vary: String?) -> Bool {
-    vary?.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Cookie") == .orderedSame } ?? false
+    vary?.split(separator: ",").contains {
+        let name = $0.trimmingCharacters(in: .whitespaces)
+        return name == "*" || name.caseInsensitiveCompare("Cookie") == .orderedSame
+    } ?? false
 }
 
 func cylDate(fromRFC1123 string: String?) -> Date? {

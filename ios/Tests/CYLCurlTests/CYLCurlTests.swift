@@ -908,6 +908,32 @@ final class CYLCurlTests: XCTestCase {
         let second = fetch(req(url), configuration).body
         XCTAssertNotEqual(first, second, "the answer of one user was given to the next one from the cache")
     }
+    /// [EN] `*` among several names of `Vary` is as good as `Vary: *`: the answer is not stored.
+    /// [CN] `Vary` 的多个名称中含 `*` 与 `Vary: *` 相同：响应不存储。
+    func testVaryStarAmongSeveralNamesIsNotCached() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let url = onLoopback("/vary-star?\(UUID().uuidString)")
+        XCTAssertNotEqual(fetch(req(url), configuration).body, fetch(req(url), configuration).body, "served from the cache")
+    }
+    /// [EN] `returnCacheDataDontLoad` answers with a stale entry that has an ETag, without asking the server again.
+    /// [CN] `returnCacheDataDontLoad` 用带 ETag 的过期条目回答，不再询问服务器。
+    func testDontLoadAnswersWithAStaleEntryThatHasAnETag() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let path = "/stale-etag?\(UUID().uuidString)"
+        let url = onLoopback(path)
+        let first = outcome(req(url), configuration, follows: true, urlCache: URLCache.shared).body
+        Thread.sleep(forTimeInterval: 2.2)
+        var offline = req(url)
+        offline.cachePolicy = .returnCacheDataDontLoad
+        let result = outcome(offline, configuration, follows: true, urlCache: URLCache.shared)
+        XCTAssertEqual(result.body, first, result.error ?? "")
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        XCTAssertEqual(fetch(req(onLoopback("/hits?of=\(encoded)")), configuration).body, "1", "the server was asked again")
+    }
     /// [EN] A body stream that fails while it is read ends the request with its error, not with -999.
     /// [CN] 请求体流在读取时出错，请求以该错误结束，而不是 -999。
     func testBodyStreamReadFailureIsReported() throws {

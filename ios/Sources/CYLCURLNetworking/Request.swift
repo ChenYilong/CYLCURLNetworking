@@ -164,7 +164,7 @@ public class Request {
             switch session.configuration.engine {
             case .cronet:
                 let task = try CYLCronet.stream(url: url.absoluteString, method: urlRequest.httpMethod ?? "GET",
-                                                headers: headers, body: Request.body(of: urlRequest),
+                                                headers: headers, body: try Request.body(of: urlRequest),
                                                 idleTimeout: urlRequest.timeoutInterval,
                                                 events: events(for: attempt, url: url))
                 cancelTask = { task.cancel() }
@@ -326,14 +326,15 @@ public class Request {
             throw URLError(.unsupportedURL, userInfo: [
                 NSLocalizedDescriptionKey: "The `\(name)` header is applied by the Cronet engine only; with libcurl use the engine-wide host mapping."])
         }
-        let data = body(of: urlRequest)
-        if let data, !data.isEmpty {
-            if (curlRequest.httpMethod ?? "GET").uppercased() == "GET" {
-                // The URL loading system sends a GET without its body; Cronet would send it. Failing is clearer than losing it.
+        let data = try body(of: urlRequest)
+        if let data {
+            let method = (curlRequest.httpMethod ?? "GET").uppercased()
+            if !data.isEmpty, method == "GET" || method == "HEAD" {
+                // CYLCurl sends a GET or HEAD without its body (Cronet would send it). Failing is clearer than losing it.
                 throw URLError(.unsupportedURL, userInfo: [
-                    NSLocalizedDescriptionKey: "The libcurl engine does not send a body with GET: use another method."])
+                    NSLocalizedDescriptionKey: "The libcurl engine does not send a body with GET or HEAD: use another method."])
             }
-            // As Cronet does: a body without a Content-Type is sent as application/octet-stream (URLSession would say
+            // As Cronet does: any body without a Content-Type is sent as application/octet-stream (libcurl would say
             // application/x-www-form-urlencoded).
             if !headers.keys.contains(where: { $0.caseInsensitiveCompare("Content-Type") == .orderedSame }) {
                 curlRequest.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
@@ -348,7 +349,7 @@ public class Request {
     }
 
     /// `URLRequestConvertible` may give the body as a stream.
-    private static func body(of request: URLRequest) -> Data? {
+    private static func body(of request: URLRequest) throws -> Data? {
         if let body = request.httpBody { return body }
         guard let stream = request.httpBodyStream else { return nil }
         stream.open()
@@ -357,7 +358,10 @@ public class Request {
         var chunk = [UInt8](repeating: 0, count: 64 * 1024)
         while true {
             let count = stream.read(&chunk, maxLength: chunk.count)
-            if count <= 0 { break }
+            if count < 0 {  // a failed read is no end of data: the request must not go out with a cut body
+                throw stream.streamError ?? URLError(.requestBodyStreamExhausted)
+            }
+            if count == 0 { break }
             data.append(chunk, count: count)
         }
         return data
