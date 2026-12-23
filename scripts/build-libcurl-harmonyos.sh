@@ -36,6 +36,9 @@ fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 fetch openssl https://github.com/openssl/openssl.git "$OPENSSL_REF"
 
+# Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR="
+
 for abi in $ABIS; do
     case $abi in
         arm64-v8a) ossl=linux-aarch64; triple=aarch64-linux-ohos ;;
@@ -89,7 +92,7 @@ for abi in $ABIS; do
     "$llvm/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
     # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
     printable=$("$llvm/llvm-strings" "$out/lib/libcylcurl.so")
-    if grep -E "$work|$ndk|$work_native|$ndk_native|/Users/|/home/|[A-Za-z]:[\\/]Users" <<< "$printable"; then
+    if grep -E "$work|$ndk|$work_native|$ndk_native|/Users/|/home/|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
         exit 1
     fi
