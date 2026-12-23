@@ -7,6 +7,13 @@ import CYLCurl
 @_spi(CYLCURLNetworking) import CYLNetworkEngine
 import XCTest
 
+private final class CYLCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.lock(); count += 1; lock.unlock() }
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+}
+
 final class CYLSessionEngineTests: XCTestCase {
     private let base = URL(string: ProcessInfo.processInfo.environment["CYL_TEST_HTTPBIN"] ?? "http://localhost:8080/")!
 
@@ -191,29 +198,35 @@ final class CYLSessionEngineTests: XCTestCase {
         let session = session()
         let port = base.port ?? 8080
         let target = URL(string: "http://localhost:\(port)/")!
-        let configurer = Task.detached {
-            for _ in 0..<60 {
-                try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
-                try? await Task.sleep(nanoseconds: 2_000_000)
-            }
-        }
-        var answered = 0
-        await withTaskGroup(of: Bool.self) { group in
-            for _ in 0..<60 {
-                group.addTask {
-                    let response = await session.request(target).serializingString().response
-                    return response.response?.statusCode == 200
+        // A time limit: a deadlock fails the test after 60 s instead of blocking the run.
+        let finished = expectation(description: "all requests answered")
+        let answered = CYLCounter()
+        Task.detached {
+            let configurer = Task.detached {
+                for _ in 0..<60 {
+                    try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration())
+                    try? await Task.sleep(nanoseconds: 2_000_000)
                 }
-                group.addTask {
-                    await withCheckedContinuation { continuation in
-                        CYLNetworkEngine.data(for: URLRequest(url: target)) { _, status, _ in continuation.resume(returning: status == 200) }
+            }
+            await withTaskGroup(of: Bool.self) { group in
+                for _ in 0..<60 {
+                    group.addTask {
+                        let response = await session.request(target).serializingString().response
+                        return response.response?.statusCode == 200
+                    }
+                    group.addTask {
+                        await withCheckedContinuation { continuation in
+                            CYLNetworkEngine.data(for: URLRequest(url: target)) { _, status, _ in continuation.resume(returning: status == 200) }
+                        }
                     }
                 }
+                for await ok in group where ok { answered.increment() }
             }
-            for await ok in group where ok { answered += 1 }
+            await configurer.value
+            finished.fulfill()
         }
-        await configurer.value
-        XCTAssertEqual(answered, 120, "every request must be answered while configure runs")
+        await fulfillment(of: [finished], timeout: 60)
+        XCTAssertEqual(answered.value, 120, "every request must be answered while configure runs")
     }
 
     func testCredentialsStayBehindWhenHTTPSRedirectsToHTTP() throws {

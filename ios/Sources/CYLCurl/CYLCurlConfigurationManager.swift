@@ -16,7 +16,17 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
 
     private var configurations: [String: CYLCurlConfiguration] = [:]
     private var storedDefaultConfiguration = CYLCurlConfiguration.defaultConfiguration()
-    private let queue = DispatchQueue(label: "com.emas.curl.config.manager", attributes: .concurrent)
+    // One plain lock, held only for a read or an assignment: nothing is called while it is held (no log handler, no callback,
+    // no other lock), so no thread ever waits for another thread to finish a write, and a setter has taken effect when it
+    // returns. (A concurrent queue with async barriers needed a free worker thread for each write; when every worker was
+    // blocked on a lock whose holder was reading here, nothing ever ran.)
+    private let lock = NSLock()
+
+    private func locked<Value>(_ work: () -> Value) -> Value {
+        lock.lock()
+        defer { lock.unlock() }
+        return work()
+    }
 
     private init() {
         cylLogInfo("EC-ConfigManager", "Configuration manager initialized")
@@ -25,14 +35,12 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
     // MARK: - Configuration Management
 
     func setConfiguration(_ configuration: CYLCurlConfiguration, forID configID: String) {
-        queue.async(flags: .barrier) {
-            self.configurations[configID] = configuration
-            cylLogDebug("EC-ConfigManager", "Stored configuration for ID: \(configID)")
-        }
+        locked { configurations[configID] = configuration }
+        cylLogDebug("EC-ConfigManager", "Stored configuration for ID: \(configID)")
     }
 
     func configuration(forID configID: String) -> CYLCurlConfiguration? {
-        let config = queue.sync { configurations[configID] }
+        let config = locked { configurations[configID] }
         if config == nil {
             cylLogDebug("EC-ConfigManager", "Configuration not found for ID: \(configID)")
         }
@@ -40,54 +48,50 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
     }
 
     func removeConfiguration(forID configID: String) {
-        queue.async(flags: .barrier) {
-            self.configurations.removeValue(forKey: configID)
-            cylLogDebug("EC-ConfigManager", "Removed configuration for ID: \(configID)")
-        }
+        locked { _ = configurations.removeValue(forKey: configID) }
+        cylLogDebug("EC-ConfigManager", "Removed configuration for ID: \(configID)")
     }
 
     func removeAllConfigurations() {
-        queue.async(flags: .barrier) {
-            self.configurations.removeAll()
-            cylLogInfo("EC-ConfigManager", "Removed all configurations")
-        }
+        locked { configurations.removeAll() }
+        cylLogInfo("EC-ConfigManager", "Removed all configurations")
     }
 
     func allConfigurationIDs() -> [String] {
-        return queue.sync { Array(configurations.keys) }
+        return locked { Array(configurations.keys) }
     }
 
     // MARK: - Default Configuration
 
     /// 当找不到特定配置时使用的默认配置
     var defaultConfiguration: CYLCurlConfiguration {
-        get { queue.sync { storedDefaultConfiguration } }
+        get { locked { storedDefaultConfiguration } }
         set {
-            queue.async(flags: .barrier) { self.storedDefaultConfiguration = newValue }
-            // After the barrier work: a log handler of the app may read the configuration, which waits for the queue.
+            locked { storedDefaultConfiguration = newValue }
             cylLogInfo("EC-ConfigManager", "Updated default configuration")
         }
     }
 
     /// [EN] Changes the default configuration the only way a published one may change: copy, change the copy, replace the
-    /// default, all under one barrier. The object a request or a session holds is never changed under it, so it can be read
-    /// from any thread, and two setters never lose each other's change.
-    /// [CN] 以已发布配置唯一允许的方式修改默认配置：复制、修改副本、替换默认配置，全部在同一个 barrier 内。请求或会话持有的对象
-    /// 不会被就地修改，因此可在任意线程读取，两个 setter 也不会互相覆盖。
+    /// default, all under the lock. The object a request or a session holds is never changed under it, so it can be read
+    /// from any thread, and two setters never lose each other's change. `change` runs under the lock: it must only assign
+    /// to the copy it is given.
+    /// [CN] 以已发布配置唯一允许的方式修改默认配置：复制、修改副本、替换默认配置，全部在锁内完成。请求或会话持有的对象
+    /// 不会被就地修改，因此可在任意线程读取，两个 setter 也不会互相覆盖。`change` 在锁内执行，只能给传入的副本赋值。
     func updateDefault(_ change: (CYLCurlConfiguration) -> Void) {
-        queue.sync(flags: .barrier) {
+        locked {
             let changed = (storedDefaultConfiguration.copy(with: nil) as? CYLCurlConfiguration) ?? storedDefaultConfiguration
             change(changed)
             storedDefaultConfiguration = changed
         }
-        // After the barrier block: a log handler of the app may read the configuration, which needs the queue.
+        // After the lock was released: a log handler of the app may read the configuration.
         cylLogInfo("EC-ConfigManager", "Updated default configuration")
     }
 
     // MARK: - Debug
 
     var description: String {
-        let count = queue.sync { configurations.count }
+        let count = locked { configurations.count }
         return "<CYLCurlConfigurationManager: \(Unmanaged.passUnretained(self).toOpaque()), configurations=\(count)>"
     }
 }
