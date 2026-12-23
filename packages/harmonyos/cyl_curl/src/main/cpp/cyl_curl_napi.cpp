@@ -471,8 +471,8 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     int64_t id = 0;
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
     auto task = Tasks().Find(id); // An unknown id is a no-op.
-    // Only the first cancel goes on: OpenHarmony accepts a second napi_cancel_async_work for the same queued work and
-    // then completes it twice.
+    // Only the first cancel goes on: OpenHarmony answers napi_ok to a second napi_cancel_async_work for the same queued
+    // work, which must not get the chance to complete (and free) the call twice.
     if (task != nullptr && !task->canceled.exchange(true)) {
         {
             std::scoped_lock lock(task->wake_mutex);

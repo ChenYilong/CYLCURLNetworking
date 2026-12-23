@@ -152,7 +152,9 @@ export default function curlListTest(): void {
       expect(message.startsWith('curl error 60') ? '' : 'got: ' + message).assertEqual('');
     });
 
-    // More slow calls than the async-work pool runs at once, so the last one is queued when it is canceled twice.
+    // More slow calls than the async-work pool runs at once, so the last one is queued when it is canceled twice. A guard
+    // against a second completion: on the x86_64 emulator the old bridge passed too (OpenHarmony answered napi_ok to
+    // the second cancel but completed the work once).
     it('libcurl_cancel_twice_of_a_queued_call', 0, async (): Promise<void> => {
       const mappings: Record<string, string> = {};
       mappings['api.cyl.test'] = SERVER_IP;
