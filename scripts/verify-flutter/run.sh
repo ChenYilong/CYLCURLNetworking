@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the Flutter plugin into a throwaway app and runs it on an iOS simulator against a local TLS server.
 # Usage: scripts/verify-flutter/run.sh <booted simulator UDID>. FLUTTER overrides the flutter command.
+# ENGINES=1 builds the cyl_http_client channel too: Package.engines.swift is copied over Package.swift first.
 set -euo pipefail
 udid=${1:?simulator UDID}
 flutter=${FLUTTER:-flutter}
@@ -9,6 +10,9 @@ work=$(mktemp -d /tmp/cylverify.XXXXXX)
 repo="$work/CYLCURLNetworking"
 rsync -a --exclude '._*' --exclude .git --exclude .build --exclude .dart_tool --exclude build "$here/../../" "$repo/"
 plugin="$repo/packages/flutter/cyl_cronet"
+if [ "${ENGINES:-0}" = 1 ]; then
+  cp "$plugin/ios/cyl_curl_networking/Package.engines.swift" "$plugin/ios/cyl_curl_networking/Package.swift"
+fi
 # The working copy instead of the Git branch.
 sed -i '' "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", [^)]*)|.package(name: \"CYLCURLNetworking\", path: \"$repo\")|" "$plugin/ios/cyl_curl_networking/Package.swift"
 grep -q "path: \"$repo\"" "$plugin/ios/cyl_curl_networking/Package.swift" || { echo "the package URL was not replaced"; exit 1; }

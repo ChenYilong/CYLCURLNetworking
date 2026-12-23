@@ -1,12 +1,17 @@
 #!/bin/bash
 # Builds the React Native module into a new app and runs it on an iOS simulator against a local TLS server.
 # Usage: scripts/verify-react-native/run.sh <booted simulator UDID>. Needs Node and network access to npm.
+# ENGINES=1 builds the CylHttpClient bridge too: Package.engines.swift is copied over Package.swift first (compile check; the app only runs the Cronet module).
 set -euo pipefail
 udid=${1:?simulator UDID}
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 repo="$work/CYLCURLNetworking"
 rsync -a --exclude '._*' --exclude .git --exclude .build --exclude node_modules "$here/../../" "$repo/"
+
+if [ "${ENGINES:-0}" = 1 ]; then
+  cp "$repo/packages/react-native/ios/Package.engines.swift" "$repo/packages/react-native/ios/Package.swift"
+fi
 
 # The working copy as a Git repository, in place of the package on GitHub.
 git -C "$repo" init -q -b master

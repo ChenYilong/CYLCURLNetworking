@@ -42,7 +42,8 @@ public final class RNCylHttpClient: NSObject {
         }
         let mappings = (config["hostMappings"] as? [String: String] ?? [:]).reduce(into: [String: String]()) { $0[$1.key.lowercased()] = $1.value }
         let configuration = CYLNetworkEngine.current.makeConfiguration()
-        configuration.dnsResolver = Resolver(mappings)
+        let resolver = Resolver(mappings)
+        configuration.dnsResolver = resolver
         configuration.isBuiltInRedirectionEnabled = config["followRedirects"] as? Bool ?? true
         if let ms = config["connectTimeoutMs"] as? Double, ms > 0, current == "libcurl" { configuration.connectTimeoutInterval = ms / 1000 }
         do {
@@ -53,7 +54,7 @@ public final class RNCylHttpClient: NSObject {
         }
         lock.lock(); defer { lock.unlock() }
         let id = nextClient; nextClient += 1
-        clients[id] = Client(config: config, resolver: configuration.dnsResolver as! Resolver)
+        clients[id] = Client(config: config, resolver: resolver)
         resolve(id)
     }
 

@@ -14,7 +14,7 @@ let package = Package(
         .package(name: "ReactNative", path: "../../../../xcframeworks"),
         .package(name: "React-GeneratedCode", path: "../../../ios"),
         // Replace the revision with the commit you tested; add `traits: ["Cronet"]` for Cronet.
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "576267b50ca2304c90a2d0ac4948f8acd546fc1a"),
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "d614282db1c59812d82575ec76bb55d382e515ef"),
     ],
     targets: [
         .target(
