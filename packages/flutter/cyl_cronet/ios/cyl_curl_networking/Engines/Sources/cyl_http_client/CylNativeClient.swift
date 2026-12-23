@@ -173,11 +173,10 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
     // MARK: libcurl
 
     private func sendWithCurl(_ call: Call, _ target: URL, _ method: String, _ headers: [[String]], _ body: Data?) {
-        var request = URLRequest(url: target)
-        request.httpMethod = method
-        for pair in headers where pair.count == 2 { request.addValue(pair[1], forHTTPHeaderField: pair[0]) }
-        request.httpBody = body
-        let tagged = (request as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+        let tagged = NSMutableURLRequest(url: target)
+        tagged.httpMethod = method
+        for pair in headers where pair.count == 2 { tagged.addValue(pair[1], forHTTPHeaderField: pair[0]) }
+        tagged.httpBody = body
         URLProtocol.setProperty(call.token, forKey: CylNativeClient.tokenKey, in: tagged)
         guard let session else {
             return settle(call, .failure(CylNativeError(code: "network", message: "the client is closed")))
@@ -217,7 +216,7 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
     }
 
     /// followRedirects=false: libcurl hands the redirect to the session, which asks here. The 3xx answer is the result.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         lock.lock(); let call = tasks[task.taskIdentifier]; lock.unlock()
         guard let call, !followRedirects else { return completionHandler(request) }

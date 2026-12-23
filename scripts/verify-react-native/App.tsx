@@ -273,7 +273,8 @@ async function verify(): Promise<string> {
     } catch (error) {
       verdict = 'FAIL';
       const code = (error as {code?: string}).code;
-      detail = `${code ? `${code}: ` : ''}${(error as Error).message}`;
+      const prefix = code ? `${code}: ` : '';
+      detail = `${prefix}${(error as Error).message}`;
     }
     await CylCronet.request(`${base}/rn-case-${name}-${verdict}-${clean(detail)}-close`);
   }
