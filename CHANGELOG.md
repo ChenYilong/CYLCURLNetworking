@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android `CYLLocalProxy`: an exception on one connection closes that connection only. A socket closed before the second relay direction started crashed the app (`SocketException: Socket is closed`), as did an exception thrown by `resolver` or `listener`. 0.3.0 and earlier have this bug.
+  **[CN]** Android `CYLLocalProxy`：单个连接上的异常只关闭该连接。此前若套接字在第二个转发方向启动前已关闭，应用会崩溃（`SocketException: Socket is closed`），`resolver`、`listener` 抛出异常也会导致崩溃。0.3.0 及更早版本存在此问题。
 - The Claude plugin (`.claude-plugin/plugin.json`) and the skill carry the release version; a mirror tag must match it.
   插件与 skill 使用发布版本号，镜像标签必须一致。
 

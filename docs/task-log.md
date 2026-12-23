@@ -1,5 +1,12 @@
 # Task log
 
+## TODO (2026-12-24): Android CYLLocalProxy crashes the app on a closed socket
+
+- **Context:** branch `ChenYilong/localproxy-socket-crash` from `master` (d614282). Orca task `task_b2719e709147`. Reported by a consumer of the proxy 0.1.0: `FATAL EXCEPTION` on thread `CYLLocalProxy-18`, `java.net.SocketException: Socket is closed`.
+- **Prompt (verbatim) / 原文:** "Required: an exception on one connection ends only that connection, never the app. First check whether current master already fixes it. If not, fix it on a new branch with a test that fails first: close the client socket while handle is working on it. Check the other per-connection paths for the same hole, and the iOS/HarmonyOS counterparts only to report (no iOS changes). Open a PR against master (Commitizen commits, English); you own it until it is ready to merge. Do not merge and do not publish a release."
+- **Prompt (中文):** 单个连接上的异常只能结束该连接，不能让应用崩溃。先确认 master 是否已修复；否则在新分支上先写失败的测试再修复；检查其他连接路径；iOS 与鸿蒙只汇报；向 master 提 PR，不合并、不发布。
+- **Rubric:** 100 = a test reproduces the crash and passes after the fix, every per-connection path of the Android proxy is closed against it, all proxy unit tests pass, bilingual documents updated, PR open and ready to merge. 60 = fix and PR without a failing test.
+
 ## TODO (2026-12-18): HarmonyOS parity with the switchable-engine API (static code, owner verifies)
 
 - **Context:** branch `claude/harmonyos-parity-179755311026327` from `master` (4135ac9). No HarmonyOS pull request existed; the owner asked to open one. Linux machine: no DevEco Studio, no HarmonyOS SDK or emulator, so every line is written statically and marked unverified.
