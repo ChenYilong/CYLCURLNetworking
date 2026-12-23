@@ -40,9 +40,10 @@ CYLNetworkEngine.data(for: request) { data, status, error in }
 
 [EN] `ios/Sources/CYLCurl` is modified from EMASCurl (Alibaba Cloud, Apache-2.0): files and symbols renamed from EMAS to CYL,
 the CA file is read from the SwiftPM resource bundle, and the Objective-C sources are ported to Swift. License: `ios/Sources/CYLCurl/LICENSE-EMASCurl`. The prebuilt
-`libcurl-HTTP2.xcframework` contains curl and nghttp2 (`third-party-licenses/`).
+`libcurl-HTTP2.xcframework` contains curl, nghttp2 and EMASCurl's Secure Transport backend ported to that curl
+(`scripts/libcurl-sectransp.patch`; licenses in `third-party-licenses/`).
 [CN] `ios/Sources/CYLCurl` 修改自阿里云 EMASCurl（Apache-2.0）：文件与符号由 EMAS 改名为 CYL，CA 文件改为从 SwiftPM 资源包读取，Objective-C 源码已移植为 Swift。
-预编译的 `libcurl-HTTP2.xcframework` 含 curl 与 nghttp2。
+预编译的 `libcurl-HTTP2.xcframework` 含 curl、nghttp2，以及移植到该版本 curl 的 EMASCurl Secure Transport 后端（`scripts/libcurl-sectransp.patch`，许可证见 `third-party-licenses/`）。
 
 ## Swift port / Swift 移植
 
@@ -59,7 +60,7 @@ the CA file is read from the SwiftPM resource bundle, and the Objective-C source
 
 - [x] libcurl: one GET to `https://example.com` returned status 200 on an iOS 27.2 simulator (2026-12-17). / libcurl 在模拟器上请求返回 200。
 - [x] Cronet through `CYLNetworkEngine`: one request with a `dnsResolver` returned 200 from a local TLS server on an iOS 26.1 simulator (2026-12-17). / Cronet 经统一入口请求返回 200。
-- [x] `libcurl.a` rebuilt from source with `scripts/build-libcurl.sh` (curl 8.17.0, nghttp2, Secure Transport): no local paths, same symbols as the old file. / 已从源码重新编译，不含本地路径。
+- [x] `libcurl.a` rebuilt from source with `scripts/build-libcurl.sh` (curl 8.24.0, nghttp2, Secure Transport): no local paths. curl removed NTLM, so this build has none. / 已从源码编译 curl 8.24.0，不含本地路径；curl 已移除 NTLM，本构建不再支持。
 - [x] Squash-merged (#19), so the old binary is not in `master`. / 已 squash 合并，旧二进制不在 `master` 中。
 - [ ] `CYLCURLNetworking` (the Alamofire-like API) still always uses Cronet. / 上层 API 仍固定使用 Cronet。
 - [x] Host mapping (HTTPDNS) in `CYLNetworkEngine`: `CYLNetworkEngineConfiguration.dnsResolver` (libcurl: `CURLOPT_RESOLVE`; Cronet: a `resolve` header per request). / 统一入口已支持 HTTPDNS。
