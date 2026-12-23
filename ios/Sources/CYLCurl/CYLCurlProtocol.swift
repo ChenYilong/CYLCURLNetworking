@@ -712,6 +712,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         populateRequestHeader(easyHandle)
         populateRequestBody(easyHandle)
+        // Set once the list is complete: libcurl 8.24.0 copies it here, and the body setup appends `Expect:` to it.
+        cylcurl_easy_setopt_slist(easyHandle, CURLOPT_HTTPHEADER, requestHeaderFields)
 
         if let error = configEasyHandle(easyHandle) {
             cylLogError("EC-Protocol", "Failed to configure easy handle: \(error.localizedDescription)")
@@ -723,7 +725,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
-        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle) { succeed, error, metrics in
+        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -1243,8 +1245,6 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 }
             }
         }
-
-        cylcurl_easy_setopt_slist(easyHandle, CURLOPT_HTTPHEADER, requestHeaderFields)
     }
 
     private func populateRequestBody(_ easyHandle: UnsafeMutableRawPointer) {
@@ -1459,10 +1459,6 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 为了线程安全，设置NOSIGNAL
         cylcurl_easy_setopt_long(easyHandle, CURLOPT_NOSIGNAL, 1)
-        // libcurl's threaded resolver: curl_easy_cleanup waits for a resolver thread whose lookup is still running, which
-        // would stop the single network thread (and every transfer) for as long as the lookup hangs. With QUICK_EXIT it
-        // detaches that thread, which frees its own data when the lookup returns (lib/asyn-thrdd.c, async_thrdd_destroy).
-        cylcurl_easy_setopt_long(easyHandle, CURLOPT_QUICK_EXIT, 1)
         // Only http and https, for the request and for every redirect: a server must not send the client to file:, gopher:,
         // dict: or another protocol the library was built with.
         cylcurl_easy_setopt_string(easyHandle, CURLOPT_PROTOCOLS_STR, "http,https")
