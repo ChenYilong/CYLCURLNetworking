@@ -6,7 +6,7 @@
 #        (needs cmake, make, perl; the work dir is emptied)
 set -euo pipefail
 
-CURL_REF=400fffa90f30c7a2dc762fa33009d24851bd2016     # curl 8.17.0
+CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe     # curl 8.24.0 (tag curl-8_24_0)
 NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
 OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
 ABIS="arm64-v8a x86_64"
@@ -17,6 +17,7 @@ ndk="${OHOS_NDK_HOME:?set OHOS_NDK_HOME}"
 [[ -f "$ndk/build/cmake/ohos.toolchain.cmake" ]] || { echo "no ohos.toolchain.cmake in $ndk/build/cmake" >&2; exit 2; }
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
+work_logical="$(cd "$1" && pwd)" # the same folder through a symlink, for example /tmp for /private/tmp on macOS
 rm -rf "$work/curl" "$work/nghttp2" "$work/openssl" "$work"/openssl-* "$work/out"
 llvm="$ndk/llvm/bin"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
@@ -47,7 +48,8 @@ for abi in $ABIS; do
     esac
     out="$work/out/$abi"
     log="$work/build-$abi.log"
-    flags="-ffile-prefix-map=$work_native=. -ffile-prefix-map=$ndk_native=ndk -ffunction-sections -fdata-sections"
+    flags="-ffile-prefix-map=$work=. -ffile-prefix-map=$work_logical=. -ffile-prefix-map=$work_native=."
+    flags+=" -ffile-prefix-map=$ndk=ndk -ffile-prefix-map=$ndk_native=ndk -ffunction-sections -fdata-sections"
 
     # OpenSSL builds in its source folder: copy it per ABI. Its install folders are compiled in, so it is configured
     # for a neutral /cyl-openssl and installed through DESTDIR; it compiles relative paths, so no prefix map.
@@ -92,7 +94,9 @@ for abi in $ABIS; do
     "$llvm/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
     # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
     printable=$("$llvm/llvm-strings" "$out/lib/libcylcurl.so")
-    if grep -E "$work|$ndk|$work_native|$ndk_native|/Users/|/home/|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl" <<< "$printable"; then
+    paths="$work|$work_logical|$work_native|$ndk|$ndk_native|/Users/|/home/|/tmp/|/private/"
+    paths+="|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl"
+    if grep -E "$paths" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
         exit 1
     fi
@@ -109,5 +113,12 @@ cp -R "$work/out/$first/include/curl" "$dest/include/"
 for abi in $ABIS; do
     mkdir -p "$dest/$abi"
     cp "$work/out/$abi/lib/libcylcurl.so" "$dest/$abi/"
+done
+# The licence texts of what is linked into the library, from the sources just built: next to the binaries and in the HAR.
+for licences in "$dest/licenses" "$repo/packages/harmonyos/cyl_curl/third-party-licenses"; do
+    mkdir -p "$licences"
+    cp "$work/curl/COPYING" "$licences/curl-COPYING"
+    cp "$work/nghttp2/COPYING" "$licences/nghttp2-COPYING"
+    cp "$work/openssl/LICENSE.txt" "$licences/openssl-LICENSE.txt"
 done
 echo "written: Binaries/harmonyos/libcurl"

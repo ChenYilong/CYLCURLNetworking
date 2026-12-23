@@ -3,9 +3,10 @@
 # Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). Same curl and nghttp2 as build-libcurl.sh (iOS).
 # Env ABIS (a subset, for example ABIS=x86) rebuilds only those ABIs and leaves the other binaries untouched.
 # Usage: ANDROID_NDK_HOME=<NDK r27+> scripts/build-libcurl-android.sh <work dir>   (needs cmake, make, perl; the work dir is emptied)
+# On Windows (Git Bash) it also needs the workarounds listed in docs/Network-Engines-Android.md.
 set -euo pipefail
 
-CURL_REF=400fffa90f30c7a2dc762fa33009d24851bd2016     # curl 8.17.0
+CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe     # curl 8.24.0 (tag curl-8_24_0)
 NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
 OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
 NGHTTP3_REF=f6368f1b7a43e6884c8a66fbd03058fcbab62350   # nghttp3 1.20.0 (unless HTTP3=0)
@@ -19,10 +20,17 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 ndk="${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME}"
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
+work_logical="$(cd "$1" && pwd)" # the same folder through a symlink, for example /tmp for /private/tmp on macOS
 rm -rf "$work/curl" "$work/nghttp2" "$work/openssl" "$work"/openssl-* "$work/out"
 toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
 [[ -d "$toolchain" ]] || toolchain="$ndk/toolchains/llvm/prebuilt/darwin-x86_64"
-jobs=$(getconf _NPROCESSORS_ONLN)
+[[ -d "$toolchain" ]] || toolchain="$ndk/toolchains/llvm/prebuilt/windows-x86_64"
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
+# The compiler records paths as it is given them: on Windows (Git Bash) that is C:/..., not /c/...
+work_native=$work ndk_native=$ndk
+if command -v cygpath > /dev/null; then work_native=$(cygpath -m "$work") ndk_native=$(cygpath -m "$ndk"); fi
+# Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR="
 
 fetch() { # <name> <url> <commit>
     local name=$1 url=$2 commit=$3
@@ -50,7 +58,8 @@ for abi in $ABIS; do
     esac
     out="$work/out/$abi"
     log="$work/build-$abi.log"
-    flags="-ffile-prefix-map=$work=. -ffile-prefix-map=$ndk=ndk -ffunction-sections -fdata-sections"
+    flags="-ffile-prefix-map=$work=. -ffile-prefix-map=$work_logical=. -ffile-prefix-map=$work_native=."
+    flags+=" -ffile-prefix-map=$ndk=ndk -ffile-prefix-map=$ndk_native=ndk -ffunction-sections -fdata-sections"
 
     # OpenSSL builds in its source folder: copy it per ABI. Its install folders are compiled in, so it is configured
     # for a neutral /cyl-openssl and installed through DESTDIR; it compiles relative paths, so no prefix map.
@@ -98,7 +107,7 @@ for abi in $ABIS; do
         -DCURL_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF \
         -DCURL_USE_OPENSSL=ON -DOPENSSL_INCLUDE_DIR="$ssl/include" \
         -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.a" \
-        -DUSE_NGHTTP2=ON -DNGHTTP2_INCLUDE_DIR="$out/include" -DNGHTTP2_LIBRARY="$out/lib/libnghttp2.a" "${h3[@]}" \
+        -DUSE_NGHTTP2=ON -DNGHTTP2_INCLUDE_DIR="$out/include" -DNGHTTP2_LIBRARY="$out/lib/libnghttp2.a" ${h3[@]+"${h3[@]}"} \
         -DCURL_CA_BUNDLE=none -DCURL_CA_PATH=none \
         -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,-z,max-page-size=16384" >> "$log"
     grep -q 'Protocols:.*https' "$log" || { echo "curl configured without TLS ($abi)" >&2; exit 1; }
@@ -106,7 +115,11 @@ for abi in $ABIS; do
     if [[ "$HTTP3" = 1 ]]; then grep -q 'Features:.*HTTP3' "$log" || { echo "curl configured without HTTP/3 ($abi)" >&2; exit 1; }; fi
     cmake --build "$out/build-curl" --target install -j"$jobs" >> "$log"
     "$toolchain/bin/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
-    if strings "$out/lib/libcylcurl.so" | grep -E "$work|$ndk|/Users/|/home/"; then
+    # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
+    printable=$("$toolchain/bin/llvm-strings" "$out/lib/libcylcurl.so")
+    paths="$work|$work_logical|$work_native|$ndk|$ndk_native|/Users/|/home/|/tmp/|/private/"
+    paths+="|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl"
+    if grep -E "$paths" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
         exit 1
     fi
