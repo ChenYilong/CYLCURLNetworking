@@ -287,6 +287,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var heldEnd: (succeed: Bool, error: NSError?)?  // client thread only: the transfer ended before it was decided
     private var followedHop: CYLCurlProtocol?          // client thread only: the hop that follows this one inside the protocol
     private var redirectDepth = 0
+    // network thread only: a `Location` that libcurl followed had a user or password
+    private var redirectCarriedCredentials = false
     // The request body as far as it was read (network thread only), for `seekBody`.
     private var bodyReplay = Data()
     private var bodyPosition = 0
@@ -794,7 +796,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 如果请求成功且状态码可缓存，则尝试缓存响应（仅在内存中曾经缓冲成功时）
+        // libcurl leaves user and password out of the effective URL, which is the cache key after a redirect: an answer
+        // that was fetched with them would be given to a request without them.
+        let answersCredentials = redirectCount > 0 && (redirectCarriedCredentials || hasUserInfo(frozenRequest.url))
+
         if succeed,
+           !answersCredentials,
            isPotentiallyCacheableStatusCode(currentResponse.statusCode),
            cacheUsable,
            let data = receivedResponseData,
@@ -1544,6 +1551,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
     }
 
+    private func hasUserInfo(_ url: URL?) -> Bool {
+        url?.user != nil || url?.password != nil
+    }
+
     /// Scheme, host (as written, case aside) and effective port (80 or 443 when the URL names none). libcurl compares the
     /// same three, after it has shortened an IPv6 literal.
     private func isSameOrigin(_ first: URL?, _ second: URL?) -> Bool {
@@ -1875,6 +1886,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }?.value.trimmingCharacters(in: .whitespaces)
         // libcurl follows any 3xx that has a Location with a value; an empty one is no Location, and the 3xx is the response.
         if let location, !location.isEmpty, followsRedirectsItself, (300..<400).contains(statusCode) {
+            redirectCarriedCredentials = redirectCarriedCredentials || hasUserInfo(redirectTarget(location, relativeTo: url))
             currentResponse.reset()
             return
         }

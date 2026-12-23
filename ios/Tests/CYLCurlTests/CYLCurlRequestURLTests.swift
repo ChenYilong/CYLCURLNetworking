@@ -55,6 +55,41 @@ final class CYLCurlRequestURLTests: XCTestCase {
         try redirectToAnotherPort(method: "PATCH")
     }
 
+    /// Only the scheme differs (same host and port): the protocol drops the caller's Host header. The app's delegate sees
+    /// the request the protocol made and refuses it, so no https server is needed.
+    func testHostHeaderStaysBehindWhenOnlyTheSchemeChanges() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let port = Fixtures.httpbin.port ?? 8080
+        func hostAfterRedirect(to scheme: String) throws -> String? {
+            final class Refuse: NSObject, URLSessionTaskDelegate {
+                nonisolated(unsafe) var proposed: URLRequest?
+                func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
+                                newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+                    proposed = request
+                    completionHandler(nil)
+                }
+            }
+            let configuration = CYLCurlConfiguration.defaultConfiguration()
+            configuration.cacheEnabled = false
+            configuration.enableBuiltInRedirection = false
+            let session = URLSessionConfiguration.ephemeral
+            CYLCurlProtocol.install(into: session, with: configuration)
+            var request = URLRequest(url: URL(string: "http://localhost:\(port)/location?code=302&to=\(scheme)://localhost:\(port)/x")!)
+            request.setValue("named.cyl.test", forHTTPHeaderField: "Host")
+            let delegate = Refuse()
+            let done = expectation(description: scheme)
+            let client = URLSession(configuration: session, delegate: delegate, delegateQueue: nil)
+            client.dataTask(with: request) { _, _, _ in done.fulfill() }.resume()
+            client.finishTasksAndInvalidate()
+            wait(for: [done], timeout: 30)
+            let proposed = try XCTUnwrap(delegate.proposed, "no redirect to \(scheme)")
+            XCTAssertEqual(proposed.url?.scheme, scheme)
+            return proposed.value(forHTTPHeaderField: "Host")
+        }
+        XCTAssertEqual(try hostAfterRedirect(to: "http"), "named.cyl.test", "same origin: the header goes on")
+        XCTAssertNil(try hostAfterRedirect(to: "https"))
+    }
+
     /// libcurl refuses the port: it has no URL of its own to report.
     func testARefusedURLIsNamedInTheError() {
         let url = "http://127.0.0.1:99999/x"

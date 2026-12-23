@@ -599,3 +599,11 @@
 - **Rubric:** 100 = points 1, 2, 5 and 8 fail on the old state and pass after; `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; texts true in both languages.
 - **Done / 完成:** see the comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): score gap of pull request 30 (502f366, target 90)
+
+- **Prompt (summary) / 摘要:** Merge `cd38b51` of pull request 29; keep 32 idle connections; do not cache a redirected answer fetched with a password; build stop for the pin on every hop; cancel, Host scheme, wrong name and expired certificate tests; proof that the older tests fail without their fix; texts.
+- **Rubric:** 100 = new tests for points 1, 2 and 5 fail without the fix and pass with it; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; one push, one comment.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).

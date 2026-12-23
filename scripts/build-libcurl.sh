@@ -27,12 +27,16 @@ fetch() { # <name> <url> <commit>
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 git -C "$work/curl" apply "$repo/scripts/libcurl-sectransp.patch"
-# Two behaviours this library needs and upstream does not have; a port of the patch must not lose them.
+# Three behaviours this library needs and upstream does not have; a port of the patch must not lose them.
 grep -q 'Curl_is_ipv4addr(item->hostname)' "$work/curl/lib/vdns/asyn-thrdd.c" \
     && grep -q 'queries |= (uint8_t)(async->dns_queries & CURL_DNSQ_A)' "$work/curl/lib/vdns/asyn-thrdd.c" \
     || { echo "the patched curl lacks the AF_UNSPEC lookup of IPv4 literals (NAT64)" >&2; exit 1; }
 grep -q 'STRING_SSL_PINNEDPUBLICKEY_PROXY' "$work/curl/lib/vtls/sectransp.c" \
     || { echo "the patched curl lacks the separate pin of an HTTPS proxy" >&2; exit 1; }
+# Upstream sets the pin for the first origin only (the statement is split over two lines) and clears it for the others.
+! grep -q 'ssl_origin->pinned_key = NULL' "$work/curl/lib/vtls/vtls_config.c" \
+    && grep -q 'ssl_origin->pinned_key = ssl_easy_steal(data, STRING_SSL_PINNEDPUBLICKEY);' "$work/curl/lib/vtls/vtls_config.c" \
+    || { echo "the patched curl lacks the pin on every redirect hop" >&2; exit 1; }
 
 for slice in iphoneos:arm64 iphonesimulator:arm64 iphonesimulator:x86_64; do
     sdk=${slice%:*}; arch=${slice#*:}

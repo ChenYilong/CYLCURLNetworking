@@ -24,13 +24,16 @@ mkdir "$work/b"
 # stays untrusted, so the tests of a custom CA still mean something.
 mkdir "$work/proxy"
 (cd "$work/proxy" && CYL_ROOT_CN="CYL verify proxy root" "$here/make-cert.sh")
+mkdir "$work/expired"
+cp "$work/expired.pem" "$work/expired/leaf.pem"
+cp "$work/leaf.key" "$work/expired/leaf.key"
 xcrun simctl keychain "$udid" add-root-cert "$work/proxy/ca.pem"
 
 python3 -I "$here/httpbin.py" "$port" &
 server=$!
 python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/server.log" &
 tls=$!
-python3 -I "$here/pin_servers.py" "$work" "$work/b" "$work/proxy" > "$work/pin-server.log" &
+python3 -I "$here/pin_servers.py" "$work" "$work/b" "$work/proxy" "$work/expired" > "$work/pin-server.log" &
 pins=$!
 node "$here/h2_server.js" < <(cat "$work/leaf.pem" "$work/leaf.key") > "$work/h2-server.log" &
 h2=$!

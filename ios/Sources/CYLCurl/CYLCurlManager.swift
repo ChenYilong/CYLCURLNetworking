@@ -166,6 +166,9 @@ final class CYLCurlManager: @unchecked Sendable {
         // and a hanging lookup keeps its thread until getaddrinfo returns, also after its request is cancelled: ten
         // such requests, even to one host, would stop every other host from resolving. With 64 it takes 32.
         cylcurl_multi_setopt_long(multi, CURLMOPT_RESOLVE_THREADS_MAX, 64)
+        // Idle connections kept for reuse. Without it libcurl 8.24.0 keeps two per running transfer and closes others that
+        // were idle for a second, so an app that asks three hosts in turn connects anew each time.
+        cylcurl_multi_setopt_long(multi, CURLMOPT_MAXCONNECTS, 32)
 
         // cookie手动管理，所以这里不共享
         // 如果有需求，需要做实例隔离，整个架构要重新设计

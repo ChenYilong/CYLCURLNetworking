@@ -1,6 +1,6 @@
-"""Keep-alive TLS servers for CYLCurlPinRedirectTests. Run by unit.sh. usage: pin_servers.py <dir A> <dir B> <proxy dir>
+"""Keep-alive TLS servers for CYLCurlPinRedirectTests. Run by unit.sh. usage: pin_servers.py <dir A> <dir B> <proxy dir> <expired dir>
 19449 is an https:// CONNECT proxy with the key in <proxy dir>; its tunnels go to 127.0.0.1.
-Ports 19443 and 19447 use A's key; 19445 and 19446 use B's (another key, same root). /to/<host:port> redirects there."""
+Ports 19443 and 19447 use A's key; 19445 and 19446 use B's (another key, same root). 19444 has the expired certificate. /to/<host:port> redirects there."""
 import select, socket, ssl, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -47,7 +47,7 @@ class Proxy(BaseHTTPRequestHandler):
         pass  # no access log on stderr: do_CONNECT prints what it tunnels
 
 servers = []  # every port is bound before the first thread starts: a taken one ends the process, so unit.sh notices
-for port, folder in ((19443, sys.argv[1]), (19445, sys.argv[2]), (19446, sys.argv[2]), (19447, sys.argv[1])):
+for port, folder in ((19443, sys.argv[1]), (19445, sys.argv[2]), (19446, sys.argv[2]), (19447, sys.argv[1]), (19444, sys.argv[4])):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(folder + "/leaf.pem", folder + "/leaf.key")
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
