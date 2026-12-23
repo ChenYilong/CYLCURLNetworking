@@ -2,4 +2,3 @@ node_modules/
 lib/
 android/build/
 android/.gradle/
-package-lock.json
