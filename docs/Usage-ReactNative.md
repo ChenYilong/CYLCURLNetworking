@@ -26,10 +26,10 @@ console.log(r.status, r.bodyBase64);
   is only a marker: React Native's CLI needs the file to find the iOS code.
 - 原生模块未链接时抛错，重新构建 App。 / An unlinked module throws; rebuild the app.
 
-## OkHttp 风格客户端 / OkHttp-style client (iOS unverified)
+## OkHttp 风格客户端 / OkHttp-style client
 
-与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。Android 已在模拟器上跑通（React Native 0.89.1），17 个 JS 测试通过；**iOS 桥没有编译过**。
-Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. Android ran on an emulator (React Native 0.89.1) and 17 JS tests pass; **the iOS bridge was never compiled.**
+与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。Android 已在模拟器上跑通，17 个 JS 测试通过；iOS 桥在模拟器 SDK 上编译通过，**新客户端没有在 iOS 上发过请求**。
+Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. Android ran on an emulator and 17 JS tests pass; the iOS bridge builds for the simulator, **but the new client has sent no request on iOS.**
 
 ```ts
 import { createClient } from 'cyl-curl-networking-react-native';

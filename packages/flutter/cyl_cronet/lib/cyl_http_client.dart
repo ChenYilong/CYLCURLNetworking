@@ -1,6 +1,6 @@
 /// The OkHttp-style client with a switchable engine for Flutter.
 ///
-/// UNVERIFIED: written without running Dart or Flutter; the native sides are not compiled. Same shape as
+/// Same shape as
 /// `CYLHttpClient` on Android, `CylHttpClient` on HarmonyOS and `createClient` in React Native. The `CylCronet` API in
 /// `cyl_cronet.dart` is unchanged.
 library;

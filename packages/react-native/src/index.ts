@@ -80,7 +80,7 @@ const CylCronet = {
 
 export default CylCronet;
 
-// The OkHttp-style client with a switchable engine (unverified, additive: nothing above changed).
+// The OkHttp-style client with a switchable engine (additive: nothing above changed).
 export * from './client';
 
 /** A client over the native module `CylHttpClient` (Android: Gradle property `cylEnginesVersion`; iOS: the package trait). */

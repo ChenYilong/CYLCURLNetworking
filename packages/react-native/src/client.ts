@@ -1,6 +1,6 @@
 /**
- * The OkHttp-style client for React Native (UNVERIFIED: written without running on a device; the pure-TypeScript part
- * is tested with a fake transport, the native bridges are not compiled).
+ * The OkHttp-style client for React Native. This TypeScript part is tested with a fake transport; the native bridges
+ * are in android/src/engines and ios/Engines.
  *
  * Same shape as `CYLHttpClient` on Android and `CylHttpClient` on HarmonyOS: a client holds the engine and the
  * settings, `newCall(request)` returns a call that runs once and can be cancelled. The existing `CylCronet` API

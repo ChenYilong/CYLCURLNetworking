@@ -1,5 +1,5 @@
 /**
- * The OkHttp-style client for WeChat mini programs (UNVERIFIED: tested against a mocked `wx` only, never run in WeChat).
+ * The OkHttp-style client for WeChat mini programs (tested against a mocked `wx` only, never run in WeChat).
  *
  * Same shape as `CYLHttpClient` on Android and `CylHttpClient` on HarmonyOS, over `wx.request`:
  *  - there is one engine, `wx.request`; `engine` may be 'default' or 'wx'. 'okhttp', 'libcurl' and 'cronet' throw `unsupported`

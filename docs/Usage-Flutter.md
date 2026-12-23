@@ -17,10 +17,10 @@ await CylCronet.setHostMappings({'api.example.com': '203.0.113.11'});
 - iOS 和 Android 上未 `start` 就请求都返回 `not_started`。 / Both return that code for a request before `start`.
 - iOS 依赖 Flutter 的 SPM 集成：`flutter config --enable-swift-package-manager`。 / iOS needs Flutter's SPM support.
 
-## OkHttp 风格客户端 / OkHttp-style client (iOS unverified)
+## OkHttp 风格客户端 / OkHttp-style client
 
-与 Android、HarmonyOS 同形；新增、不改 `CylCronet`。14 个 Dart 测试通过，Android 已在模拟器上跑通；**iOS 部分没有编译过**。
-Same shape as Android and HarmonyOS; additive, `CylCronet` is unchanged. 14 Dart tests pass and Android ran on an emulator; **the iOS part was never compiled.**
+与 Android、HarmonyOS 同形；新增、不改 `CylCronet`。14 个 Dart 测试通过，Android 已在模拟器上跑通；iOS 部分在模拟器 SDK 上编译通过，**新客户端没有在 iOS 上发过请求**。
+Same shape as Android and HarmonyOS; additive, `CylCronet` is unchanged. 14 Dart tests pass and Android ran on an emulator; the iOS part builds for the simulator, **but the new client has sent no request on iOS.**
 
 ```dart
 final client = CylHttpClient(const CylClientOptions(

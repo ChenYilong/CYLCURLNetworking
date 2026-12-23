@@ -38,7 +38,7 @@ def safeExtGet(prop, fallback) {
     rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
 }
 
-// Optional, UNVERIFIED: the OkHttp-style client with switchable engines (NativeModules.CylHttpClient). Set
+// Optional: the OkHttp-style client with switchable engines (NativeModules.CylHttpClient). Set
 // -PcylEnginesVersion=<version> in the app, once `cyl-curl-networking` and its engines are released (or published to
 // mavenLocal from android/ in the CYLCURLNetworking repository). Without it nothing below is compiled.
 def cylEnginesVersion = project.findProperty("cylEnginesVersion")

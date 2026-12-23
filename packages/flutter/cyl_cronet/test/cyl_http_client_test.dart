@@ -1,4 +1,4 @@
-// UNVERIFIED: written without running Dart. Runs with `flutter test` against a fake transport.
+// Runs with `flutter test` against a fake transport.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
