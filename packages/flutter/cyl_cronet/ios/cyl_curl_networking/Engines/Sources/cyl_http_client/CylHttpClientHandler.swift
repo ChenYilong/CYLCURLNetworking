@@ -1,4 +1,4 @@
-// The `cyl_http_client` channel of CylHttpClient (lib/cyl_http_client.dart) on iOS. The work is in CylNativeClient.swift.
+// The `cyl_http_client` channel of CylHttpClient (lib/cyl_http_client.dart) on iOS. The work is in CylNativeClient.swift (ios/Sources/CYLBridgeClient of the library).
 // Built only when the environment variable CYL_NETWORKING_ENGINES is `libcurl` or `cronet` (see Package.swift);
 // CylCronetPlugin.register then calls `CylHttpClientHandler.register(with:)`.
 // Run on an iOS simulator with both traits by scripts/verify-flutter/run.sh.
@@ -8,7 +8,7 @@
 // request), so any number of clients can exist, also after CylCronet.start and after a hot restart.
 // Limits: Cronet needs CylCronet.start() first (`not_started`), always follows redirects (`unsupported` with
 // followRedirects=false), has no connect timeout and reports no protocol (empty).
-import CYLNetworkEngine
+@_spi(CylBridge) import CYLBridgeClient
 import Flutter
 import Foundation
 

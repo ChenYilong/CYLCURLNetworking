@@ -1,4 +1,5 @@
-// The native side of one CylHttpClient on iOS (React Native and Flutter carry the same file, the bridges differ).
+// The native side of one CylHttpClient on iOS, shared by the React Native and Flutter bridges (packages/). It is not
+// library API: everything public here is `@_spi(CylBridge)`, so only `@_spi(CylBridge) import CYLBridgeClient` sees it.
 //
 // One client holds its own settings and nothing global changes:
 //  - libcurl: its own `URLSession`, made with `CYLNetworkEngine.current.install(into:configuration:)`. The host mappings,
@@ -15,23 +16,23 @@ import CYLNetworkEngine
 import Foundation
 
 /// An error with one of the codes of `CylErrorCode`.
-struct CylNativeError: Error {
-    let code: String
-    let message: String
+@_spi(CylBridge) public struct CylNativeError: Error {
+    public let code: String
+    public let message: String
 }
 
-struct CylNativeResponse {
-    let code: Int
-    let message: String
-    let url: String
-    let proto: String
-    let engine: String
-    let headers: [[String]]
-    let body: Data
+@_spi(CylBridge) public struct CylNativeResponse {
+    public let code: Int
+    public let message: String
+    public let url: String
+    public let proto: String
+    public let engine: String
+    public let headers: [[String]]
+    public let body: Data
 }
 
-final class CylNativeClient: NSObject, URLSessionTaskDelegate {
-    typealias Completion = (Result<CylNativeResponse, CylNativeError>) -> Void
+@_spi(CylBridge) public final class CylNativeClient: NSObject, URLSessionTaskDelegate {
+    public typealias Completion = (Result<CylNativeResponse, CylNativeError>) -> Void
 
     private final class Resolver: CYLNetworkDNSResolving {
         let mappings: [String: String]
@@ -69,7 +70,7 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
     private var nextToken = 1
 
     /// Throws `unsupported` for an engine this build does not have, or a setting it cannot honour.
-    init(config: [String: Any]) throws {
+    public init(config: [String: Any]) throws {
         let current = CYLNetworkEngine.name.lowercased()   // "libcurl" or "cronet"; "urlsession" without a trait
         let engine = (config["engine"] as? String ?? "default").lowercased()
         guard current == "libcurl" || current == "cronet", engine == "default" || engine == current else {
@@ -108,7 +109,7 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
 
     // MARK: calls
 
-    func execute(callId: Int, url: String, method: String, headers: [[String]], body: Data?, completion: @escaping Completion) {
+    public func execute(callId: Int, url: String, method: String, headers: [[String]], body: Data?, completion: @escaping Completion) {
         guard let target = URL(string: url) else {
             return completion(.failure(CylNativeError(code: "invalid_argument", message: "bad url")))
         }
@@ -126,7 +127,7 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
     }
 
     /// Stops the transfer of a call; the call settles as `canceled`. Unknown IDs (finished, or another client's) are ignored.
-    func cancel(callId: Int) {
+    public func cancel(callId: Int) {
         lock.lock()
         guard let call = calls[callId], !call.canceled else { lock.unlock(); return }
         call.canceled = true
@@ -142,10 +143,10 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
     }
 
     /// Calls already sent finish; then the session lets go of this client.
-    func close() { session?.finishTasksAndInvalidate() }
+    public func close() { session?.finishTasksAndInvalidate() }
 
     /// The module is going away (a React Native reload): stop everything.
-    func invalidate() { session?.invalidateAndCancel() }
+    public func invalidate() { session?.invalidateAndCancel() }
 
     private func settle(_ call: Call, _ result: Result<CylNativeResponse, CylNativeError>) {
         lock.lock()
@@ -216,7 +217,7 @@ final class CylNativeClient: NSObject, URLSessionTaskDelegate {
     }
 
     /// followRedirects=false: libcurl hands the redirect to the session, which asks here. The 3xx answer is the result.
-    func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    public func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         lock.lock(); let call = tasks[task.taskIdentifier]; lock.unlock()
         guard let call, !followRedirects else { return completionHandler(request) }

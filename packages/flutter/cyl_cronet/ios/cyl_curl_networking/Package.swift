@@ -46,8 +46,7 @@ let package = Package(
             name: "cyl_http_client",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
-                .product(name: "CYLCronet", package: "CYLCURLNetworking"),
-                .product(name: "CYLNetworkEngine", package: "CYLCURLNetworking"),
+                .product(name: "CYLBridgeClient", package: "CYLCURLNetworking"),
             ],
             path: "Engines/Sources/cyl_http_client",
             swiftSettings: [.swiftLanguageMode(.v5)]

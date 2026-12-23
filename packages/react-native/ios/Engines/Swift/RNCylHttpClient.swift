@@ -1,4 +1,4 @@
-// NativeModules.CylHttpClient on iOS, the bridge of createClient() in src/client.ts. The work is in CylNativeClient.swift.
+// NativeModules.CylHttpClient on iOS, the bridge of createClient() in src/client.ts. The work is in CylNativeClient.swift (ios/Sources/CYLBridgeClient of the library).
 // Built only when the environment variable CYL_NETWORKING_ENGINES is `libcurl` or `cronet` (see Package.swift).
 // Run on an iOS simulator with both traits by scripts/verify-react-native/run.sh.
 //
@@ -7,7 +7,7 @@
 // request), so any number of clients can exist, also after CylCronet.start and after a reload.
 // Limits: Cronet needs CylCronet.start() first (`not_started`), always follows redirects (`unsupported` with
 // followRedirects=false), has no connect timeout and reports no protocol (empty).
-import CYLNetworkEngine
+@_spi(CylBridge) import CYLBridgeClient
 import Foundation
 import React
 

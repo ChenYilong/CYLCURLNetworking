@@ -63,8 +63,7 @@ let package = Package(
         .target(
             name: "CylCurlNetworkingReactNativeEngines",
             dependencies: reactHeaders + [
-                .product(name: "CYLCronet", package: "CYLCURLNetworking"),
-                .product(name: "CYLNetworkEngine", package: "CYLCURLNetworking"),
+                .product(name: "CYLBridgeClient", package: "CYLCURLNetworking"),
             ],
             path: "Engines/Swift",
             swiftSettings: [.swiftLanguageMode(.v5)]

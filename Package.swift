@@ -15,6 +15,8 @@ let package = Package(
         .library(name: "CYLCronet", targets: ["CYLCronet"]),
         // Local CONNECT proxy for WKWebView HTTPDNS (iOS 17+ proxyConfigurations). No Cronet dependency.
         .library(name: "CYLLocalProxy", targets: ["CYLLocalProxy"]),
+        // Shared by the React Native and Flutter bridges in packages/; its API is @_spi(CylBridge), not library API.
+        .library(name: "CYLBridgeClient", targets: ["CYLBridgeClient"]),
     ],
     traits: [
         .default(enabledTraits: ["libcurl"]),
@@ -37,6 +39,7 @@ let package = Package(
         .binaryTarget(name: "Cronet", path: "Binaries/ios/Cronet.xcframework"),
         .target(name: "CYLCronet", dependencies: ["Cronet"], path: "ios/Sources/CYLCronet"),
         .target(name: "CYLLocalProxy", path: "ios/Sources/CYLLocalProxy"),
+        .target(name: "CYLBridgeClient", dependencies: ["CYLNetworkEngine", "CYLCronet"], path: "ios/Sources/CYLBridgeClient"),
         // Sends real requests (example.com, httpbin.org): needs network.
         .testTarget(name: "CYLCurlTests", dependencies: ["CYLNetworkEngine", "CYLCurl"], path: "ios/Tests/CYLCurlTests"),
         .testTarget(name: "CYLLocalProxyTests", dependencies: ["CYLLocalProxy"], path: "ios/Tests/CYLLocalProxyTests"),
