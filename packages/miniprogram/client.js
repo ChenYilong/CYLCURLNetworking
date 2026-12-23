@@ -41,42 +41,24 @@ function checkHostMappings(hostMappings) {
   return out;
 }
 
-/** UTF-8 in plain JavaScript: not every WeChat base library has TextDecoder. A lone surrogate becomes U+FFFD. */
+/** Not every WeChat base library has TextEncoder. A lone surrogate becomes U+FFFD. */
 function utf8Bytes(text) {
-  const out = [];
-  for (const ch of text) {
-    let c = ch.codePointAt(0);
-    if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
-    if (c < 0x80) out.push(c);
-    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
-    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-  }
-  return new Uint8Array(out);
+  const tokens = encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\ufffd')).match(/%..|[^%]/g) || [];
+  return Uint8Array.from(tokens, (t) => (t.length === 1 ? t.codePointAt(0) : Number.parseInt(t.slice(1), 16)));
 }
 
 /** Lenient: an invalid sequence becomes U+FFFD, a leading byte order mark is dropped. */
 function utf8Text(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let out = '';
-  let i = 0;
-  while (i < bytes.length) {
-    const b = bytes[i++];
-    let n = 0;
-    let c = b;
-    let min = 0;
-    if (b >= 0x80) {
-      if (b >= 0xc2 && b <= 0xdf) { n = 1; c = b & 31; min = 0x80; }
-      else if (b >= 0xe0 && b <= 0xef) { n = 2; c = b & 15; min = 0x800; }
-      else if (b >= 0xf0 && b <= 0xf4) { n = 3; c = b & 7; min = 0x10000; }
-      else { out += '\ufffd'; continue; }
-      let k = 0;
-      for (; k < n && (bytes[i] & 0xc0) === 0x80; k++) c = (c << 6) | (bytes[i++] & 63);
-      if (k < n || c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) c = 0xfffd;
+  const escaped = Array.from(new Uint8Array(buffer), (b) => `%${b.toString(16).padStart(2, '0')}`).join('');
+  // A run of ASCII, one multi-byte sequence, or one stray byte.
+  const text = escaped.replace(/(?:%[0-7].)+|%[c-f].(?:%[89ab].){1,3}|%../g, (part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return '\ufffd';
     }
-    out += String.fromCodePoint(c);
-  }
-  return out.startsWith('\ufeff') ? out.slice(1) : out;
+  });
+  return text.startsWith('\ufeff') ? text.slice(1) : text;
 }
 
 function headerLines(headers) {
@@ -95,6 +77,18 @@ function headerObject(lines) {
 }
 
 let warned = false;
+
+/** The checks of Android's `CYLRequest.Builder`, so a request fails the same way on every platform. */
+function checkRequest(request) {
+  const method = (request?.method || 'GET').toUpperCase();
+  const hasBody = request?.body !== undefined && request.body !== null;
+  let problem;
+  if (!/^https?:\/\//i.test(request?.url || '')) problem = `expected an http or https URL: ${request?.url}`;
+  else if (!/^[A-Z]+$/.test(method)) problem = `invalid method: ${method}`;
+  else if (hasBody && (method === 'GET' || method === 'HEAD')) problem = `method ${method} must not have a body`;
+  else if (!hasBody && ['POST', 'PUT', 'PATCH'].includes(method)) problem = `method ${method} must have a body`;
+  if (problem) throw new CylIOException('invalid_argument', problem);
+}
 
 class CylCall {
   constructor(client, request) {
@@ -120,7 +114,11 @@ class CylCall {
     return new Promise((resolve, reject) => {
       let timer = null;
       if (o.callTimeoutMs > 0) {
-        timer = setTimeout(() => { this._timedOut = true; this._task?.abort?.(); }, o.callTimeoutMs);
+        timer = setTimeout(() => {
+          this._timedOut = true;
+          this._task?.abort?.();
+          reject(new CylIOException('timeout', 'call timed out'));
+        }, o.callTimeoutMs);
       }
       const finish = () => { if (timer) clearTimeout(timer); };
       let body = r.body;
@@ -208,7 +206,7 @@ class CylHttpClient {
   get engine() { return this.options.engine; }
 
   newCall(request) {
-    if (!request?.url) throw new CylIOException('invalid_argument', 'url is required');
+    checkRequest(request);
     return new CylCall(this, request);
   }
 }

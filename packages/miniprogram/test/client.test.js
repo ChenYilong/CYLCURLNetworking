@@ -88,3 +88,18 @@ test('repeated request headers are joined, and binary text does not throw', asyn
   assert.deepStrictEqual(last.header, { A: '1, 2', Cookie: 'a=1; b=2' });
   assert.strictEqual(r.text(), '\ufffda');
 });
+
+test('request checks match Android', () => {
+  const client = new CylHttpClient();
+  for (const bad of [{ url: '' }, { url: 'ftp://a.test/' }, { url: 'https://a.test/', body: 'x' }, { url: 'https://a.test/', method: 'post' }]) {
+    assert.throws(() => client.newCall(bad), (e) => e.code === 'invalid_argument', JSON.stringify(bad));
+  }
+});
+
+test('utf-8 body and text round trip', async () => {
+  const s = 'a%20 h\u00e9 \u2713 \u{1F600}';
+  behaviour = { success: { statusCode: 200, header: {}, data: buf(s) } };
+  const r = await new CylHttpClient().newCall({ url: 'https://a.test/', method: 'POST', body: s + '\ud800' }).execute();
+  assert.deepStrictEqual(Buffer.from(last.data), Buffer.from(s + '\ud800'));
+  assert.strictEqual(r.text(), s);
+});

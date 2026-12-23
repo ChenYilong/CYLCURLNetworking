@@ -143,3 +143,20 @@ test('a failed newClient is retried, and close after a failure does nothing', as
   await assert.rejects(() => bad.newCall({ url: 'https://a.test/' }).execute());
   await bad.close();
 });
+
+test('request checks match Android', () => {
+  const client = new CylHttpClient(fake(ok()));
+  for (const bad of [{ url: '' }, { url: 'ftp://a.test/' }, { url: 'https://a.test/', method: 'G T' }, { url: 'https://a.test/', body: 'x' },
+    { url: 'https://a.test/', method: 'head', body: 'x' }, { url: 'https://a.test/', method: 'post' }, { url: 'https://a.test/', method: 'PATCH' }]) {
+    assert.throws(() => client.newCall(bad), (e) => e.code === 'invalid_argument', JSON.stringify(bad));
+  }
+  client.newCall({ url: 'HTTP://a.test/', method: 'delete' });
+  client.newCall({ url: 'https://a.test/', method: 'POST', body: '' });
+});
+
+test('callTimeout rejects even when the native side never settles', async () => {
+  const t = fake(() => new Promise(() => {}));
+  const call = new CylHttpClient(t, { callTimeoutMs: 10 }).newCall({ url: 'https://a.test/' });
+  await assert.rejects(() => call.execute(), (e) => e.code === 'timeout');
+  assert.ok(t.calls.some((c) => c[0] === 'cancel'));
+});

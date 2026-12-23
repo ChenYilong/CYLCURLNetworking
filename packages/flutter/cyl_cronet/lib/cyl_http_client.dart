@@ -223,6 +223,23 @@ Map<String, String> checkHostMappings(Map<String, String> hostMappings) {
   return out;
 }
 
+/// The checks of Android's `CYLRequest.Builder`, so a request fails the same way on every platform.
+void checkRequest(CylRequest request) {
+  final method = request.method.toUpperCase();
+  final hasBody = request.body != null;
+  String? problem;
+  if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(request.url)) {
+    problem = 'expected an http or https URL: ${request.url}';
+  } else if (!RegExp(r'^[A-Z]+$').hasMatch(method)) {
+    problem = 'invalid method: $method';
+  } else if (hasBody && (method == 'GET' || method == 'HEAD')) {
+    problem = 'method $method must not have a body';
+  } else if (!hasBody && const ['POST', 'PUT', 'PATCH'].contains(method)) {
+    problem = 'method $method must have a body';
+  }
+  if (problem != null) throw CylIOException('invalid_argument', problem);
+}
+
 /// One request, run once.
 class CylCall {
   CylCall._(this._client, this.request);
@@ -250,29 +267,20 @@ class CylCall {
     if (_canceled) throw const CylIOException('canceled', 'canceled');
     final transport = _client._transport;
     Timer? timer;
+    // Fails on its own: a native side that cannot abort (iOS) must not delay the timeout.
+    final expired = Completer<Never>();
     final timeout = _client.options.callTimeout;
     if (timeout > Duration.zero) {
       timer = Timer(timeout, () {
         _timedOut = true;
         unawaited(transport.cancel(_id));
+        expired.completeError(
+          const CylIOException('timeout', 'call timed out'),
+        );
       });
     }
     try {
-      final clientId = await _client._clientId();
-      // cancel() or the timer may have run while the native client was being made: the native side does not know
-      // this call yet, so it must not be sent.
-      if (_timedOut) throw const CylIOException('timeout', 'call timed out');
-      if (_canceled) throw const CylIOException('canceled', 'canceled');
-      final raw = await transport.execute(
-        clientId,
-        _id,
-        request.url,
-        request.method.toUpperCase(),
-        [
-          for (final h in request.headers) [h.key, h.value],
-        ],
-        request.body == null ? null : Uint8List.fromList(request.body!),
-      );
+      final raw = await Future.any([_send(transport), expired.future]);
       return CylResponse.fromMap(raw);
     } on CylIOException catch (e) {
       if (_timedOut) throw const CylIOException('timeout', 'call timed out');
@@ -283,6 +291,24 @@ class CylCall {
     } finally {
       timer?.cancel();
     }
+  }
+
+  Future<Map<Object?, Object?>> _send(CylHttpTransport transport) async {
+    final clientId = await _client._clientId();
+    // cancel() or the timer may have run while the native client was being made: the native side does not know
+    // this call yet, so it must not be sent.
+    if (_timedOut) throw const CylIOException('timeout', 'call timed out');
+    if (_canceled) throw const CylIOException('canceled', 'canceled');
+    return transport.execute(
+      clientId,
+      _id,
+      request.url,
+      request.method.toUpperCase(),
+      [
+        for (final h in request.headers) [h.key, h.value],
+      ],
+      request.body == null ? null : Uint8List.fromList(request.body!),
+    );
   }
 
   void cancel() {
@@ -313,9 +339,7 @@ class CylHttpClient {
   CylEngine get engine => options.engine;
 
   CylCall newCall(CylRequest request) {
-    if (request.url.isEmpty) {
-      throw const CylIOException('invalid_argument', 'url is required');
-    }
+    checkRequest(request);
     return CylCall._(this, request);
   }
 

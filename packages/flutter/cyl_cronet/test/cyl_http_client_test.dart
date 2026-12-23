@@ -1,4 +1,5 @@
 // UNVERIFIED: written without running Dart. Runs with `flutter test` against a fake transport.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -198,6 +199,42 @@ void main() {
       }
     },
   );
+
+  test('request checks match Android', () {
+    final client = CylHttpClient(const CylClientOptions(), FakeTransport(ok));
+    for (final bad in <CylRequest>[
+      const CylRequest(''),
+      const CylRequest('ftp://a.test/'),
+      const CylRequest('https://a.test/', method: 'G T'),
+      const CylRequest('https://a.test/', body: [1]),
+      const CylRequest('https://a.test/', method: 'post'),
+    ]) {
+      expect(
+        () => client.newCall(bad),
+        throwsA(
+          isA<CylIOException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_argument',
+          ),
+        ),
+      );
+    }
+    client.newCall(const CylRequest('HTTP://a.test/', method: 'delete'));
+  });
+
+  test('callTimeout fails even when the native side never settles', () async {
+    final t = FakeTransport((_) => Completer<Map<Object?, Object?>>().future);
+    final call = CylHttpClient(
+      const CylClientOptions(callTimeout: Duration(milliseconds: 10)),
+      t,
+    ).newCall(const CylRequest('https://a.test/'));
+    await expectLater(
+      call.execute(),
+      throwsA(isA<CylIOException>().having((e) => e.code, 'code', 'timeout')),
+    );
+    expect(t.calls, contains('cancel'));
+  });
 
   test('a failed newClient is retried', () async {
     final t = SlowStartTransport(ok, failFirst: true);

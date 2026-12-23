@@ -108,7 +108,7 @@ declare function clearTimeout(id: unknown): void;
 // The tsconfig has no DOM lib, so the two timer functions are declared above.
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-/** UTF-8 in plain JavaScript: Hermes has no TextDecoder. A lone surrogate becomes U+FFFD. */
+/** UTF-8 in plain JavaScript: not every Hermes version in the supported range has TextDecoder. A lone surrogate becomes U+FFFD. */
 export function utf8Encode(text: string): Uint8Array {
   const out: number[] = [];
   for (const ch of text) {
@@ -179,6 +179,18 @@ function headerLines(headers: CylRequest['headers']): Array<[string, string]> {
   return Array.isArray(headers) ? headers.map(([n, v]) => [n, v]) : Object.entries(headers);
 }
 
+/** The checks of Android's `CYLRequest.Builder`, so a request fails the same way on every platform. */
+export function checkRequest(request: CylRequest): void {
+  const method = (request.method ?? 'GET').toUpperCase();
+  const hasBody = request.body !== undefined && request.body !== null;
+  let problem: string | undefined;
+  if (!/^https?:\/\//i.test(request.url ?? '')) problem = `expected an http or https URL: ${request.url}`;
+  else if (!/^[A-Z]+$/.test(method)) problem = `invalid method: ${method}`;
+  else if (hasBody && (method === 'GET' || method === 'HEAD')) problem = `method ${method} must not have a body`;
+  else if (!hasBody && ['POST', 'PUT', 'PATCH'].includes(method)) problem = `method ${method} must have a body`;
+  if (problem) throw new CylIOException('invalid_argument', problem);
+}
+
 export class CylCall {
   private executed = false;
   private canceled = false;
@@ -200,21 +212,31 @@ export class CylCall {
     if (this.canceled) throw new CylIOException('canceled', 'canceled');
     const { transport, clientId, options } = this.client.internals();
     let timer: unknown;
-    if (options.callTimeoutMs > 0) {
-      timer = setTimeout(() => { this.timedOut = true; void transport.cancel(this.callId); }, options.callTimeoutMs);
-    }
+    // Rejects on its own: a native side that cannot abort (iOS) must not delay the timeout.
+    const expired = new Promise<never>((_, reject) => {
+      if (options.callTimeoutMs > 0) {
+        timer = setTimeout(() => {
+          this.timedOut = true;
+          void transport.cancel(this.callId);
+          reject(new CylIOException('timeout', 'call timed out'));
+        }, options.callTimeoutMs);
+      }
+    });
     try {
       const body = this.request.body;
       const bytes = typeof body === 'string' ? utf8Encode(body) : body;
-      const id = await clientId();
-      // cancel() or the timer may have run while the native client was being made: the native side does not know
-      // this call yet, so it must not be sent.
-      if (this.timedOut) throw new CylIOException('timeout', 'call timed out');
-      if (this.canceled) throw new CylIOException('canceled', 'canceled');
-      const raw = await transport.execute(
-        id, this.callId, this.request.url, (this.request.method ?? 'GET').toUpperCase(),
-        headerLines(this.request.headers), bytes ? toBase64(bytes) : null,
-      );
+      const send = async () => {
+        const id = await clientId();
+        // cancel() or the timer may have run while the native client was being made: the native side does not know
+        // this call yet, so it must not be sent.
+        if (this.timedOut) throw new CylIOException('timeout', 'call timed out');
+        if (this.canceled) throw new CylIOException('canceled', 'canceled');
+        return transport.execute(
+          id, this.callId, this.request.url, (this.request.method ?? 'GET').toUpperCase(),
+          headerLines(this.request.headers), bytes ? toBase64(bytes) : null,
+        );
+      };
+      const raw = await Promise.race([send(), expired]);
       const data = fromBase64(raw.bodyBase64);
       const lines = raw.headers;
       return {
@@ -261,7 +283,7 @@ export class CylHttpClient {
   get engine(): CylEngine { return this.config.engine; }
 
   newCall(request: CylRequest): CylCall {
-    if (!request.url) throw new CylIOException('invalid_argument', 'url is required');
+    checkRequest(request);
     return new CylCall(this, request);
   }
 
