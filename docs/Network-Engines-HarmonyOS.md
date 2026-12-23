@@ -1,10 +1,10 @@
 # HarmonyOS network engines / 鸿蒙网络引擎
 
-> **Status / 状态：compiles, not yet run / 可编译，未运行。** [EN] Written without DevEco Studio (2026-12-18). On 2026-12-21
-> DevEco compiled and packaged both HARs, and `build-libcurl-harmonyos.sh` built libcurl for arm64-v8a and x86_64 (two
-> compile errors fixed). No engine has sent a request on an emulator or a device; the binary is not committed.
-> [CN] 代码在没有 DevEco Studio 的机器上编写（2026-12-18）。2026-12-21 用 DevEco 编译打包了两个 HAR，并编译出 arm64-v8a 与
-> x86_64 的 libcurl（修复两处编译错误）；两个引擎尚未在模拟器或真机发送过请求，二进制未提交。
+> **Status / 状态：engine tests pass on an x86_64 emulator / x86_64 模拟器上引擎测试通过。** [EN] 2026-12-23, DevEco Studio on
+> Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 25/25 and libcurl 16/16. arm64-v8a and real
+> devices have not run; the libcurl binary is not committed.
+> [CN] 2026-12-23 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 25/25、libcurl 16/16。arm64-v8a 与真机未运行；libcurl
+> 二进制未提交。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -109,18 +109,14 @@ RCP, ArkTS and hypium types are written from memory) / 已在 Linux 运行的静
   stays on the mapping (`CURLOPT_CONNECT_TO`), and a 307 of a PUT that keeps its method: 12/12 (2026-12-21, macOS, Node 22, host libcurl 8.7.1). / 在 Node.js 上真实加载并执行，12/12（含 307 跳转保留 PUT 方法）。
 - [x] `.json5` files valid; `bash -n` and shellcheck for the new scripts. / JSON5 与 shell 检查通过。
 
-To be done by the owner on a Mac, nothing below has run / 需在 Mac 上手动完成，以下均未运行：
+Device run / 设备运行（2026-12-23，Windows，x86_64 emulator）：
 
-- [ ] `OHOS_NDK_HOME=$DEVECO/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh /tmp/cylcurl-ohos` prints
-  `written: Binaries/harmonyos/libcurl` and the `SONAME` check passes; commit the binary if the tests pass.
-- [ ] `scripts/verify-harmonyos/run.sh` exits 0: the ArkTS compile has 0 errors. Names to confirm: every `rcp.*` member in
-  `CylRcpEngine.ets` (`Request`, `Configuration.transfer.autoRedirect` / `timeout.connectMs`, `dns.dnsRules`,
-  `security.remoteValidation.content`, `Session.cancel`, `Response.effectiveUrl`), `util.TextEncoder.encodeInto`,
-  `util.TextDecoder.create` / `decodeToString`, the `delete` method name, `import curl from 'libcylcurlnapi.so'`.
-- [ ] `scripts/verify-harmonyos/run.sh "$(hdc list targets | head -1)"` (emulator booted, `@ohos/hypium` reachable by ohpm):
-  both modules print `Tests run: N, Failure: 0, Error: 0` and `OHOS_REPORT_CODE: 0`; the server logs (ports 18443 and
-  18444) have `A sni=api.cyl.test` and no `LEAK`; `hdc fport ls` after cleanup lists no 18443 or 18444 mapping. Report: whether per-request `configuration.dns` works (else session-level rules for ports 443, 80 and every
-  explicit port are the fallback), whether the loopback mapping works through `rport` (`CYL_SERVER_IP=<LAN IP>` otherwise),
-  whether the `.so` is packaged from the `IMPORTED` CMake target alone, which system CA path libcurl needs, whether the
-  ohosTest import rewrite (a module's own package name to `../../../../Index`) was needed.
-- [ ] A real device. / 真机。
+- [x] `scripts/verify-harmonyos/run.sh <target>`: both modules `Failure: 0, Error: 0` (RCP 25, libcurl 16), `A sni=api.cyl.test`,
+  no `LEAK`, no mapping left in `hdc fport ls`. The loopback mapping works through `rport` when it is set just before
+  `aa test`. The script's paths are for macOS; on Windows a local copy with the Windows paths ran it (not committed).
+  / 两个模块全部通过；`rport` 需在 `aa test` 前设置。脚本路径按 macOS 编写，Windows 上用本地改写副本运行（未提交）。
+- [ ] The same run on a Mac. / 在 Mac 上复跑。
+- [ ] `build-libcurl-harmonyos.sh` unmodified, both ABIs, then commit the binary. The emulator run used a test-only x86_64
+  build (path-scrub flag removed, local-path check not run). On Windows the script fails on an SDK path with spaces.
+  / 用未改动的脚本构建两个 ABI 后再提交二进制；本次用的是仅供测试的 x86_64 构建。
+- [ ] A real device (arm64-v8a). / 真机。

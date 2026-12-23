@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unverified: the test part (<hdc target>) was written without DevEco Studio (2026-12-18); the compile part ran on 2026-12-15.
+# The test part (<hdc target>) passed on an x86_64 emulator on 2026-12-23 (DevEco on Windows, paths adapted in a local copy).
 # Compiles and packages the HarmonyOS HARs (cyl_cronet, and cyl_curl when Binaries/harmonyos/libcurl exists) in a throwaway
 # DevEco project. With an hdc target, also runs the shared engine tests (RCP, libcurl) on that emulator or device against
 # scripts/verify-ios/server.py on port 18443.
@@ -70,7 +70,7 @@ if [[ -z "$target" ]]; then
   exit 0
 fi
 
-# ---- Tests on a device (everything below is unverified) ----
+# ---- Tests on a device ----
 hdc=$(command -v hdc || echo "$deveco/sdk/default/openharmony/toolchains/hdc")
 server_ip=${CYL_SERVER_IP:-127.0.0.1}
 mkdir -p "$work/certs" && cd "$work/certs"
