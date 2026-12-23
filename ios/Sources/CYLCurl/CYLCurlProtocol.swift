@@ -1526,13 +1526,18 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Host")
         }
         // A request that keeps its body, given as a stream that was read (the copy shares it; a body given as `Data` gets a new
-        // stream): it gets the body again from what was read, or the request fails. A read stream is never passed on.
-        if let stream = redirected.httpBodyStream, stream === frozenRequest.httpBodyStream {
+        // stream): it gets the body again from what was read, or the request fails. A read stream is never passed on; a
+        // stream that was never opened (GET, HEAD, Content-Length 0) was not read, so it goes on as it is.
+        if let stream = redirected.httpBodyStream, stream === frozenRequest.httpBodyStream, stream.streamStatus != .notOpen {
             guard bodyReplayable, bodyReached else {
                 endRedirect(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorRequestBodyStreamExhausted))
                 return nil
             }
             redirected.httpBodyStream = InputStream(data: bodyReplay)
+            // The new stream holds the body: this hop's copy is not needed any more.
+            bodyReplayable = false
+            bodyReplay = Data()
+            bodyPosition = 0
         }
         return redirected as URLRequest
     }
@@ -1842,10 +1847,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             }
         }
         currentResponse.isFinalResponse = true
-        // The final response started: no redirect can send the body again, the copy is not needed.
+        // The final response started: no redirect can send the body again. The copy may still be on its way out (libcurl
+        // rewound and sends it while the target already answers): it is freed now only if nothing is left to send from it,
+        // otherwise `readBody` frees it when it has been sent.
         bodyReplayable = false
-        bodyReplay = Data()
-        bodyPosition = 0
+        if bodyPosition >= bodyReplay.count {
+            bodyReplay = Data()
+            bodyPosition = 0
+        }
 
         // 仅在最终响应首包前决定是否在内存中缓冲以用于缓存。
         // 若无上限，巨大GET响应会导致缓冲区反复扩容。
@@ -1929,6 +1938,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             let count = min(maxLength, bodyReplay.count - bodyPosition)
             bodyReplay.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), from: bodyPosition..<(bodyPosition + count))
             bodyPosition += count
+            if !bodyReplayable, bodyPosition >= bodyReplay.count {  // sent: the copy is not needed any more
+                bodyReplay = Data()
+                bodyPosition = 0
+            }
             totalBytesSent += Int64(count)
             uploadProgressUpdateBlock?(frozenRequest, Int64(count), totalBytesSent, totalBytesExpected)
             return count

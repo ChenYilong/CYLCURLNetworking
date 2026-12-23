@@ -701,6 +701,69 @@ final class CYLCurlTests: XCTestCase {
             }
         }
     }
+    /// [EN] A 307 to a server that sends its 200 headers first and reads the body after 0.5 s: the whole body arrives (about
+    /// 4 MiB, with and without Content-Length), libcurl follows by itself and rewinds, so the copy must stay while it is sent.
+    /// [CN] 307 之后目标服务器先发 200 响应头，0.5 秒后才读取请求体：整个请求体（约 4 MiB，带或不带 Content-Length）都必须到达。
+    /// libcurl 自己跟随并回退，所以发送期间副本不能被释放。
+    func testBodyIsCompleteWhenTheTargetAnswersBeforeItReadsIt() throws {
+        try localOnly()
+        let size = 4 << 20
+        // (method, status, first route): the early route answers before it read the body, so the copy is partial
+        let cases: [(String, Int, String)] = [("POST", 307, "redirect-code"), ("PUT", 308, "redirect-code"), ("PUT", 301, "redirect-code"),
+                                              ("PUT", 302, "redirect-code"), ("POST", 307, "early-redirect")]
+        for (method, code, route) in cases {
+            for declared in [true, false] {
+                let configuration = Self.patient()
+                configuration.cacheEnabled = false
+                let first = route == "redirect-code" ? "redirect-code?code=\(code)&to=/read-late" : "early-redirect?to=/read-late"
+                var request = req(onLoopback("/\(first)"))
+                request.httpMethod = method
+                request.httpBodyStream = InputStream(data: Data(repeating: 0x61, count: size))
+                if declared { request.setValue("\(size)", forHTTPHeaderField: "Content-Length") }
+                let result = outcome(request, configuration, follows: true)
+                let name = "\(method) \(code) via \(route) \(declared ? "with" : "without") length"
+                XCTAssertEqual(result.status, 200, "\(name): \(result.error ?? "")")
+                XCTAssertNil(result.error, name)
+                XCTAssertEqual(result.body, String(format: "%012d", size), "\(name): the body was cut")
+            }
+        }
+    }
+    /// [EN] The target of a redirect answers 413 early and closes, its body 0.3 s later: the whole answer arrives, not curl error 26.
+    /// [CN] 重定向目标提前回复 413 并关闭连接，其响应体晚 0.3 秒到：完整的回复必须到达，而不是 curl 错误 26。
+    func testEarlyErrorOfTheRedirectTargetArrivesWhole() throws {
+        try localOnly()
+        let size = 4 << 20
+        for declared in [true, false] {
+            let configuration = Self.patient()
+            configuration.cacheEnabled = false
+            var request = req(onLoopback("/redirect-code?code=307&to=/early-413"))
+            request.httpMethod = "PUT"
+            request.httpBodyStream = InputStream(data: Data(repeating: 0x61, count: size))
+            if declared { request.setValue("\(size)", forHTTPHeaderField: "Content-Length") }
+            let result = outcome(request, configuration, follows: true)
+            let name = declared ? "with length" : "without length"
+            XCTAssertEqual(result.status, 413, "\(name): \(result.error ?? "")")
+            XCTAssertEqual(result.body, "too large", name)
+        }
+    }
+    /// [EN] A redirect of a request that sends no body (GET or HEAD with a stream, Content-Length 0) is followed: its stream was never read.
+    /// [CN] 不发送请求体的请求（带流的 GET、HEAD，Content-Length 为 0）的重定向照常跟随：它的流从未被读取。
+    func testRedirectOfARequestWithAnUnreadStreamIsFollowed() throws {
+        try localOnly()
+        for (method, code, path) in [("GET", 302, "/method"), ("POST", 307, "/post")] {
+            for redirection in [true, false] {
+                let configuration = mapping(["first.cyl.test": "127.0.0.1"])
+                configuration.cacheEnabled = false
+                configuration.enableBuiltInRedirection = redirection
+                var request = req(URL(string: "http://first.cyl.test:\(Fixtures.httpbin.port!)/redirect-code?code=\(code)&to=\(path)")!)
+                request.httpMethod = method
+                request.httpBodyStream = InputStream(data: Data())
+                request.setValue("0", forHTTPHeaderField: "Content-Length")
+                let result = outcome(request, configuration, follows: true)
+                XCTAssertEqual(result.status, 200, "\(method) \(code), redirection \(redirection): \(result.error ?? "")")
+            }
+        }
+    }
     /// [EN] The redirect limit: the app gets NSURLErrorHTTPTooManyRedirects, and the metrics observer hears exactly one failure.
     /// [CN] 重定向次数上限：应用收到 NSURLErrorHTTPTooManyRedirects，指标观察者恰好收到一次失败。
     func testRedirectLimitIsReportedToMetricsObservers() throws {

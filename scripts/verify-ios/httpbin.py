@@ -68,7 +68,7 @@ class Handler(BaseHTTPRequestHandler):
         answer.status, answer.headers = 302, [("Location", "/loop")]
 
     def route_early_redirect(self, answer, query, received):  # answers 307 to /<method> before it read the request body
-        answer.status, answer.headers = 307, [("Location", f"http://localhost:{PORT}/{self.command.lower()}")]
+        answer.status, answer.headers = 307, [("Location", f"http://localhost:{PORT}{query.get('to', ['/' + self.command.lower()])[0]}")]
 
     def route_hop_cookie(self, answer, query, received):  # 302 that sets a cookie, then on to `to` (same host)
         answer.status, answer.headers = 302, [("Set-Cookie", "cylhop=new; Path=/"), ("Location", query["to"][0])]
@@ -124,10 +124,36 @@ class Handler(BaseHTTPRequestHandler):
     PREFIXES = [("/cache-count/", route_cache_count), ("/status/", route_status), ("/cookies/set/", route_cookies_set),
                 ("/cache", route_cache), ("/delay/", route_delay)]
 
+    def read_late(self):
+        """Sends 200 and its headers first, waits, then reads the request body and answers with its size (12 digits)."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", "12")
+        self.end_headers()
+        self.wfile.flush()
+        time.sleep(0.5)
+        self.wfile.write(f"{len(self.body()):012d}".encode())
+
+    def early_413(self):
+        """Answers 413 and closes, before it reads the request body; the answer's body follows 0.3 s after its headers."""
+        self.send_response(413)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", "9")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.flush()
+        time.sleep(0.3)
+        self.wfile.write(b"too large")
+        self.close_connection = True
+
     def reply(self):
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
         self.path_only = path
+        if path == "/read-late":
+            return self.read_late()
+        if path == "/early-413":
+            return self.early_413()
         received = b"" if path == "/early-redirect" else self.body()  # that route answers before the body is read
         answer = Answer()
         handler = self.EXACT.get(path) or next((route for prefix, route in self.PREFIXES if path.startswith(prefix)), None)
