@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build Binaries/android/libcurl (libcylcurl.so per ABI: curl with OpenSSL, nghttp2 and the NDK's zlib, plus headers).
-# Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). Same curl and nghttp2 as build-libcurl.sh (iOS).
+# Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). curl may be newer than in build-libcurl.sh (iOS).
 # Env ABIS (a subset, for example ABIS=x86) rebuilds only those ABIs and leaves the other binaries untouched.
 # Usage: ANDROID_NDK_HOME=<NDK r27+> scripts/build-libcurl-android.sh <work dir>   (needs cmake, make, perl; the work dir is emptied)
 # On Windows (Git Bash) it also needs the workarounds listed in docs/Network-Engines-Android.md.
@@ -30,7 +30,7 @@ jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
 work_native=$work ndk_native=$ndk
 if command -v cygpath > /dev/null; then work_native=$(cygpath -m "$work") ndk_native=$(cygpath -m "$ndk"); fi
 # Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR="
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR=;-DCMAKE_C_FLAGS="
 
 fetch() { # <name> <url> <commit>
     local name=$1 url=$2 commit=$3

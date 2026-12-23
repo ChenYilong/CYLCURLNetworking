@@ -38,7 +38,7 @@ fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 fetch openssl https://github.com/openssl/openssl.git "$OPENSSL_REF"
 
 # Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR="
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR=;-DCMAKE_C_FLAGS="
 
 for abi in $ABIS; do
     case $abi in

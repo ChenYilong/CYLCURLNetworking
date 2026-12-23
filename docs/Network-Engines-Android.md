@@ -13,12 +13,13 @@ artifact（相当于 trait：只打包加入的引擎），运行时用 `Builder
 |:---|:---|:---|:---|
 | Gradle module / artifact | `:cylnetworking` / `cyl-curl-networking` | `:cylnetworking-curl` / `cyl-curl-networking-engine-curl` | `:cylnetworking-cronet` / `cyl-curl-networking-engine-cronet` |
 | Engine class / 引擎类 | `CYLOkHttpEngine` | `CYLCurlEngine` | `CYLCronetEngine` |
-| Stack / 网络栈 | OkHttp 5.3.2 | curl 8.17.0, OpenSSL 3.5.9, nghttp2 (same curl and nghttp2 as iOS) | Cronet 155 (`CYLCronet`) |
+| Stack / 网络栈 | OkHttp 5.3.2 | curl 8.24.0, OpenSSL 3.5.9, nghttp2, nghttp3, ngtcp2 | Cronet 155 (`CYLCronet`) |
 | Protocols / 协议 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2 | HTTP/1.1, HTTP/2, QUIC |
 | Before the first request / 首次请求前 | nothing | nothing | `CYLCronet.start(context, options)` |
 | HTTPDNS | your `OkHttpClient`'s `Dns` | `CYLCurlEngine(hostMappings = …)` (`CURLOPT_CONNECT_TO`) | `CYLCronetOptions.hostMappings` |
 | Trusted CAs / 信任的 CA | the app's (network security config) | Android system CAs from `AndroidCAStore`, or the PEM you pass | the app's |
 | Connect timeout / 连接超时 | yes | yes | no (use `callTimeout`) |
+| Read timeout / 读超时 | your `OkHttpClient`'s | `CYLCurlEngine(readTimeoutMillis = …)`, default 60 s, 0 off | no (use `callTimeout`) |
 | ABIs | all | `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` | all of Cronet's |
 
 HarmonyOS has the same API shape: [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md). / 鸿蒙的同形 API 见该文档。
@@ -91,15 +92,30 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   `UnsatisfiedLinkError` on an ABI the curl AAR does not ship) goes to `onFailure` as the cause of an
   `IOException("engine failed: …")` (OkHttp would end the thread without a callback). Other `Error`s are not caught.
   [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
-- [EN] The libcurl engine keeps one connection cache for the whole process: a later request to the same host reuses an open connection, and libcurl never reuses one whose CA, certificate checks or host mapping differ (tests `theSameConfigurationReusesTheConnection`, `aDifferentCaDoesNot…`, `aDifferentHostMappingDoesNot…`). [CN] libcurl 引擎在整个进程内共用一个连接缓存：之后访问同一主机的请求会复用已打开的连接；CA、证书校验或域名映射不同的连接不会被复用。
+- [EN] libcurl keeps connections in a pool of at most 8 idle handles: a request takes one (or makes one), so one thread owns a handle and its connections at a time. A handle idle for more than 118 s is closed by the next request. libcurl never reuses a connection whose CA, certificate checks or host mapping differ. [CN] libcurl 在最多 8 个空闲 handle 的池中保留连接：请求取出一个（没有则新建），同一时刻只有一个线程拥有它；空闲超过 118 秒的 handle 由下一个请求关闭；CA、证书校验或域名映射不同的连接不会被复用。
+- [EN] libcurl read timeout: a transfer that receives less than 1 byte a second for `readTimeoutMillis` (default 60000, rounded up to whole seconds, 0 off) fails with `curl error 28`. [CN] libcurl 读超时：这么久内每秒不足 1 字节即以 `curl error 28` 失败；默认 60000 毫秒，按整秒向上取整，0 为不限。
 
 ## libcurl binary / libcurl 二进制
 
 [EN] `Binaries/android/libcurl/<ABI>/libcylcurl.so` and its headers are built from source by
 `scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, HTTP only,
 no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
-so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, nghttp2, nghttp3, ngtcp2, OpenSSL). nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
+so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, nghttp2, nghttp3, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
 [CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。
+
+### Building libcurl on Windows / 在 Windows 上构建 libcurl
+
+[EN] `scripts/build-libcurl-android.sh` runs in Git Bash with the NDK's `windows-x86_64` toolchain once these exist on the
+build machine (none is committed). The macOS and Linux paths are unchanged.
+[CN] 脚本可在 Git Bash 中使用 NDK 的 `windows-x86_64` 工具链，需先备好下列工具（不提交）。Mac 与 Linux 路径不变。
+
+- `cmake` and `ninja` from the Android SDK's `cmake/3.22.1/bin` on `PATH`, and `CMAKE_GENERATOR=Ninja`.
+- A folder first on `PATH` with a `make` script: `#!/bin/sh` and
+  `exec "<NDK>/prebuilt/windows-x86_64/bin/make.exe" SHELL=sh "$@"`. / `PATH` 最前面放一个 `make` 脚本。
+- A native Python as `python3`. / `python3` 需为本机 Python。
+- The three perl stand-ins of [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md#building-on-windows--在-windows-上构建),
+  with `PERL5LIB` and `MSYS2_ENV_CONV_EXCL=PERL5LIB`. / 同鸿蒙文档中的三个 perl 替身模块。
+- A short work dir without spaces, for example `/c/t/oa`. / 工作目录要短且不含空格。
 
 ## Verification / 验证
 

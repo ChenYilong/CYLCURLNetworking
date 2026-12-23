@@ -24,6 +24,7 @@ const char *const kSystemCaFile = "/etc/ssl/certs/cacert.pem";
 
 struct Task {
     std::atomic<bool> canceled{false};
+    napi_async_work work = nullptr; // Set while the transfer is queued or running; JS thread only.
 };
 
 // The transfers between create() and their completion, by id; used from the JS thread.
@@ -70,6 +71,7 @@ struct Request {
     std::vector<std::string> headers;
     std::vector<std::string> connect_to;
     long connect_timeout_ms = 0;
+    long read_timeout_ms = 0; // 0: no limit.
     bool follow_redirects = false;
 };
 
@@ -121,6 +123,10 @@ bool AppendAll(const std::vector<std::string> &lines, struct curl_slist **list) 
 void Perform(Call *call) {
     const Request &request = call->request;
     Response &response = call->response;
+    if (call->task->canceled.load()) {
+        response.error = "Canceled";
+        return;
+    }
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {
         response.error = "curl_easy_init failed";
@@ -141,6 +147,8 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error.data());
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    // Without it curl_easy_cleanup joins a hanging DNS lookup, which holds up cancel and the timeouts.
+    curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     // HTTPDNS: connect to the mapped address on any port, also after a redirect; Host, SNI and the certificate keep the name.
     if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
@@ -155,9 +163,11 @@ void Perform(Call *call) {
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
     }
     if (request.connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
-    // A silent server must not hold a worker for ever: fewer than 1 byte a second for 60 s ends the transfer.
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    // Read timeout: fewer than 1 byte a second for this long ends the transfer. curl counts whole seconds, so round up.
+    if (request.read_timeout_ms > 0) {
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (request.read_timeout_ms - 1) / 1000 + 1);
+    }
     if (request.has_ca) {
         struct curl_blob blob;
         blob.data = call->request.ca_pem.data(); // curl copies it (CURL_BLOB_COPY).
@@ -265,6 +275,12 @@ bool ReadRequest(napi_env env, napi_value args, Request *request) {
         if (napi_get_value_int64(env, value, &millis) != napi_ok) return false;
         request->connect_timeout_ms = static_cast<long>(millis);
     }
+    value = Property(env, args, "readTimeoutMs");
+    if (value != nullptr) {
+        int64_t millis = 0;
+        if (napi_get_value_int64(env, value, &millis) != napi_ok) return false;
+        request->read_timeout_ms = static_cast<long>(millis);
+    }
     value = Property(env, args, "followRedirects");
     if (value != nullptr && napi_get_value_bool(env, value, &request->follow_redirects) != napi_ok) return false;
     return true;
@@ -274,16 +290,28 @@ void Execute(napi_env, void *data) {
     Perform(static_cast<Call *>(data));
 }
 
-void Complete(napi_env env, napi_status, void *data) {
+void Reject(napi_env env, napi_deferred deferred, const char *text) {
+    napi_value message = nullptr;
+    napi_value error = nullptr;
+    napi_create_string_utf8(env, text, NAPI_AUTO_LENGTH, &message);
+    napi_create_error(env, nullptr, message, &error);
+    napi_reject_deferred(env, deferred, error);
+}
+
+void Complete(napi_env env, napi_status status, void *data) {
     std::unique_ptr<Call> call(static_cast<Call *>(data));
     Tasks().Forget(call->id);
     const Response &response = call->response;
-    if (!response.ok) {
-        napi_value message = nullptr;
-        napi_value error = nullptr;
-        napi_create_string_utf8(env, response.error.c_str(), NAPI_AUTO_LENGTH, &message);
-        napi_create_error(env, nullptr, message, &error);
-        napi_reject_deferred(env, call->deferred, error);
+    void *buffer_data = nullptr;
+    napi_value body = nullptr;
+    if (status == napi_cancelled) { // cancel() took it out of the queue: Execute never ran.
+        Reject(env, call->deferred, "Canceled");
+    } else if (!response.ok) {
+        Reject(env, call->deferred, response.error.c_str());
+    } else if (napi_create_arraybuffer(env, response.body.size(), &buffer_data, &body) != napi_ok) {
+        napi_value pending = nullptr;
+        napi_get_and_clear_last_exception(env, &pending);
+        Reject(env, call->deferred, "out of memory");
     } else {
         napi_value result = nullptr;
         napi_value value = nullptr;
@@ -294,12 +322,10 @@ void Complete(napi_env env, napi_status, void *data) {
         napi_set_named_property(env, result, "url", value);
         napi_create_string_latin1(env, response.headers.data(), response.headers.size(), &value);
         napi_set_named_property(env, result, "headers", value);
-        void *buffer_data = nullptr;
-        napi_create_arraybuffer(env, response.body.size(), &buffer_data, &value);
         if (buffer_data != nullptr && !response.body.empty()) {
             std::memcpy(buffer_data, response.body.data(), response.body.size());
         }
-        napi_set_named_property(env, result, "body", value);
+        napi_set_named_property(env, result, "body", body);
         napi_create_int64(env, response.http_version, &value);
         napi_set_named_property(env, result, "httpVersion", value);
         napi_resolve_deferred(env, call->deferred, result);
@@ -346,6 +372,7 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
         napi_throw_error(env, nullptr, "perform: could not queue the transfer");
         return nullptr;
     }
+    call->task->work = call->work;
     call.release(); // Complete owns it now
     return promise;
 }
@@ -356,7 +383,11 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     napi_get_cb_info(env, info, &argc, argv.data(), nullptr, nullptr);
     int64_t id = 0;
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
-    if (auto task = Tasks().Find(id)) task->canceled.store(true); // An unknown id is a no-op.
+    if (auto task = Tasks().Find(id)) { // An unknown id is a no-op.
+        task->canceled.store(true);
+        // A queued transfer is taken out of the queue; a running one refuses, and the progress callback stops it.
+        if (task->work != nullptr) napi_cancel_async_work(env, task->work);
+    }
     return nullptr;
 }
 

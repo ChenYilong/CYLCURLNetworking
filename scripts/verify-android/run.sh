@@ -8,8 +8,8 @@ compile_only=false
 if [[ "${1:-}" = --compile-only ]]; then compile_only=true; else export ANDROID_SERIAL=${1:?emulator serial}; fi
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GRADLE:?}"
 here=$(cd "$(dirname "$0")" && pwd)
-work=$(mktemp -d /tmp/cylverify.XXXXXX)
-rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here/../../android" "$here/../../Binaries" "$work/"
+work=$(mktemp -d "${TMPDIR:-/tmp}/cylverify.XXXXXX") # Windows: a path with a space loses libcylcurl.so from the APK
+rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here/../../android" "$here/../../Binaries" "$here/../../third-party-licenses" "$work/"
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
 
@@ -46,7 +46,15 @@ done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
 cp "$here/ProxyVerifyTest.kt" android/cyllocalproxy/src/androidTest/java/
 cp "$here/OkHttpEngineVerifyTest.kt" android/cylnetworking/src/androidTest/java/
-cp "$here/CurlEngineVerifyTest.kt" android/cylnetworking-curl/src/androidTest/java/
+cp "$here/CurlEngineVerifyTest.kt" "$here/CurlBridgeVerifyTest.kt" android/cylnetworking-curl/src/androidTest/java/
+# CurlBridgeVerifyTest runs its servers on the device.
+cat >> android/cylnetworking-curl/build.gradle.kts <<'KTS'
+dependencies {
+    "androidTestImplementation"("com.squareup.okhttp3:mockwebserver3:$okhttpVersion")
+    "androidTestImplementation"("com.squareup.okhttp3:okhttp-tls:$okhttpVersion")
+}
+android.packaging.resources.excludes += "META-INF/**"
+KTS
 for module in cylnetworking cylnetworking-curl cylnetworking-cronet; do
   cp "$here/EngineVerifyCases.kt" "android/$module/src/androidTest/java/"
 done

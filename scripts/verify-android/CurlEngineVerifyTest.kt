@@ -38,9 +38,12 @@ class CurlEngineVerifyTest {
     fun http3ToAPublicHost() {
         assumeTrue("live hosts only with CYL_TEST_LIVE=1", InstrumentationRegistry.getArguments().getString("live") == "1")
         val request = CYLRequest.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").build()
-        val response = client(CYLCurlEngine(http3 = true)).newCall(request).execute()
-        assertEquals("h3", response.protocol)
-        assertTrue(response.body.string().contains("http=http/3"))
+        val client = client(CYLCurlEngine(http3 = true))
+        repeat(2) { // the second one takes the pooled handle
+            val response = client.newCall(request).execute()
+            assertEquals("h3", response.protocol)
+            assertTrue(response.body.string().contains("http=http/3"))
+        }
     }
 
     @Test

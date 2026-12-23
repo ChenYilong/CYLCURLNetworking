@@ -1,0 +1,203 @@
+package com.chenyilong.cylnetworking.curl
+
+import com.chenyilong.cylnetworking.CYLHttpClient
+import com.chenyilong.cylnetworking.CYLRequest
+import com.chenyilong.cylnetworking.CYLRequestBody
+import com.chenyilong.cylnetworking.CYLResponse
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * The shipped libcurl and the JNI bridge against servers inside the test process (loopback of the device):
+ * redirects, the pool of idle handles (connection reuse, another CA, another mapping) and the HTTP/3 fallback.
+ */
+class CurlBridgeVerifyTest {
+    private fun client(engine: CYLCurlEngine) = CYLHttpClient.Builder().engine(engine).build()
+
+    private fun CYLHttpClient.get(url: String): CYLResponse = newCall(CYLRequest.Builder().url(url).build()).execute()
+
+    private fun answering(address: String = "127.0.0.1", port: Int = 0, answer: (RecordedRequest) -> MockResponse) =
+        MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = answer(request)
+            }
+            start(InetAddress.getByName(address), port)
+        }
+
+    private fun body(text: String) = MockResponse.Builder().body(text).build()
+
+    private fun certificate() = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+
+    private fun https(certificate: HeldCertificate, server: MockWebServer) = server.apply {
+        useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
+    }
+
+    private fun pem(certificate: HeldCertificate) = certificate.certificatePem().toByteArray()
+
+    /** The method the redirect target receives. */
+    private fun methodAfter(status: Int, request: CYLRequest.Builder): String {
+        val server = answering { received ->
+            if (received.url.encodedPath == "/target") body(received.method)
+            else MockResponse.Builder().code(status).addHeader("Location", "/target").build()
+        }
+        server.use {
+            val url = "http://127.0.0.1:${it.port}/from"
+            return client(CYLCurlEngine()).newCall(request.url(url).build()).execute().body.string()
+        }
+    }
+
+    @Test
+    fun aDeleteWithoutABodyBecomesGetAfter303() = assertEquals("GET", methodAfter(303, CYLRequest.Builder().delete()))
+
+    @Test
+    fun aCustomMethodWithoutABodyBecomesGetAfter303() =
+        assertEquals("GET", methodAfter(303, CYLRequest.Builder().method("PURGE", null)))
+
+    @Test
+    fun aPutBecomesGetAfter303() =
+        assertEquals("GET", methodAfter(303, CYLRequest.Builder().put(CYLRequestBody(null, "abc".toByteArray()))))
+
+    @Test
+    fun aDeleteStaysDeleteAfter307() = assertEquals("DELETE", methodAfter(307, CYLRequest.Builder().delete()))
+
+    @Test
+    fun aNonAsciiHostMappingApplies() {
+        answering { body(it.headers["Host"].orEmpty()) }.use { server ->
+            val engine = CYLCurlEngine(hostMappings = mapOf("bücher.cyl.test" to "127.0.0.1"))
+            val answer = client(engine).get("http://bücher.cyl.test:${server.port}/").body.string()
+            assertEquals("xn--bcher-kva.cyl.test:${server.port}", answer)
+        }
+    }
+
+    @Test
+    fun twoRequestsUseOneConnection() {
+        val certificate = certificate()
+        https(certificate, answering { body("ok") }).use { server ->
+            val client = client(CYLCurlEngine(pem(certificate)))
+            val url = "https://localhost:${server.port}/"
+            assertEquals("ok", client.get(url).body.string())
+            assertEquals("ok", client.get(url).body.string())
+            val first = server.takeRequest()
+            val second = server.takeRequest()
+            assertEquals("the second request opened a new connection", first.connectionIndex, second.connectionIndex)
+            assertEquals(1, second.exchangeIndex)
+        }
+    }
+
+    @Test
+    fun anotherCaDoesNotReuseTheConnection() {
+        val certificate = certificate()
+        https(certificate, answering { body("ok") }).use { server ->
+            val url = "https://localhost:${server.port}/"
+            assertEquals("ok", client(CYLCurlEngine(pem(certificate))).get(url).body.string())
+            try {
+                client(CYLCurlEngine(pem(certificate()))).get(url)
+                fail("a connection made with another CA was reused")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 60"))
+            }
+        }
+    }
+
+    @Test
+    fun anotherMappingOfTheSameHostReachesItsOwnServer() {
+        answering("127.0.0.1") { body("one") }.use { one ->
+            answering("127.0.0.2", one.port) { body("two") }.use { _ ->
+                val url = "http://api.cyl.test:${one.port}/"
+                for ((address, expected) in listOf("127.0.0.1" to "one", "127.0.0.2" to "two", "127.0.0.1" to "one")) {
+                    val engine = CYLCurlEngine(hostMappings = mapOf("api.cyl.test" to address))
+                    assertEquals(expected, client(engine).get(url).body.string())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aSilentServerHitsTheReadTimeout() {
+        answering { MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).body("late").build() }.use { server ->
+            val started = System.nanoTime()
+            try {
+                client(CYLCurlEngine(readTimeoutMillis = 1000)).get("http://127.0.0.1:${server.port}/")
+                fail("the read timeout did not fire")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
+            }
+            assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 4)
+        }
+    }
+
+    /** A body larger than the Java heap must end as OutOfMemoryError, not as an aborted process. */
+    @Test
+    fun aBodyLargerThanTheHeapThrows() {
+        val size = Runtime.getRuntime().maxMemory() + 16 * 1024 * 1024
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val writer = thread {
+                runCatching {
+                    server.accept().use { socket ->
+                        socket.getInputStream().read(ByteArray(4096))
+                        val out = socket.getOutputStream()
+                        out.write("HTTP/1.1 200 OK\r\nContent-Length: $size\r\nConnection: close\r\n\r\n".toByteArray())
+                        val chunk = ByteArray(64 * 1024)
+                        var left = size
+                        while (left > 0) {
+                            val count = minOf(left, chunk.size.toLong()).toInt()
+                            out.write(chunk, 0, count)
+                            left -= count
+                        }
+                    }
+                }
+            }
+            try {
+                client(CYLCurlEngine()).get("http://127.0.0.1:${server.localPort}/")
+                fail("a body of $size bytes fitted into the heap")
+            } catch (e: OutOfMemoryError) {
+                // expected
+            }
+            writer.join(30_000)
+        }
+    }
+
+    @Test
+    fun http3FallsBackToHttp2() {
+        val certificate = certificate()
+        https(certificate, answering { body("ok") }).use { server ->
+            val client = client(CYLCurlEngine(pem(certificate), http3 = true))
+            repeat(2) {
+                val response = client.get("https://localhost:${server.port}/")
+                assertEquals("h2", response.protocol)
+                assertEquals("ok", response.body.string())
+            }
+        }
+    }
+
+    @Test
+    fun concurrentCallsGetTheirOwnAnswers() {
+        val certificate = certificate()
+        https(certificate, answering { body(it.url.encodedPath) }).use { server ->
+            val client = client(CYLCurlEngine(pem(certificate)))
+            val pool = Executors.newFixedThreadPool(16)
+            try {
+                val answers = (0 until 64).map { i ->
+                    pool.submit<String> { client.get("https://localhost:${server.port}/$i").body.string() }
+                }
+                answers.forEachIndexed { i, answer -> assertEquals("/$i", answer.get(60, TimeUnit.SECONDS)) }
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+    }
+}

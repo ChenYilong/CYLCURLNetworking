@@ -8,10 +8,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 typedef struct {
     atomic_int canceled;
     long connect_timeout_ms;
+    long read_timeout_ms; // 0: no limit.
     int follow_redirects;
     int http3; // Try HTTP/3 first (only if this libcurl has it); off by default.
     void *ca_pem; // A copy, NULL for plain HTTP.
@@ -22,19 +24,25 @@ typedef struct {
 typedef struct {
     char *data;
     size_t size;
+    size_t capacity;
     int failed;
 } cyl_buffer;
 
 static size_t cyl_append(const char *chunk, size_t size, size_t count, void *user) {
     cyl_buffer *buffer = user;
     size_t length = size * count;
-    char *grown = realloc(buffer->data, buffer->size + length + 1);
-    if (grown == NULL) {
-        buffer->failed = 1;
-        return 0; // curl stops with CURLE_WRITE_ERROR.
+    if (buffer->size + length > buffer->capacity) {
+        // Doubled: growing by each chunk would copy a large body thousands of times.
+        size_t capacity = buffer->capacity * 2 > buffer->size + length ? buffer->capacity * 2 : buffer->size + length;
+        char *grown = realloc(buffer->data, capacity);
+        if (grown == NULL) {
+            buffer->failed = 1;
+            return 0; // curl stops with CURLE_WRITE_ERROR.
+        }
+        buffer->data = grown;
+        buffer->capacity = capacity;
     }
-    memcpy(grown + buffer->size, chunk, length);
-    buffer->data = grown;
+    memcpy(buffer->data + buffer->size, chunk, length);
     buffer->size += length;
     return length;
 }
@@ -72,15 +80,37 @@ static jobject cyl_integer(JNIEnv *env, long value) {
 // [CN] 空闲的 easy handle 保留已打开的连接。请求从池中取一个 handle（没有则新建），同一时刻只有一个线程拥有该 handle 及其连接缓存
 // （libcurl 不支持多线程同时共享连接缓存）。libcurl 只会复用 CA、校验设置、域名映射与代理都一致的连接；只有正常完成请求的 handle 才放回池中。
 #define CYL_POOL_MAX 8
-static CURL *cyl_pool[CYL_POOL_MAX];
+// A handle idle this long is closed (the age after which curl itself no longer reuses a connection).
+#define CYL_POOL_IDLE_SECONDS 118
+static struct {
+    CURL *curl;
+    time_t released;
+} cyl_pool[CYL_POOL_MAX];
 static int cyl_pool_size;
 static pthread_mutex_t cyl_pool_lock = PTHREAD_MUTEX_INITIALIZER;
 
+static time_t cyl_now(void) {
+    struct timespec now = {0};
+    clock_gettime(CLOCK_BOOTTIME, &now); // Counts the time the device sleeps.
+    return now.tv_sec;
+}
+
 static CURL *cyl_acquire(void) {
     CURL *curl = NULL;
+    CURL *expired[CYL_POOL_MAX];
+    int expired_count = 0;
+    const time_t now = cyl_now();
     pthread_mutex_lock(&cyl_pool_lock);
-    if (cyl_pool_size > 0) curl = cyl_pool[--cyl_pool_size];
+    int kept = 0;
+    for (int i = 0; i < cyl_pool_size; i++) {
+        if (now - cyl_pool[i].released > CYL_POOL_IDLE_SECONDS) expired[expired_count++] = cyl_pool[i].curl;
+        else cyl_pool[kept++] = cyl_pool[i];
+    }
+    cyl_pool_size = kept;
+    if (cyl_pool_size > 0) curl = cyl_pool[--cyl_pool_size].curl;
     pthread_mutex_unlock(&cyl_pool_lock);
+    // Closing a connection can block, so outside the lock.
+    for (int i = 0; i < expired_count; i++) curl_easy_cleanup(expired[i]);
     return curl != NULL ? curl : curl_easy_init();
 }
 
@@ -89,7 +119,8 @@ static void cyl_release(CURL *curl, int reusable) {
         curl_easy_reset(curl); // clears the options, keeps the open connections
         pthread_mutex_lock(&cyl_pool_lock);
         if (cyl_pool_size < CYL_POOL_MAX) {
-            cyl_pool[cyl_pool_size++] = curl;
+            cyl_pool[cyl_pool_size].curl = curl;
+            cyl_pool[cyl_pool_size++].released = cyl_now();
             curl = NULL;
         }
         pthread_mutex_unlock(&cyl_pool_lock);
@@ -107,7 +138,14 @@ JNIEXPORT jlong JNICALL
 Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_create(JNIEnv *env, jclass type) {
     (void) env; (void) type;
     cyl_handle *handle = calloc(1, sizeof(cyl_handle));
-    return (jlong) (intptr_t) handle;
+    if (handle != NULL) handle->read_timeout_ms = 60000;
+    return (jlong) (intptr_t) handle; // 0 when out of memory: Kotlin throws.
+}
+
+JNIEXPORT void JNICALL
+Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_setReadTimeout(JNIEnv *env, jclass type, jlong handle, jlong millis) {
+    (void) env; (void) type;
+    ((cyl_handle *) (intptr_t) handle)->read_timeout_ms = (long) millis;
 }
 
 JNIEXPORT void JNICALL
@@ -201,9 +239,11 @@ static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L); // The same limit as OkHttp.
     }
     if (handle->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, handle->connect_timeout_ms);
-    // A silent server must not hold a worker for ever: fewer than 1 byte a second for 60 s ends the transfer.
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    // Read timeout: fewer than 1 byte a second for this long ends the transfer. curl counts whole seconds, so round up.
+    if (handle->read_timeout_ms > 0) {
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (handle->read_timeout_ms - 1) / 1000 + 1);
+    }
     if (handle->ca_pem != NULL) {
         struct curl_blob blob = {handle->ca_pem, handle->ca_size, CURL_BLOB_COPY}; // The cached connection outlives this handle (and its engine).
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
@@ -225,6 +265,14 @@ static void cyl_set_method(CURL *curl, const char *method, const jbyte *body, js
     }
 }
 
+// False, leaving the array as it is, when the element could not be allocated.
+static int cyl_set(JNIEnv *env, jobjectArray array, jsize index, jobject element) {
+    if (element == NULL) return 0;
+    (*env)->SetObjectArrayElement(env, array, index, element);
+    (*env)->DeleteLocalRef(env, element);
+    return 1;
+}
+
 static jobjectArray cyl_response(JNIEnv *env, CURL *curl, const char *url,
                                  const cyl_buffer *headers, const cyl_buffer *body) {
     long status = 0;
@@ -235,19 +283,13 @@ static jobjectArray cyl_response(JNIEnv *env, CURL *curl, const char *url,
     curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &final_url);
     jobjectArray result = (*env)->NewObjectArray(env, 5, (*env)->FindClass(env, "java/lang/Object"), NULL);
     if (result == NULL) return NULL;
-    // Each element can fail to allocate; the JVM has then thrown OutOfMemoryError and the response is not returned.
-    jobject elements[5] = {
-        cyl_integer(env, status),
-        (*env)->NewStringUTF(env, final_url != NULL ? final_url : url),
-        cyl_bytes(env, headers),
-        cyl_bytes(env, body),
-        cyl_integer(env, version),
-    };
-    for (jsize i = 0; i < 5; i++) {
-        if (elements[i] == NULL) return NULL;
-        (*env)->SetObjectArrayElement(env, result, i, elements[i]);
-        (*env)->DeleteLocalRef(env, elements[i]);
-    }
+    // Each element can fail to allocate; the JVM has then thrown OutOfMemoryError, and no further JNI call that can
+    // allocate is allowed (it would abort the process). So one at a time, and the large arrays last.
+    if (!cyl_set(env, result, 0, cyl_integer(env, status))) return NULL;
+    if (!cyl_set(env, result, 4, cyl_integer(env, version))) return NULL;
+    if (!cyl_set(env, result, 1, (*env)->NewStringUTF(env, final_url != NULL ? final_url : url))) return NULL;
+    if (!cyl_set(env, result, 2, cyl_bytes(env, headers))) return NULL;
+    if (!cyl_set(env, result, 3, cyl_bytes(env, body))) return NULL;
     return result;
 }
 

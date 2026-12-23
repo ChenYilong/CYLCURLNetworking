@@ -18,11 +18,12 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 |:---|:---|:---|:---|
 | HAR / package | `cyl_cronet` / `cyl-curl-networking` | `cyl_curl` / `cyl-curl-networking-engine-curl` | not available / 不可用 |
 | Engine class / 引擎类 | `CylRcpEngine` | `CylCurlEngine` | none: there is no Cronet build for HarmonyOS ([cross-platform-feasibility.md](cross-platform-feasibility.md)) |
-| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.17.0, OpenSSL 3.5.9, nghttp2 through a Node-API module | |
+| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.9, nghttp2 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
 | Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | one easy handle per request | |
+| Read timeout / 读超时 | RCP's own | `CylCurlEngineOptions.readTimeoutMillis`, default 60 s, 0 off | |
 | Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
 
 [EN] The NetworkKit `http` engine (`@kit.NetworkKit`) is left out on purpose: it is a second system stack with nothing RCP
@@ -75,8 +76,16 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 - [EN] `response.message` and `response.protocol` are empty on RCP unless the RCP d.ts exposes them; libcurl gives `http/1.1`
   or `h2` (the HarmonyOS libcurl is built without HTTP/3).
   [CN] RCP 的 `message` 与 `protocol` 暂为空字符串。
-- [EN] Cancel on libcurl takes effect within about a second (curl's progress callback).
-  [CN] libcurl 取消在约 1 秒内生效。
+- [EN] Cancel on libcurl takes effect within about a second (curl's progress callback); a request still queued for a
+  thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its thread
+  (`CURLOPT_QUICK_EXIT`), so it cannot hold up cancel or a timeout.
+  [CN] libcurl 取消在约 1 秒内生效；仍在排队的请求立即移出队列。卡住的 DNS 查询会留在其线程中，不拖住取消与超时。
+- [EN] libcurl read timeout: less than 1 byte a second for `readTimeoutMillis` (default 60000, rounded up to whole
+  seconds, 0 off) fails with `curl error 28`, also when `callTimeout` is longer or 0.
+  [CN] libcurl 读超时：默认 60 秒，0 为不限，超时为 `curl error 28`。
+- [EN] The libcurl engine percent-encodes what a URL cannot hold (as the Android engine does) and turns a non-ASCII host,
+  in the URL and in `hostMappings`, into punycode.
+  [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode。
 - [EN] Limit: each libcurl request runs on the runtime's shared async-work thread pool for its whole duration, so many slow
   requests at once can delay other modules' async work. A later version can run one `curl_multi` loop on its own thread.
   [CN] 限制：每个 libcurl 请求在运行时共享的异步线程池上执行，大量慢请求会拖慢其他模块的异步任务；以后可改为独立线程上的 `curl_multi`。
@@ -86,6 +95,29 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 - [EN] Unverified assumption: RCP decodes gzip bodies itself (`CylRcpEngine` then removes `Content-Encoding`). Case 7
   checks it; if it fails, turn on decoding in the RCP configuration rather than keeping an encoded body.
   [CN] 未验证的假设：RCP 会自行解压 gzip；用例 7 检查。
+
+## Installing the two HARs / 安装两个 HAR
+
+[EN] `cyl-curl-networking-engine-curl` depends on `cyl-curl-networking` by version, and both must come from the same release.
+Releases attach the libcurl HAR only on request (`CYL_RELEASE_CURL_HAR=1`), because `arm64-v8a` has never run; otherwise
+build it with `scripts/verify-harmonyos/run.sh`. With both files in `libs/`, add them to the module's `oh-package.json5` and
+point the engine's dependency at the local file in the project's `oh-package.json5`:
+[CN] 引擎 HAR 按版本号依赖核心 HAR，两者须来自同一版本。发布时仅在指定时附带 libcurl HAR（`arm64-v8a` 从未运行过）。
+两个文件放在 `libs/` 时，在模块的 `oh-package.json5` 中添加二者，并在工程级 `oh-package.json5` 中用 `overrides` 指向本地文件：
+
+```json5
+// entry/oh-package.json5
+"dependencies": {
+  "cyl-curl-networking": "file:../libs/cyl-curl-networking-<version>.har",
+  "cyl-curl-networking-engine-curl": "file:../libs/cyl-curl-networking-engine-curl-<version>.har"
+}
+// oh-package.json5 (project / 工程级)
+"overrides": { "cyl-curl-networking": "file:./libs/cyl-curl-networking-<version>.har" }
+```
+
+[EN] The engine needs the classes of this change; the released 0.3.0 core HAR does not have them. These two `file:` lines
+have not been run against released files.
+[CN] 已发布的 0.3.0 核心 HAR 没有引擎所需的类；上述写法尚未用已发布文件验证。
 
 ## libcurl binary / libcurl 二进制
 

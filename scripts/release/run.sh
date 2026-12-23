@@ -23,7 +23,7 @@ prepare)
   python3 -I "$root/scripts/release/bump.py" "$version"
   # Gradle fails on the ._* files of an exFAT volume, so build from a copy and bring the artifacts back.
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
-  rsync -a --exclude '._*' --exclude build --exclude .gradle android Binaries "$work/"
+  rsync -a --exclude '._*' --exclude build --exclude .gradle android Binaries third-party-licenses "$work/"
   (cd "$work/android" && "$GRADLE" --no-daemon -q \
     :cylcronet:publishReleasePublicationToRepoRepository :cyllocalproxy:publishReleasePublicationToRepoRepository \
     :cylnetworking:publishReleasePublicationToRepoRepository :cylnetworking-curl:publishReleasePublicationToRepoRepository \
@@ -35,7 +35,9 @@ prepare)
     grep -q "<release>$version</release>" "$maven/$artifact/maven-metadata.xml"
   done
   aar="$maven/cyl-curl-networking-engine-curl/$version/cyl-curl-networking-engine-curl-$version.aar"
-  entries=$(unzip -Z1 "$aar")
+  # Java resources of a library are inside the AAR's classes.jar.
+  unzip -p "$aar" classes.jar > "$work/classes.jar"
+  entries=$(unzip -Z1 "$work/classes.jar")
   for licence in curl-COPYING openssl-LICENSE.txt nghttp2-COPYING nghttp3-COPYING ngtcp2-COPYING; do
     grep -qx "META-INF/licenses/cylcurl/$licence" <<< "$entries" || { echo "the libcurl AAR lacks $licence"; exit 1; }
   done
