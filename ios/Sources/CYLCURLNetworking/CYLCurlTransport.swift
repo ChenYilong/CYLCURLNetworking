@@ -8,6 +8,12 @@
 @_spi(CYLCURLNetworking) import CYLCurl
 import Foundation
 
+/// [EN] Test hook: runs inside `CYLCurlTransport` after a session was made and before it is stored as the current one.
+/// [CN] 测试钩子：在 `CYLCurlTransport` 创建会话之后、存为当前会话之前执行。
+@_spi(CYLCURLNetworking) public enum CYLCurlTransportTesting {
+    nonisolated(unsafe) public static var afterSessionBuilt: (() -> Void)?
+}
+
 final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     static let shared = CYLCurlTransport()
 
@@ -53,6 +59,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         let configID = (configuration.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String) ?? ""
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
         configIDs[ObjectIdentifier(made)] = configID
+        CYLCurlTransportTesting.afterSessionBuilt?()
         current?.session.finishTasksAndInvalidate()
         current = (made, base, configID)
         return (made, configID)

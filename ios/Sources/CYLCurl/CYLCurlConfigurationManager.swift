@@ -63,10 +63,9 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
     var defaultConfiguration: CYLCurlConfiguration {
         get { queue.sync { storedDefaultConfiguration } }
         set {
-            queue.async(flags: .barrier) {
-                self.storedDefaultConfiguration = newValue
-                cylLogInfo("EC-ConfigManager", "Updated default configuration")
-            }
+            queue.async(flags: .barrier) { self.storedDefaultConfiguration = newValue }
+            // After the barrier work: a log handler of the app may read the configuration, which waits for the queue.
+            cylLogInfo("EC-ConfigManager", "Updated default configuration")
         }
     }
 
@@ -80,8 +79,9 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
             let changed = (storedDefaultConfiguration.copy(with: nil) as? CYLCurlConfiguration) ?? storedDefaultConfiguration
             change(changed)
             storedDefaultConfiguration = changed
-            cylLogInfo("EC-ConfigManager", "Updated default configuration")
         }
+        // After the barrier block: a log handler of the app may read the configuration, which needs the queue.
+        cylLogInfo("EC-ConfigManager", "Updated default configuration")
     }
 
     // MARK: - Debug

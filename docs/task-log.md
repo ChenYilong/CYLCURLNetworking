@@ -552,3 +552,10 @@
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
 
+
+## TODO (2026-12-24): second review round of the redirect code, 0270832 (pull request 29)
+
+- **Prompt (summary) / 摘要:** Three reviewers and a refuter read a2e26bc..0270832: 19 points stand, 1 refuted, 1 added. A: security first (scheme of a followed Location, CONNECT answers of a proxy, `data(for:)` keeps its first session); B: redirection off decides without a race; C: a stream body is sent again or the request fails; D: small items (metrics, logging under the barrier, tests, four untrue statements, response URL, limits); E: SonarCloud. Keep the changes small.
+- **Rubric:** 100 = each security item has a test that fails first and passes after; 12 redirected requests 0.3 s apart with a 0.4 s resolver all arrive (20 rounds); stream bodies are sent again or fail with `NSURLErrorRequestBodyStreamExhausted`; `unit.sh` and `run.sh` pass on the pushed commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).

@@ -3,8 +3,8 @@
 // [CN] `SessionConfiguration.engine`：默认仍是 Cronet，`.libcurl` 需主动选择。请求发往本机 httpbin.py（unit.sh 会启动）。
 @_spi(CYLCURLNetworking) import CYLCronet
 import CYLCurl
-import CYLCURLNetworking
-import CYLNetworkEngine
+@_spi(CYLCURLNetworking) import CYLCURLNetworking
+@_spi(CYLCURLNetworking) import CYLNetworkEngine
 import XCTest
 
 final class CYLSessionEngineTests: XCTestCase {
@@ -286,22 +286,54 @@ final class CYLSessionEngineTests: XCTestCase {
         XCTAssertEqual(CYLCurlProtocol.defaultConfiguration().proxyServer, "http://127.0.0.1:1")
     }
 
-    /// [EN] A setter that runs while the first request builds its session is never lost: afterwards every request uses it.
-    /// [CN] 首个请求创建会话期间执行的 setter 不会丢失：之后每个请求都使用它。
+    /// [EN] A setter that runs while the session is built (after the default was read, before the session is stored) is not
+    /// lost: the next request uses it. The setter runs at that very point, so the order is the same every time.
+    /// [CN] 会话创建期间（读取默认配置之后、保存会话之前）执行的 setter 不会丢失：下一个请求会使用它。setter 恰好在该点执行，顺序每次相同。
     func testSetterDuringSessionBuildIsNotLost() async throws {
         try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
         let saved = CYLCurlProtocol.defaultConfiguration()
-        defer { CYLCurlProtocol.setDefaultConfiguration(saved) }
-        var lost = 0
-        for _ in 0..<60 {
-            CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
-            async let first = session().request(url("/")).serializingString().response
-            let setter = Task.detached { CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1") }
-            _ = await first
-            await setter.value
-            let after = await session().request(url("/")).serializingString().response
-            if after.error == nil { lost += 1 }
+        defer {
+            CYLCurlTransportTesting.afterSessionBuilt = nil
+            CYLCurlProtocol.setDefaultConfiguration(saved)
         }
-        XCTAssertEqual(lost, 0, "requests after the setter went out without the dead proxy")
+        CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+        nonisolated(unsafe) var ran = false
+        CYLCurlTransportTesting.afterSessionBuilt = {
+            guard !ran else { return }
+            ran = true
+            CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1")
+        }
+        _ = await session().request(url("/")).serializingString().response
+        CYLCurlTransportTesting.afterSessionBuilt = nil
+        XCTAssertTrue(ran, "the session was not built after the default configuration was replaced")
+        let after = await session().request(url("/")).serializingString().response
+        XCTAssertNotNil(after.error, "a request after the setter went out without the dead proxy")
     }
+
+#if libcurl && !Cronet
+    /// [EN] `CYLNetworkEngine.data(for:)` without `configure` uses a setter that runs after its first request.
+    /// [CN] 未调用 `configure` 时，`CYLNetworkEngine.data(for:)` 会使用首个请求之后执行的 setter。
+    func testDataForNoticesASetterAfterTheFirstRequest() throws {
+        let saved = CYLCurlProtocol.defaultConfiguration()
+        defer {
+            CYLCurlProtocol.setDefaultConfiguration(saved)
+            CYLCurlEngine.resetPrivateSession()
+        }
+        CYLCurlProtocol.setDefaultConfiguration(CYLCurlConfiguration.defaultConfiguration())
+        CYLCurlEngine.resetPrivateSession()
+        func get() -> (status: Int, error: Error?) {
+            let done = expectation(description: "data(for:)")
+            nonisolated(unsafe) var result: (Int, Error?) = (0, nil)
+            CYLNetworkEngine.data(for: URLRequest(url: url("/"))) { _, status, error in
+                result = (status, error)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 30)
+            return result
+        }
+        XCTAssertEqual(get().status, 200)
+        CYLCurlProtocol.setManualProxyServer("http://127.0.0.1:1")
+        XCTAssertNotEqual(get().status, 200, "data(for:) kept its first session: the proxy setter was ignored")
+    }
+#endif
 }

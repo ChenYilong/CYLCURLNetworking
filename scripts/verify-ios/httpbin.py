@@ -60,6 +60,16 @@ class Handler(BaseHTTPRequestHandler):
         answer.body, answer.pause = b"redirect body", int(query["delay"][0]) / 1000
         answer.wait = int(query.get("wait", ["0"])[0]) / 1000
 
+    def route_location(self, answer, query, received):  # ?code=302&to=<any URL>: that Location, verbatim
+        answer.status, answer.headers = int(query["code"][0]), [("Location", query["to"][0])]
+        answer.body = b"location body"
+
+    def route_loop(self, answer, query, received):  # redirects to itself, for ever
+        answer.status, answer.headers = 302, [("Location", "/loop")]
+
+    def route_early_redirect(self, answer, query, received):  # answers 307 to /<method> before it read the request body
+        answer.status, answer.headers = 307, [("Location", f"http://localhost:{PORT}/{self.command.lower()}")]
+
     def route_hop_cookie(self, answer, query, received):  # 302 that sets a cookie, then on to `to` (same host)
         answer.status, answer.headers = 302, [("Set-Cookie", "cylhop=new; Path=/"), ("Location", query["to"][0])]
 
@@ -106,7 +116,8 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop,
+             "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
     # Longer prefixes first: "/cache-count/" before "/cache".
@@ -114,10 +125,10 @@ class Handler(BaseHTTPRequestHandler):
                 ("/cache", route_cache), ("/delay/", route_delay)]
 
     def reply(self):
-        received = self.body()
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
         self.path_only = path
+        received = b"" if path == "/early-redirect" else self.body()  # that route answers before the body is read
         answer = Answer()
         handler = self.EXACT.get(path) or next((route for prefix, route in self.PREFIXES if path.startswith(prefix)), None)
         if handler:
@@ -138,6 +149,22 @@ class Handler(BaseHTTPRequestHandler):
         if answer.pause:
             time.sleep(answer.pause)
         self.wfile.write(answer.body)
+        if path == "/early-redirect":  # now take the rest of the upload the client may still send
+            try:
+                self.body()
+            except (ValueError, OSError):
+                self.close_connection = True
+
+    def do_CONNECT(self):
+        """A proxy that answers every CONNECT with the status in the host name (`c302.x:443` -> 302), and sets a cookie."""
+        status = int(self.path[1:4])
+        self.send_response(status)
+        self.send_header("Set-Cookie", "cylconnect=1; Path=/")
+        self.send_header("Location", f"http://localhost:{PORT}/")
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_QUERY = reply
 

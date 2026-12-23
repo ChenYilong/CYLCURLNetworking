@@ -544,15 +544,179 @@ final class CYLCurlTests: XCTestCase {
             let stored = URL(string: "http://127.0.0.1:\(port)/cache-count/60?\(name.prefix(4))store")!
             let first = body(stored, normal())
             XCTAssertNotEqual(body(stored, other()), first, "\(name): read what a normal client stored")
-            let other = URL(string: "http://127.0.0.1:\(port)/cache-count/60?\(name.prefix(4))read")!
-            let second = body(other, insecure())
-            XCTAssertNotEqual(body(other, normal()), second, "\(name): read what an unchecked client stored")
+            let unchecked = URL(string: "http://127.0.0.1:\(port)/cache-count/60?\(name.prefix(4))read")!
+            let second = body(unchecked, other())
+            XCTAssertNotEqual(body(unchecked, normal()), second, "\(name): read what an unchecked client stored")
         }
         let proxied = normal()
         proxied.proxyServer = "http://127.0.0.1:\(port)"
         let url = URL(string: "http://nonexistent.invalid/cache-count/60?proxy")!
         XCTAssertFalse(body(url, proxied).isEmpty, "the proxy answers")
         XCTAssertTrue(body(url, normal()).isEmpty, "a client without the proxy must not get the proxy's cached answer")
+    }
+    /// [EN] A redirect to another scheme (file:, ftp:, gopher:) is never followed: the 3xx is the response, and no file or
+    /// foreign protocol is opened. Also when libcurl follows by itself.
+    /// [CN] 重定向到其他协议（file:、ftp:、gopher:）一律不跟随：3xx 本身就是响应，不会打开文件或其他协议。libcurl 自己跟随时同样如此。
+    func testRedirectToAnotherSchemeIsNotFollowed() throws {
+        try localOnly()
+        for location in ["file:///etc/hosts", "ftp://127.0.0.1/x", "gopher://127.0.0.1:1/x"] {
+            for (name, mapped, method) in [("mapped GET", true, "GET"), ("DELETE", false, "DELETE"), ("unmapped GET", false, "GET")] {
+                let configuration = mapped ? mapping(["first.cyl.test": "127.0.0.1"]) : Self.patient()
+                configuration.cacheEnabled = false
+                let host = mapped ? "first.cyl.test" : "127.0.0.1"
+                let target = location.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+                var request = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/location?code=302&to=\(target)")!)
+                request.httpMethod = method
+                let result = outcome(request, configuration, follows: true)
+                let label = "\(name) to \(location)"
+                XCTAssertFalse(result.body.contains("localhost"), "\(label): a file was read: \(result.body)")
+                if method == "DELETE" || mapped {  // followed inside the protocol: the 3xx itself arrives
+                    XCTAssertEqual(result.status, 302, "\(label): \(result.error ?? "")")
+                    XCTAssertEqual(result.body, "location body", label)
+                } else {
+                    XCTAssertNotEqual(result.status, 200, label)
+                }
+            }
+        }
+    }
+    /// [EN] A 3xx that an HTTP proxy sends in answer to CONNECT is no redirect of the https server, and stays an error:
+    /// no response reaches the app, no cookie is stored.
+    /// [CN] HTTP 代理对 CONNECT 回复的 3xx 不是 https 服务器的重定向，仍是错误：应用收不到响应，也不存 Cookie。
+    func testConnectAnswerOfAProxyIsNeverARedirect() throws {
+        try localOnly()
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylconnect" }.forEach(HTTPCookieStorage.shared.deleteCookie) }
+        for code in [302, 407, 502] {
+            for redirection in [true, false] {
+                HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylconnect" }.forEach(HTTPCookieStorage.shared.deleteCookie)
+                let configuration = Self.patient()
+                configuration.cacheEnabled = false
+                configuration.enableBuiltInRedirection = redirection
+                configuration.proxyServer = "http://127.0.0.1:\(Fixtures.httpbin.port!)"
+                var request = req(URL(string: "https://c\(code).cyl.test/x")!)
+                request.httpMethod = "DELETE"
+                let result = outcome(request, configuration, follows: true)
+                let name = "CONNECT \(code), redirection \(redirection)"
+                XCTAssertEqual(result.status, 0, "\(name): the proxy's answer reached the app as a response: \(result.body)")
+                XCTAssertNotNil(result.error, name)
+                XCTAssertFalse(result.body.contains("Example Domain"), "\(name): the redirect of the proxy was followed")
+                XCTAssertFalse(HTTPCookieStorage.shared.cookies?.contains { $0.name == "cylconnect" } ?? false, "\(name): cookie of the proxy stored")
+            }
+        }
+    }
+    /// [EN] Redirection off, the app follows at once, and the loader thread is busy (a resolver that takes 0.4 s, 12 requests
+    /// 0.3 s apart): every request reaches its target, none ends with the 303.
+    /// [CN] 关闭内置重定向、应用立即跟随，且加载线程繁忙（解析器耗时 0.4 秒，12 个请求间隔 0.3 秒）：每个请求都到达目标，没有以 303 结束。
+    func testRedirectsAreNotLostWhileTheLoaderThreadIsBusy() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        configuration.enableBuiltInRedirection = false
+        configuration.dnsResolveHandler = { host in
+            Thread.sleep(forTimeInterval: 0.4)
+            return host == "first.cyl.test" ? "127.0.0.1" : nil
+        }
+        let session = URLSessionConfiguration.ephemeral
+        CYLCurlProtocol.install(into: session, with: configuration)
+        let urlSession = URLSession(configuration: session, delegate: RedirectDelegate(follows: true), delegateQueue: nil)
+        let url = URL(string: "http://first.cyl.test:\(Fixtures.httpbin.port!)/redirect-code?code=303&to=/method")!
+        let group = DispatchGroup()
+        let lock = NSLock()
+        nonisolated(unsafe) var results: [String] = []
+        for _ in 0..<12 {
+            group.enter()
+            urlSession.dataTask(with: url) { data, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                lock.lock()
+                results.append("\(status) \(String(decoding: data ?? Data(), as: UTF8.self)) \((error as NSError?)?.code ?? 0)")
+                lock.unlock()
+                group.leave()
+            }.resume()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        if group.wait(timeout: .now() + 120) == .timedOut { urlSession.invalidateAndCancel() }
+        XCTAssertEqual(results.count, 12)
+        XCTAssertEqual(results.filter { $0 == "200 {\"method\": \"GET\"} 0" }.count, 12, "\(results)")
+    }
+    /// [EN] A body given as a stream is sent again after a redirect that keeps it: with and without Content-Length, through
+    /// the mapped route and for PATCH/DELETE, with the redirect followed inside the protocol, by the app, or by libcurl.
+    /// [CN] 以流提供的请求体，在保留请求体的重定向之后会重新发送：带或不带 Content-Length，映射路径、PATCH/DELETE，
+    /// 重定向由协议内部、应用或 libcurl 跟随。
+    func testStreamedBodyIsSentAgainAfterARedirectThatKeepsIt() throws {
+        try localOnly()
+        let payload = Data("payload-123".utf8)
+        let cases: [(method: String, code: Int, declared: Bool)] = [("POST", 307, true), ("POST", 308, false), ("PUT", 307, true),
+                                                                  ("PATCH", 307, false), ("PATCH", 308, true), ("DELETE", 308, true), ("DELETE", 307, false)]
+        for mapped in [false, true] {
+            for redirection in [true, false] {
+                for (method, code, declared) in cases {
+                    let configuration = mapped ? mapping(["first.cyl.test": "127.0.0.1"]) : Self.patient()
+                    configuration.cacheEnabled = false
+                    configuration.enableBuiltInRedirection = redirection
+                    let host = mapped ? "first.cyl.test" : "127.0.0.1"
+                    var request = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/redirect-code?code=\(code)&to=/\(method.lowercased())")!)
+                    request.httpMethod = method
+                    request.httpBodyStream = InputStream(data: payload)
+                    if declared { request.setValue("\(payload.count)", forHTTPHeaderField: "Content-Length") }
+                    let result = outcome(request, configuration, follows: true)
+                    let name = "\(mapped ? "mapped " : "")\(method) \(code) \(declared ? "with" : "without") length, redirection \(redirection)"
+                    XCTAssertEqual(result.status, 200, "\(name): \(result.error ?? "")")
+                    XCTAssertTrue(result.body.contains("payload-123"), "\(name): \(result.body)")
+                }
+            }
+        }
+    }
+    /// [EN] A streamed body that cannot be sent again (over 8 MiB, or the 307 came before it was read) fails with
+    /// NSURLErrorRequestBodyStreamExhausted: never an empty or cut body that reports success.
+    /// [CN] 无法重新发送的流式请求体（超过 8 MiB，或 307 在读完之前到达）以 NSURLErrorRequestBodyStreamExhausted 失败：
+    /// 不会发送空的或被截断的请求体并报告成功。
+    func testStreamedBodyThatCannotBeSentAgainFails() throws {
+        try localOnly()
+        let exhausted = "NSURLErrorDomain/\(NSURLErrorRequestBodyStreamExhausted)"
+        for mapped in [false, true] {
+            for redirection in [true, false] {
+                let configuration = mapped ? mapping(["first.cyl.test": "127.0.0.1"]) : Self.patient()
+                configuration.cacheEnabled = false
+                configuration.enableBuiltInRedirection = redirection
+                let host = mapped ? "first.cyl.test" : "127.0.0.1"
+                let name = "\(mapped ? "mapped " : "")redirection \(redirection)"
+                // over 8 MiB, no Content-Length: the server read it all, then answers 307
+                var big = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/redirect-code?code=307&to=/patch")!)
+                big.httpMethod = mapped ? "PATCH" : "POST"
+                big.httpBodyStream = InputStream(data: Data(repeating: 0x61, count: 9 << 20))
+                let tooBig = outcome(big, configuration, follows: true)
+                XCTAssertEqual(tooBig.error, exhausted, "\(name), over 8 MiB: status \(tooBig.status), \(tooBig.body.prefix(80))")
+                // the 307 comes before the body was read: the whole body arrives at the target, or the request fails
+                var early = req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/early-redirect")!)
+                early.httpMethod = mapped ? "PATCH" : "POST"
+                let size = 4 << 20
+                early.httpBodyStream = InputStream(data: Data(repeating: 0x61, count: size))
+                early.setValue("\(size)", forHTTPHeaderField: "Content-Length")
+                let cut = outcome(early, configuration, follows: true)
+                if cut.error == nil {
+                    XCTAssertEqual(cut.status, 200, name)
+                    XCTAssertGreaterThanOrEqual(cut.body.count, size, "\(name): a cut body was sent and reported as success")
+                } else {
+                    XCTAssertEqual(cut.error, exhausted, "\(name), early 307")
+                }
+            }
+        }
+    }
+    /// [EN] The redirect limit: the app gets NSURLErrorHTTPTooManyRedirects, and the metrics observer hears exactly one failure.
+    /// [CN] 重定向次数上限：应用收到 NSURLErrorHTTPTooManyRedirects，指标观察者恰好收到一次失败。
+    func testRedirectLimitIsReportedToMetricsObservers() throws {
+        try localOnly()
+        let configuration = mapping(["first.cyl.test": "127.0.0.1"])
+        configuration.cacheEnabled = false
+        let lock = NSLock()
+        nonisolated(unsafe) var calls: [(Bool, Int)] = []
+        configuration.transactionMetricsObserver = { _, success, error, _ in
+            lock.lock(); calls.append((success, (error as NSError?)?.code ?? 0)); lock.unlock()
+        }
+        let result = outcome(req(URL(string: "http://first.cyl.test:\(Fixtures.httpbin.port!)/loop")!), configuration, follows: true)
+        XCTAssertEqual(result.error, "NSURLErrorDomain/\(NSURLErrorHTTPTooManyRedirects)")
+        lock.lock(); let seen = calls; lock.unlock()
+        XCTAssertEqual(seen.filter { !$0.0 }.count, 1, "\(seen)")
+        XCTAssertEqual(seen.last?.1, NSURLErrorHTTPTooManyRedirects, "\(seen)")
     }
     /// [EN] A 3xx whose Location is empty is the response itself, not a redirect.
     /// [CN] Location 为空的 3xx 本身就是响应，不是重定向。

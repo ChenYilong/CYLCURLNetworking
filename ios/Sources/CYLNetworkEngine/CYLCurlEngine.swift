@@ -11,6 +11,9 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var _session: URLSession?
+    // The default configuration object `_session` was made from, nil after `configure(_:)`: that session is kept. A setter
+    // replaces the default, so a session made from the default is renewed when the default is another object.
+    nonisolated(unsafe) private static var _sessionBase: CYLCurlConfiguration?
 
     // [EN] The private session of `data(for:)`, made from the last `configure(_:)`. / [CN] `data(for:)` 使用的内部 session，来自最近一次 `configure(_:)`。
     private static func makeSession(_ configuration: CYLCurlConfiguration) -> URLSession {
@@ -63,6 +66,7 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
         lock.lock()
         let old = _session
         _session = made
+        _sessionBase = nil
         lock.unlock()
         old?.finishTasksAndInvalidate()
     }
@@ -108,13 +112,31 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
         }
     }
 
+    /// [EN] Forgets the private session of `data(for:)` (tests only). / [CN] 丢弃 `data(for:)` 的内部 session（仅供测试）。
+    @_spi(CYLCURLNetworking) public static func resetPrivateSession() {
+        lock.lock()
+        let old = _session
+        _session = nil
+        _sessionBase = nil
+        lock.unlock()
+        old?.finishTasksAndInvalidate()
+    }
+
     public static func data(for request: URLRequest, completion: @escaping @Sendable (Data?, Int, Error?) -> Void) {
         // The task is made and started under the lock: a `configure(_:)` in between would invalidate the session first, and
         // a task made on an invalidated session crashes.
         lock.lock()
         defer { lock.unlock() }
-        let current = _session ?? makeSession(CYLCurlProtocol.defaultConfiguration())
-        _session = current
+        let base = CYLCurlProtocol.defaultConfiguration()
+        let current: URLSession
+        if let kept = _session, _sessionBase == nil || _sessionBase === base {
+            current = kept
+        } else {
+            current = makeSession(base)
+            _session?.finishTasksAndInvalidate()
+            _session = current
+            _sessionBase = base
+        }
         current.dataTask(with: request) { data, response, error in
             completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0, error)
         }.resume()

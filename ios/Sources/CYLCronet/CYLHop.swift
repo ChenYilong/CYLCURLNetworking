@@ -64,7 +64,8 @@ import Foundation
         guard let source, let sourceHost = source.host?.lowercased(), let targetHost = target.host?.lowercased(),
               sourceHost == targetHost else { return false }
         func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
-        let from = source.scheme?.lowercased(), to = target.scheme?.lowercased()
+        let from = source.scheme?.lowercased()
+        let to = target.scheme?.lowercased()
         if from == to { return port(source) == port(target) }
         return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
     }
