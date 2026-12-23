@@ -42,13 +42,15 @@ CYLNetworkEngine.data(for: request) { data, status, error in }
 the CA file is read from the SwiftPM resource bundle, and the Objective-C sources are ported to Swift. License: `ios/Sources/CYLCurl/LICENSE-EMASCurl`. The prebuilt
 `libcurl-HTTP2.xcframework` contains curl, nghttp2 and EMASCurl's Secure Transport backend ported to that curl
 (`scripts/libcurl-sectransp.patch`; licenses in `third-party-licenses/`).
-The patch also differs from curl 8.24.0 in two places, to keep the behavior of the earlier build: the public key pin applies to every redirect hop,
+The patch also differs from curl 8.24.0 in two places, to keep the behavior of the earlier build: the public key pin applies to every HTTPS redirect hop,
 and an IPv4 literal is also looked up with `AF_UNSPEC`, so it works on an IPv6-only (NAT64) network (not tested on a real one). This curl has no SMB and adds MQTTS;
-the library accepts only HTTP and HTTPS.
+the library accepts only HTTP and HTTPS, for redirects too.
+Known limit: with a `socks5://` proxy that resolves locally, a request to an IPv4 literal on a NAT64 network sends the proxy the synthesized IPv6 address and does not retry with IPv4 (as curl 8.17.0 did).
 [CN] `ios/Sources/CYLCurl` 修改自阿里云 EMASCurl（Apache-2.0）：文件与符号由 EMAS 改名为 CYL，CA 文件改为从 SwiftPM 资源包读取，Objective-C 源码已移植为 Swift。
 预编译的 `libcurl-HTTP2.xcframework` 含 curl、nghttp2，以及移植到该版本 curl 的 EMASCurl Secure Transport 后端（`scripts/libcurl-sectransp.patch`，许可证见 `third-party-licenses/`）。
-为保持旧版本行为，补丁另有两处与 curl 8.24.0 不同：公钥固定对每一跳重定向都生效；IPv4 字面量地址额外用 `AF_UNSPEC` 解析，以支持纯 IPv6（NAT64）网络（未在真实网络测试）。
-该版本 curl 移除了 SMB、新增了 MQTTS；本库只接受 HTTP 与 HTTPS。
+为保持旧版本行为，补丁另有两处与 curl 8.24.0 不同：公钥固定对每一跳 HTTPS 重定向都生效；IPv4 字面量地址额外用 `AF_UNSPEC` 解析，以支持纯 IPv6（NAT64）网络（未在真实网络测试）。
+该版本 curl 移除了 SMB、新增了 MQTTS；本库只接受 HTTP 与 HTTPS（重定向同样如此）。
+已知限制：使用本地解析的 `socks5://` 代理时，在 NAT64 网络上请求 IPv4 字面量地址，发给代理的是合成的 IPv6 地址，且不会用 IPv4 重试（curl 8.17.0 同样如此）。
 
 ## Swift port / Swift 移植
 
@@ -81,5 +83,5 @@ iOS `CYLCurl`. Each line is a limit that is kept on purpose or not yet fixed. / 
 - **The default configuration must not be changed in place.** The `CYLCurlProtocol` setters and `setDefaultConfiguration(_:)` replace it with a changed copy; the `.libcurl` session of `CYLCURLNetworking` and the private session of `CYLNetworkEngine.data(for:)` (while no `configure` was called) notice a change by the identity of the object. Assigning to the object that `CYLCurlProtocol.defaultConfiguration()` returns is not supported. / 默认配置不能就地修改：setter 与 `setDefaultConfiguration(_:)` 会换成修改后的副本；`CYLCURLNetworking` 的 `.libcurl` session 与 `CYLNetworkEngine.data(for:)` 的内部 session（未调用 `configure` 时）以对象身份判断是否变化；直接给 `defaultConfiguration()` 返回的对象赋值不受支持。
 - **Configurations of `CYLNetworkEngine.configure` sessions are kept.** The `.libcurl` session of `CYLCURLNetworking` removes the configuration it installed when its session is invalid; each `CYLNetworkEngine.configure` call in `CYLCurlEngine` still leaves one entry (with its resolver and observer closures) for the life of the process. / `CYLNetworkEngine.configure` 创建的 session 的配置会保留：`CYLCURLNetworking` 的 `.libcurl` 会话在 session 失效时移除自己安装的配置；`CYLCurlEngine` 每次 `configure` 仍会留下一条配置（连同解析器与观察者闭包），直到进程结束。
 - **The generated host name of a mapping to several addresses** (`cylmap-<hash>.invalid`) has a permanent resolve entry (no leading `+`, which would make it expire after curl's default 60 s, so that a late retry on a new connection asked the system DNS for the `.invalid` name). Not tested: it needs a wait of more than 60 s, so the check rests on reading `lib/hostip.c` (`Curl_loadhostpairs`). / 多地址映射的生成名称（`cylmap-<hash>.invalid`）的 resolve 条目是永久的（不带前导 `+`；带 `+` 会在 curl 默认的 60 秒后过期，迟到的重试就会向系统 DNS 查询这个 `.invalid` 名称）。未做测试（需要等待 60 秒以上），依据是对 `lib/hostip.c`（`Curl_loadhostpairs`）的阅读。
-- **A hanging DNS lookup** no longer stops the network thread: `curl_easy_cleanup` is the call that joined the resolver thread, and `CURLOPT_QUICK_EXIT` detaches it (the thread frees its own data when the lookup returns; read in `lib/asyn-thrdd.c`, measured with a stubbed `getaddrinfo`: 14.40 s without, 0.00 s with). / DNS 查询卡住不再拖住网络线程：等待解析线程的是 `curl_easy_cleanup`，`CURLOPT_QUICK_EXIT` 使其分离（查询返回后线程自行释放数据）。
+- **A hanging DNS lookup** does not stop the network thread: curl 8.24.0 runs lookups on the multi handle's own resolver threads and does not wait for a running one. The library raises their number from 20 to 64 (two per host name), so up to 32 hanging names leave other hosts resolving. `CURLOPT_QUICK_EXIT` has no effect on the multi interface any more and is no longer set on iOS. / DNS 查询卡住不会拖住网络线程：curl 8.24.0 在 multi handle 自己的解析线程上查询，且不等待进行中的查询。本库把线程数从 20 提高到 64（每个域名占两个），因此 32 个以内的卡住域名不影响其他主机。`CURLOPT_QUICK_EXIT` 对 multi 接口已无作用，iOS 不再设置。
 
