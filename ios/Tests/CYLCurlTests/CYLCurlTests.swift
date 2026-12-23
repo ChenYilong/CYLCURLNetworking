@@ -230,6 +230,38 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertEqual(hop.1, 200)
         XCTAssertFalse(body(hop.0).contains("cylsecret"), "the redirect target on another host got the first host's cookie: \(body(hop.0))")
     }
+    /// [EN] A host mapping belongs to the configuration that holds it: another configuration, or none, does not use it.
+    /// [CN] 域名映射只属于持有它的配置：其他配置或未配置的请求不会用到。
+    func mapping(_ pairs: [String: String]) -> CYLCurlConfiguration {
+        let configuration = Self.patient()
+        configuration.connectTimeoutInterval = 2
+        configuration.dnsResolveHandler = { pairs[$0] }
+        return configuration
+    }
+    func testHostMappingsDoNotLeakBetweenConfigurations() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let port = Fixtures.httpbin.port!
+        let proxyHost = URL(string: "http://proxy.cyl.test:\(port)/")!
+        let apiHost = URL(string: "http://api.cyl.test:\(port)/")!
+        let b = mapping(["proxy.cyl.test": "127.0.0.1"])
+        let a = mapping(["api.cyl.test": "127.0.0.1"])
+        XCTAssertEqual(status(proxyHost, b), 200, "client B reaches its own mapping")
+        XCTAssertEqual(status(apiHost, a), 200, "client A reaches its own mapping")
+        XCTAssertNotEqual(status(proxyHost, a), 200, "client A must not reach the host only client B maps")
+        XCTAssertNotEqual(status(apiHost, Self.patient()), 200, "a client without a mapping must not use A's")
+    }
+    func testTwoClientsMappingOneHostToDifferentAddressesDoNotShareAConnection() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let url = URL(string: "http://shared.cyl.test:\(Fixtures.httpbin.port!)/")!
+        XCTAssertEqual(status(url, mapping(["shared.cyl.test": "127.0.0.1"])), 200)
+        // 192.0.2.1 (TEST-NET-1) never answers: the second client must try it, not reuse the first client's connection
+        XCTAssertNotEqual(status(url, mapping(["shared.cyl.test": "192.0.2.1"])), 200)
+    }
+    func testAHostMappedToSeveralAddressesUsesTheFirst() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let url = URL(string: "http://several.cyl.test:\(Fixtures.httpbin.port!)/")!
+        XCTAssertEqual(status(url, mapping(["several.cyl.test": "127.0.0.1,192.0.2.1"])), 200)
+    }
     /// [EN] Status of `url` through a session with this configuration, or the negative error code.
     /// [CN] 按此配置请求 `url`，返回状态码；失败时返回负的错误码。
     func status(_ url: URL, _ configuration: CYLCurlConfiguration) -> Int {

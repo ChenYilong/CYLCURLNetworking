@@ -1310,10 +1310,19 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         cylLogDebug("EC-DNS", "Resolved \(host) to IPs: \(address)")
         cylLogDebug("EC-DNS", String(format: "DNS resolution took %.2fms", resolutionTime))
 
-        // Format: +{host}:{port}:{ips}
-        resolveList = curl_slist_append(resolveList, "+\(host):\(resolvedPort):\(address)")
+        // CURLOPT_CONNECT_TO, not CURLOPT_RESOLVE: a resolve entry goes into the DNS cache that every handle of
+        // CYLCurlManager shares, so one client's mapping would reach all other clients. A connect-to entry is part of the
+        // connection key: the host name stays in the Host header, SNI and certificate check, and other clients are
+        // untouched. libcurl takes one target, so of several addresses ("a,b") the first is used.
+        guard let first = address.split(separator: ",").first?.trimmingCharacters(in: .whitespaces), !first.isEmpty else {
+            cylLogError("EC-DNS", "Custom DNS resolver returned no address for domain: \(host)")
+            return false
+        }
+        let target = first.hasPrefix("[") || !first.contains(":") ? first : "[\(first)]" // IPv6 literals need brackets
+        // Format: {host}:{port}:{target}: (an empty last field keeps the port)
+        resolveList = curl_slist_append(resolveList, "\(host):\(resolvedPort):\(target):")
         if resolveList != nil {
-            cylcurl_easy_setopt_slist(easyHandle, CURLOPT_RESOLVE, resolveList)
+            cylcurl_easy_setopt_slist(easyHandle, CURLOPT_CONNECT_TO, resolveList)
             return true
         }
         return false
