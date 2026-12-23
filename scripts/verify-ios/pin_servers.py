@@ -44,7 +44,7 @@ class Proxy(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def log_message(self, *args):
-        pass
+        pass  # no access log on stderr: do_CONNECT prints what it tunnels
 
 servers = []  # every port is bound before the first thread starts: a taken one ends the process, so unit.sh notices
 for port, folder in ((19443, sys.argv[1]), (19445, sys.argv[2]), (19446, sys.argv[2]), (19447, sys.argv[1])):

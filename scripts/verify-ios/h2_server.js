@@ -1,9 +1,9 @@
-// HTTP/2 (TLS, ALPN) server for CYLCurlHTTP2Tests. Run by unit.sh. usage: node h2_server.js <cert> <key>
+// HTTP/2 (TLS, ALPN) server for CYLCurlHTTP2Tests. Run by unit.sh. usage: cat <cert> <key> | node h2_server.js
 // Every answer names the connection (x-session). Only Node's own modules.
 'use strict';
-const crypto = require('crypto');
-const fs = require('fs');
-const http2 = require('http2');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http2 = require('node:http2');
 
 const PORT = 19448;
 const sessions = new WeakMap();
@@ -22,7 +22,8 @@ function answer(stream, body, headers = {}) {
 
 const release = () => held.splice(0).forEach((waiting) => waiting());
 
-const server = http2.createSecureServer({ cert: fs.readFileSync(process.argv[2]), key: fs.readFileSync(process.argv[3]) });
+const pem = fs.readFileSync(0);   // certificate and key on standard input: OpenSSL finds its block in the same text
+const server = http2.createSecureServer({ cert: pem, key: pem });
 server.on('session', (session) => sessions.set(session, String(++lastSession)));
 server.on('stream', (stream, headers) => {
   const url = new URL(headers[':path'], 'https://localhost');

@@ -4,7 +4,7 @@
 # Usage: scripts/verify-ios/link.sh [<more xcodebuild arguments>], for example -jobs 2
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ] && echo "clean tree" || echo "tree not clean")"
+echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([[ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ]] && echo "clean tree" || echo "tree not clean")"
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
 extra=("$@")
@@ -17,7 +17,7 @@ build() { # <log name> <xcodebuild arguments>
     > "$work/$name.log" 2>&1 || status=$?
   grep -E "error:|Undefined symbol|TEST BUILD (SUCCEEDED|FAILED)" "$work/$name.log" || true
   echo "$name: exit $status"
-  [ $status -eq 0 ]
+  [[ $status -eq 0 ]]
 }
 
 build device -destination 'generic/platform=iOS'

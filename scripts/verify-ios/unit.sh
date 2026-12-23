@@ -8,7 +8,7 @@ shift
 port=${CYL_TEST_PORT:-8080}
 here=$(cd "$(dirname "$0")" && pwd)
 # First line of every log: what was tested.
-echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ] && echo "clean tree" || echo "tree not clean")"
+echo "commit $(git -C "$here" rev-parse HEAD 2>/dev/null) $([[ -z "$(git -C "$here" status --porcelain 2>/dev/null)" ]] && echo "clean tree" || echo "tree not clean")"
 command -v node >/dev/null || { echo "node is not installed: the HTTP/2 tests need it (scripts/verify-ios/h2_server.js)"; exit 1; }
 work=$(mktemp -d /tmp/cylverify.XXXXXX)
 rsync -a --exclude '._*' --exclude .git --exclude .build "$here/../../" "$work/repo/"
@@ -32,12 +32,12 @@ python3 -I "$here/server.py" 18443 "$work/leaf.pem" "$work/leaf.key" "$work/serv
 tls=$!
 python3 -I "$here/pin_servers.py" "$work" "$work/b" "$work/proxy" > "$work/pin-server.log" &
 pins=$!
-node "$here/h2_server.js" "$work/leaf.pem" "$work/leaf.key" > "$work/h2-server.log" &
+node "$here/h2_server.js" < <(cat "$work/leaf.pem" "$work/leaf.key") > "$work/h2-server.log" &
 h2=$!
 cleanup() {
   local rc=$?
   kill $server $tls $pins $h2 2>/dev/null
-  [ $rc -ne 0 ] && tail -n 15 "$work/test.log" 2>/dev/null
+  [[ $rc -ne 0 ]] && tail -n 15 "$work/test.log" 2>/dev/null
   return 0
 }
 trap cleanup EXIT
