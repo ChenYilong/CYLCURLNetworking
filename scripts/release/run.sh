@@ -4,6 +4,7 @@
 #        scripts/release/run.sh publish <version>   tag master and create the GitHub release (--yes to really do it)
 # prepare needs JAVA_HOME (17), ANDROID_HOME (with NDK 27.2.12479018 for the libcurl engine) and GRADLE (8.14). publish needs gh, Node and DevEco Studio.
 # Both steps refuse a version below the CYLTabBarController master podspec version (check-version-floor.py).
+# publish: env CYL_RELEASE_CURL_HAR=1 also attaches the HarmonyOS libcurl engine HAR.
 # Package registries (npm, pub.dev, ohpm, Maven Central) are not touched.
 set -euo pipefail
 step=${1:?prepare or publish}
@@ -33,6 +34,11 @@ prepare)
       cyl-curl-networking-engine-curl cyl-curl-networking-engine-cronet; do
     grep -q "<release>$version</release>" "$maven/$artifact/maven-metadata.xml"
   done
+  aar="$maven/cyl-curl-networking-engine-curl/$version/cyl-curl-networking-engine-curl-$version.aar"
+  entries=$(unzip -Z1 "$aar")
+  for licence in curl-COPYING openssl-LICENSE.txt nghttp2-COPYING nghttp3-COPYING ngtcp2-COPYING; do
+    grep -qx "META-INF/licenses/cylcurl/$licence" <<< "$entries" || { echo "the libcurl AAR lacks $licence"; exit 1; }
+  done
   manifest=$(unzip -p "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" AndroidManifest.xml)
   for permission in INTERNET ACCESS_NETWORK_STATE; do
     grep -q "android.permission.$permission" <<< "$manifest" || { echo "the AAR lacks $permission"; exit 1; }
@@ -58,11 +64,16 @@ publish)
     rsync -a --exclude '._*' --exclude node_modules "packages/$package/" "$work/$package/"
     (cd "$work/$package" && npm pack --ignore-scripts --pack-destination "$work" > /dev/null)
   done
-  "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1
+  if ! "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1; then
+    tail -n 40 "$work/harmony.log"
+    echo "the HarmonyOS build failed: full log $work/harmony.log"
+    exit 1
+  fi
   har=$(sed -n 's/^work folder: //p' "$work/harmony.log")
   cp "$har/cyl_cronet/build/default/outputs/default/cyl_cronet.har" "$work/cyl-curl-networking-$version.har"
-  # The libcurl engine's HAR exists only when Binaries/harmonyos/libcurl is committed (verify-harmonyos/run.sh skips it otherwise).
-  if [[ -e "$har/cyl_curl/build/default/outputs/default/cyl_curl.har" ]]; then
+  # The libcurl engine's HAR is opt-in (CYL_RELEASE_CURL_HAR=1): arm64-v8a has not run on a device, and its
+  # oh-package.json5 must name a cyl-curl-networking version that has the client API.
+  if [[ "${CYL_RELEASE_CURL_HAR:-0}" = 1 ]]; then
     cp "$har/cyl_curl/build/default/outputs/default/cyl_curl.har" "$work/cyl-curl-networking-engine-curl-$version.har"
   fi
   assets=("$work"/*.tgz "$work"/*.har)

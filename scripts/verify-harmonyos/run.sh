@@ -4,27 +4,38 @@
 # DevEco project. With an hdc target, also runs the shared engine tests (RCP, libcurl) on that emulator or device against
 # scripts/verify-ios/server.py on port 18443.
 # Usage: scripts/verify-harmonyos/run.sh [<hdc target>]   (needs DevEco Studio; DEVECO overrides its Contents folder)
+# Windows (Git Bash): the same file; DEVECO is the DevEco Studio folder (C:/Program Files/Huawei/DevEco Studio), python3 must be
+# a real Python (or PYTHON names one), and MSYS2_ARG_CONV_EXCL=/CN= keeps make-cert.sh's openssl subject. Needs an LF checkout.
+# Env: PYTHON (python3), TMPDIR (/tmp; keep it short on Windows).
 # Env: CYL_HARMONY_SIGNING=<file with one signingConfigs entry named "default"> if the install demands a signature;
 #      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`.
 set -euo pipefail
 deveco=${DEVECO:-/Applications/DevEco-Studio.app/Contents}
-export DEVECO_SDK_HOME="$deveco/sdk" JAVA_HOME="$deveco/jbr/Contents/Home"
-export PATH="$deveco/tools/node/bin:$JAVA_HOME/bin:$PATH"
+# macOS keeps Java in jbr/Contents/Home and Node in tools/node/bin; Windows has jbr and tools/node.
+java_home="$deveco/jbr/Contents/Home"; [[ -d "$java_home" ]] || java_home="$deveco/jbr"
+node_bin="$deveco/tools/node/bin"; [[ -d "$node_bin" ]] || node_bin="$deveco/tools/node"
+export DEVECO_SDK_HOME="$deveco/sdk" JAVA_HOME="$java_home"
+java_bin="$java_home/bin"
+if command -v cygpath > /dev/null; then node_bin=$(cygpath -u "$node_bin"); java_bin=$(cygpath -u "$java_bin"); fi
+export PATH="$node_bin:$java_bin:$PATH"
+python=${PYTHON:-python3}
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 target=${1:-}
-work=$(mktemp -d /tmp/cylverify.XXXXXX)
+work=$(mktemp -d "${TMPDIR:-/tmp}/cylverify.XXXXXX")
+# cp and find, not rsync, which Git Bash lacks; ._* are macOS metadata files.
+copy() { cp -R "$@"; find "${@: -1}" -name '._*' -delete; }
 project="$work/packages/harmonyos"
 mkdir -p "$project/hvigor" "$project/AppScope/resources/base/element" "$project/AppScope/resources/base/media"
-rsync -a --exclude '._*' "$repo/packages/harmonyos/cyl_cronet" "$repo/packages/harmonyos/cyl_curl" "$project/"
+copy "$repo/packages/harmonyos/cyl_cronet" "$repo/packages/harmonyos/cyl_curl" "$project/"
 modules=(cyl_cronet)
 if [[ -d "$repo/Binaries/harmonyos/libcurl" ]]; then
   mkdir -p "$work/Binaries/harmonyos"
-  rsync -a --exclude '._*' "$repo/Binaries/harmonyos/libcurl" "$work/Binaries/harmonyos/"
+  copy "$repo/Binaries/harmonyos/libcurl" "$work/Binaries/harmonyos/"
   # The documented way to package a third-party .so; the owner confirms whether the IMPORTED target alone is enough.
   for abi_dir in "$repo"/Binaries/harmonyos/libcurl/*/; do
     abi=$(basename "$abi_dir")
-    [[ "$abi" = include ]] && continue
+    [[ -f "$abi_dir/libcylcurl.so" ]] || continue # include/ and licenses/ sit next to the ABI folders
     mkdir -p "$project/cyl_curl/libs/$abi"
     cp "$abi_dir/libcylcurl.so" "$project/cyl_curl/libs/$abi/"
   done
@@ -78,7 +89,7 @@ bash "$repo/scripts/verify-ios/make-cert.sh"
 # Port 18444: a second server, the target of the redirect across ports (case 16).
 server_pids=()
 for port in 18443 18444; do
-  python3 -I "$repo/scripts/verify-ios/server.py" "$port" "$work/certs/leaf.pem" "$work/certs/leaf.key" \
+  "$python" -I "$repo/scripts/verify-ios/server.py" "$port" "$work/certs/leaf.pem" "$work/certs/leaf.key" \
     "$work/server-$port.log" ${CYL_SERVER_IP:+"$CYL_SERVER_IP"} &
   server_pids+=($!)
 done
