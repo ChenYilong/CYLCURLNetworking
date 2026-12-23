@@ -19,7 +19,10 @@ mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
 rm -rf "$work/curl" "$work/nghttp2" "$work/openssl" "$work"/openssl-* "$work/out"
 llvm="$ndk/llvm/bin"
-jobs=$(getconf _NPROCESSORS_ONLN)
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
+# The compiler records paths as it is given them: on Windows (Git Bash) that is C:/..., not /c/...
+work_native=$work ndk_native=$ndk
+if command -v cygpath > /dev/null; then work_native=$(cygpath -m "$work") ndk_native=$(cygpath -m "$ndk"); fi
 
 [[ -f "$ndk/sysroot/usr/include/zlib.h" ]] || { echo "zlib.h is missing from the OHOS sysroot ($ndk/sysroot)" >&2; exit 1; }
 
@@ -41,7 +44,7 @@ for abi in $ABIS; do
     esac
     out="$work/out/$abi"
     log="$work/build-$abi.log"
-    flags="-ffile-prefix-map=$work=. -ffile-prefix-map=$ndk=ndk -ffunction-sections -fdata-sections"
+    flags="-ffile-prefix-map=$work_native=. -ffile-prefix-map=$ndk_native=ndk -ffunction-sections -fdata-sections"
 
     # OpenSSL builds in its source folder: copy it per ABI. Its install folders are compiled in, so it is configured
     # for a neutral /cyl-openssl and installed through DESTDIR; it compiles relative paths, so no prefix map.
@@ -84,7 +87,9 @@ for abi in $ABIS; do
     grep -q 'Features:.*HTTP2' "$log" || { echo "curl configured without HTTP/2 ($abi)" >&2; exit 1; }
     cmake --build "$out/build-curl" --target install -j"$jobs" >> "$log"
     "$llvm/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
-    if strings "$out/lib/libcylcurl.so" | grep -E "$work|$ndk|/Users/|/home/"; then
+    # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
+    printable=$("$llvm/llvm-strings" "$out/lib/libcylcurl.so")
+    if grep -E "$work|$ndk|$work_native|$ndk_native|/Users/|/home/|[A-Za-z]:[\\/]Users" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
         exit 1
     fi
