@@ -14,6 +14,8 @@ import Foundation
     nonisolated(unsafe) public static var afterSessionBuilt: (() -> Void)?
     /// Runs after a request passed the accept check and before its task is made (the race the refusing protocol closes).
     nonisolated(unsafe) public static var afterAcceptCheck: (() -> Void)?
+    /// The requests the transport still holds (tests: it must be 0 after every request has ended).
+    public static var liveRequests: Int { CYLCurlTransport.shared.liveRequestCount }
 }
 
 /// [EN] Takes every request that `CYLCurlProtocol` did not take and fails it: the system loader must never send it.
@@ -38,13 +40,16 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         /// `timeoutIntervalForRequest`: the request ends with `NSURLErrorTimedOut` when nothing happens for this long.
         let idle: TimeInterval
         var redirected = false
-        var task: URLSessionTask?          // under `lock`
-        var timer: DispatchWorkItem?       // under `lock`
+        var task: URLSessionTask?          // under `lock`; nil again when the request has ended
+        var timer: DispatchWorkItem?       // under `lock`; the one timer of the request
+        var lastActivity = DispatchTime.now()  // under `lock`
         init(_ events: CYLExchangeEvents, idle: TimeInterval) {
             self.events = events
             self.idle = idle
         }
     }
+
+    var liveRequestCount: Int { locked { states.count } }
 
     private let timerQueue = DispatchQueue(label: "com.chenyilong.cylcurlnetworking.curl.timer")
 
@@ -105,16 +110,17 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
     /// Starts the request; the result cancels it.
     func start(_ request: URLRequest, events: CYLExchangeEvents) -> () -> Void {
         var request = request
-        // The idle time is kept here (one timer per request, see `restartTimer`): the URL loading system would time a task
+        // The idle time is kept here (one timer per request, see `timerFired`): the URL loading system would time a task
         // out when its protocol makes no client call for `timeoutInterval`, and an upload makes none, so the task gets a
         // long limit. The timer also covers what happens before libcurl runs the transfer: a resolver of the app that
         // blocks, requests queued behind it, the connect.
         let state = State(events, idle: request.timeoutInterval > 0 ? request.timeoutInterval : 60)
         // CYLCurl reports upload progress through a block on the request; the session delegate gets none for a URL protocol.
         if let mutable = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest {
-            CYLCurlProtocol.setUploadProgressUpdateBlockFor(mutable) { [weak self] _, _, totalSent, totalExpected in
+            CYLCurlProtocol.setUploadProgressUpdateBlockFor(mutable) { [weak self, weak state] _, _, totalSent, totalExpected in
+                // Weak: this block lives as long as the request, which the task keeps; a strong state would keep itself.
                 events.sent(totalSent, totalExpected)
-                self?.restartTimer(state)
+                if let state { self?.noteActivity(state) }
             }
             mutable.timeoutInterval = 7 * 24 * 3600
             request = mutable as URLRequest
@@ -138,38 +144,58 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         let task = session.dataTask(with: request)
         state.task = task
         states[ObjectIdentifier(task)] = state
+        state.lastActivity = .now()
+        let item = DispatchWorkItem { [weak self, weak state] in
+            if let self, let state { self.timerFired(state) }
+        }
+        state.timer = item
+        timerQueue.asyncAfter(deadline: .now() + state.idle, execute: item)
         lock.unlock()
-        restartTimer(state)
         task.resume()
         return { task.cancel() }
     }
 
-    /// (Re)starts the idle timer of a request; it ends with the request.
-    private func restartTimer(_ state: State) {
+    /// Something happened on the request (upload progress, the response, data): only the time is stored. One timer per
+    /// request looks at it when it fires.
+    private func noteActivity(_ state: State) {
         lock.lock()
-        defer { lock.unlock() }
-        guard let task = state.task, states[ObjectIdentifier(task)] === state else { return }
-        state.timer?.cancel()
-        let item = DispatchWorkItem { [weak self, weak state] in
-            if let self, let state { self.idleTimeElapsed(state) }
-        }
-        state.timer = item
-        timerQueue.asyncAfter(deadline: .now() + state.idle, execute: item)
+        state.lastActivity = .now()
+        lock.unlock()
     }
 
-    /// The idle time is over: the request ends here, once. Removing the state is what decides who ends it (this timer, or
-    /// `didCompleteWithError`), so a timer that fires next to a normal end changes nothing.
-    private func idleTimeElapsed(_ state: State) {
+    /// The timer of a request fired: the request ends if the idle time is really over, otherwise the timer is set again for
+    /// the rest. Removing the state is what decides who ends the request (this timer, or `didCompleteWithError`), so a timer
+    /// that fires next to a normal end changes nothing.
+    private func timerFired(_ state: State) {
         lock.lock()
         guard let task = state.task, states[ObjectIdentifier(task)] === state else {
             lock.unlock()
             return
         }
-        states.removeValue(forKey: ObjectIdentifier(task))
-        state.timer = nil
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - state.lastActivity.uptimeNanoseconds) / 1e9
+        if elapsed < state.idle - 0.001 {
+            let item = DispatchWorkItem { [weak self, weak state] in
+                if let self, let state { self.timerFired(state) }
+            }
+            state.timer = item
+            timerQueue.asyncAfter(deadline: .now() + (state.idle - elapsed), execute: item)
+            lock.unlock()
+            return
+        }
+        removeLocked(task)
         lock.unlock()
         state.events.finish(URLError(.timedOut))
         task.cancel()
+    }
+
+    /// Takes the request out: nothing of it stays behind (the task, the timer). Call with `lock` held.
+    @discardableResult
+    private func removeLocked(_ task: URLSessionTask) -> State? {
+        guard let state = states.removeValue(forKey: ObjectIdentifier(task)) else { return nil }
+        state.timer?.cancel()
+        state.timer = nil
+        state.task = nil
+        return state
     }
 
     private static func head(of response: HTTPURLResponse, fallback: URL?) -> CYLHead {
@@ -203,7 +229,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
             _ = state.events.redirect(head, location)
             return completionHandler(.cancel)
         }
-        restartTimer(state)
+        noteActivity(state)
         state.events.response(head)
         completionHandler(.allow)
     }
@@ -226,17 +252,12 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let state = state(dataTask) else { return }
-        restartTimer(state)
+        noteActivity(state)
         state.events.data(data)
     }
 
     func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let state = locked({ () -> State? in
-            let removed = states.removeValue(forKey: ObjectIdentifier(task))
-            removed?.timer?.cancel()
-            removed?.timer = nil
-            return removed
-        }) else { return }
+        guard let state = locked({ removeLocked(task) }) else { return }
         if !state.redirected { state.events.finish(error) }
     }
 }

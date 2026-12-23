@@ -395,6 +395,43 @@ final class CYLSessionEngineTests: XCTestCase {
     }
 
 #if libcurl
+    private final class WeakRequest { weak var request: Request? }
+
+    /// [EN] After a request has ended nothing of it stays in memory: the `Request` is released and the transport holds no state.
+    /// [CN] 请求结束后内存中不留任何东西：`Request` 被释放，传输层不再持有状态。
+    func testNothingOfAnEndedRequestStaysInMemory() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let cases: [(String, (Session) async -> WeakRequest)] = [
+            ("get", { session in
+                let box = WeakRequest(); let request = session.request(self.url("/")); box.request = request
+                _ = await request.serializingString().response; return box }),
+            ("upload", { session in
+                let box = WeakRequest(); let request = session.upload(Data(repeating: 0x61, count: 1 << 20), to: self.url("/post")); box.request = request
+                _ = await request.serializingString().response; return box }),
+            ("cancelled", { session in
+                let box = WeakRequest(); let request = session.request(self.url("/delay/8")); box.request = request
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                request.cancel()
+                _ = await request.serializingString().response; return box }),
+            ("timed out", { _ in
+                let box = WeakRequest(); let request = self.timedOutSession(1).request(self.url("/delay/8")); box.request = request
+                _ = await request.serializingString().response; return box }),
+            ("redirected", { session in
+                let box = WeakRequest(); let request = session.request(self.url("/redirect-to?url=/")); box.request = request
+                _ = await request.serializingString().response; return box }),
+        ]
+        for (name, run) in cases {
+            let box = await run(session())
+            var released = false
+            for _ in 0 ..< 50 where !(released && CYLCurlTransportTesting.liveRequests == 0) {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                released = box.request == nil
+            }
+            XCTAssertNil(box.request, "\(name): the Request is still in memory")
+            XCTAssertEqual(CYLCurlTransportTesting.liveRequests, 0, "\(name): the transport still holds the request")
+        }
+    }
+
     /// [EN] A request that CYLCurl refuses after the accept check (here: interception switched off in between) ends with
     /// -1008 and never reaches the server through the system loader.
     /// [CN] 通过接受检查之后被 CYLCurl 拒绝的请求（这里是其间关闭了拦截）以 -1008 结束，绝不会经系统加载器到达服务器。
