@@ -156,7 +156,7 @@ class _ChannelTransport implements CylHttpTransport {
     } on MissingPluginException {
       throw const CylIOException(
         'unsupported',
-        'the cyl_http_client channel is not registered: on Android set the Gradle property cylEnginesVersion, on iOS use Package.engines.swift',
+        'the cyl_http_client channel is not registered: on Android set the Gradle property cylEnginesVersion, on iOS set the environment variable CYL_NETWORKING_ENGINES and run flutter clean',
       );
     }
   }

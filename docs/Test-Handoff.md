@@ -9,8 +9,9 @@ Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet pla
 ```sh
 scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测试根证书 / gets a test root certificate
 ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
-scripts/verify-flutter/run.sh <your booted simulator UDID>
-scripts/verify-react-native/run.sh <your booted simulator UDID>
+scripts/verify-flutter/run.sh <your booted simulator UDID> [libcurl|cronet]        # 默认 / default libcurl
+scripts/verify-react-native/run.sh <your booted simulator UDID> [libcurl|cronet]
+# env: CYL_VERIFY_PORT=<port>（默认 / default 18443）, ENGINES=0（不开引擎 / engines off）
 scripts/verify-harmonyos/run.sh                          # DevEco Studio: compile and package
 scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (unverified, docs/Network-Engines-HarmonyOS.md)
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
@@ -27,9 +28,12 @@ scripts/verify-harmonyos/host-check.sh                   # no DevEco: static che
 | Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | ✔ 14，analyze 无问题 / clean (Flutter 3.50.0) |
 | Flutter Android | 见下 / below, `flutter build apk --release` | ✔ API 34 模拟器上跑通 / ran on an API 34 emulator (R8) |
 | RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1 与 0.79.2（0.79 需 Kotlin 2.1.21），同上 / same; 0.79 needs Kotlin 2.1.21 |
-| RN iOS | `ENGINES=1 scripts/verify-react-native/run.sh <UDID>` | 编译通过，脚本通过（只发 Cronet 模块的请求）/ built and passed on an iOS 27.2 simulator (`8ef257e`); the run sends only the Cronet module's requests |
-| Flutter iOS | `ENGINES=1 scripts/verify-flutter/run.sh <UDID>` | 编译通过 / built on an iOS 27.2 simulator (`8ef257e`); 新客户端未发请求 / the new client sent no request |
+| RN iOS | `scripts/verify-react-native/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ iOS 27.2 模拟器，叠加 PR #29 的库（`5c2d1ef`）：libcurl 12/12、Cronet 12/12 / iOS 27.2 simulator with the library of PR #29 laid over it |
+| Flutter iOS | `scripts/verify-flutter/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 同上 / same: libcurl 13/13，Cronet 通过 / passed |
 | Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | ✔ 模拟器，对本地服务器（域名校验关闭）；**未在手机上运行** / simulator against a local server (domain check off); **not run on a phone** |
+
+iOS 结果由 iOS 侧在本地叠加 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的库后得到。清单固定的版本没有该修复（libcurl 仍用 `CURLOPT_RESOLVE`），预计 libcurl 的 mapping isolation 用例会失败；PR #29 合并后再做最终固定。未运行：React Native 真实 reload、Flutter hot restart、真机 iPhone。
+The iOS side ran these with the library of PR #29 laid over locally. The pinned revision lacks that fix (libcurl still uses `CURLOPT_RESOLVE`), so the libcurl mapping isolation case is expected to fail without it; the final pin follows the merge of PR #29. Not run: a real React Native reload, a Flutter hot restart, a real iPhone.
 
 ### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
 
@@ -71,3 +75,4 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | iOS 27.2 simulator | `verify-ios` 通过，含 `URLRequestConvertible` 用例 / passed, with the `URLRequestConvertible` case |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |
+| 2026-12-23 | iOS 27.2 simulator, `c9fc36c` + PR #29 (`5c2d1ef`) | React Native：libcurl 12/12、Cronet 12/12；Flutter：libcurl 13/13、Cronet 通过 / passed |

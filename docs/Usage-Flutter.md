@@ -19,8 +19,8 @@ await CylCronet.setHostMappings({'api.example.com': '203.0.113.11'});
 
 ## OkHttp 风格客户端 / OkHttp-style client
 
-与 Android、HarmonyOS 同形；新增、不改 `CylCronet`。14 个 Dart 测试通过，Android 已在模拟器上跑通；iOS 部分在模拟器 SDK 上编译通过，**新客户端没有在 iOS 上发过请求**。
-Same shape as Android and HarmonyOS; additive, `CylCronet` is unchanged. 14 Dart tests pass and Android ran on an emulator; the iOS part builds for the simulator, **but the new client has sent no request on iOS.**
+与 Android、HarmonyOS 同形；新增、不改 `CylCronet`。14 个 Dart 测试通过，Android 和 iOS 均已在模拟器上跑通（iOS 的结果叠加了 PR #29 的库，见 [Test-Handoff.md](Test-Handoff.md)）；**未在真机 iPhone 上运行**。
+Same shape as Android and HarmonyOS; additive, `CylCronet` is unchanged. 14 Dart tests pass; Android ran on an emulator and iOS on a simulator (the iOS runs had the library of PR #29 laid over it, see [Test-Handoff.md](Test-Handoff.md)); **not run on a real iPhone.**
 
 ```dart
 final client = CylHttpClient(const CylClientOptions(
@@ -36,6 +36,9 @@ await client.close();
 
 - 引擎 / engines: Android `okhttp`, `libcurl`, `cronet`; iOS only the package trait's engine.
 - 错误 / errors: `CylIOException.code` = `invalid_argument`, `not_started`, `network`, `canceled`, `timeout`, `already_executed`, `unsupported`.
-- Android 开启 / enable: Gradle property `cylEnginesVersion=<version>`（步骤见 / steps in [Test-Handoff.md](Test-Handoff.md)）。iOS: copy `ios/cyl_curl_networking/Package.engines.swift` over `Package.swift` (the plugin registers the handler when that target exists). 没开启时 `execute` 失败为 `unsupported`。 / Otherwise calls fail with `unsupported`.
-- Android `hostMappings`：`okhttp`、`libcurl` 按客户端生效；`cronet` 用 `CylCronet.start` 的映射。请求检查与 Android 一致（http(s)；POST、PUT、PATCH 要有 body）。 / Per-client mappings for `okhttp` and `libcurl`; `cronet` takes those of `CylCronet.start`. Requests are checked as on Android.
-- iOS 限制 / limits: no response headers, final URL or protocol; cancel takes effect when the engine returns.
+- Android 开启 / enable: Gradle property `cylEnginesVersion=<version>`（步骤见 / steps in [Test-Handoff.md](Test-Handoff.md)）。没开启时 `execute` 失败为 `unsupported`。 / Otherwise calls fail with `unsupported`.
+- Android `hostMappings`：`okhttp`、`libcurl` 按客户端生效；`cronet` 用 `CylCronet.start` 的映射。请求检查与 Android 一致（http(s)；POST、PUT、PATCH 要有 body）。 / On Android, per-client mappings for `okhttp` and `libcurl`; `cronet` takes those of `CylCronet.start`. Requests are checked as on Android.
+- iOS 开启 / enable on iOS: 在运行 `flutter build` 或 `flutter run` 的 shell 里设环境变量 `CYL_NETWORKING_ENGINES=libcurl`（或 `cronet`）；改了变量后运行 `flutter clean`。清单需要 Swift tools 6.1（不开引擎也一样）。 / Set the environment variable `CYL_NETWORKING_ENGINES` to `libcurl` or `cronet` in the shell that runs `flutter build` or `flutter run`; run `flutter clean` after changing it. The manifest needs Swift tools 6.1, with or without the engines.
+- iOS 客户端 / iOS clients: 每个客户端有自己的设置。响应带响应头、最终 URL 和原因短语；`protocol` 只有 libcurl 填写（`followRedirects=false` 返回的 3xx 也为空，且无 body）。`cancel()` 和 `callTimeout` 会停止请求。 / Each client has its own settings. Responses carry the headers, the final URL and the reason phrase; `protocol` is filled on libcurl only (empty, like the body, on a 3xx returned with `followRedirects=false`). `cancel()` and `callTimeout` stop the request.
+- iOS Cronet: 应用先调用 `CylCronet.start()`，否则 `not_started`；`followRedirects=false` 报 `unsupported`；`protocol` 为空；没有连接超时；`hostMappings` 按客户端生效。 / The app calls `CylCronet.start()` first (`not_started` otherwise); `followRedirects=false` fails with `unsupported`; `protocol` is empty; there is no connect timeout; `hostMappings` apply per client.
+- iOS libcurl 限制 / limit: 客户端之间主机映射的隔离需要 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的库修复；当前固定的版本仍用 `CURLOPT_RESOLVE`，一个客户端的映射可能影响另一个。 / Keeping one client's host mappings from another needs the library fix of PR #29; the pinned revision still uses `CURLOPT_RESOLVE`, so a mapping can reach another client.

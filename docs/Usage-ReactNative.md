@@ -28,8 +28,8 @@ console.log(r.status, r.bodyBase64);
 
 ## OkHttp 风格客户端 / OkHttp-style client
 
-与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。Android 已在模拟器上跑通，17 个 JS 测试通过；iOS 桥在模拟器 SDK 上编译通过，**新客户端没有在 iOS 上发过请求**。
-Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. Android ran on an emulator and 17 JS tests pass; the iOS bridge builds for the simulator, **but the new client has sent no request on iOS.**
+与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。17 个 JS 测试通过，Android 和 iOS 均已在模拟器上跑通（iOS 的结果叠加了 PR #29 的库，见 [Test-Handoff.md](Test-Handoff.md)）；**未在真机 iPhone 上运行**。
+Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. 17 JS tests pass; Android ran on an emulator and iOS on a simulator (the iOS runs had the library of PR #29 laid over it, see [Test-Handoff.md](Test-Handoff.md)); **not run on a real iPhone.**
 
 ```ts
 import { createClient } from 'cyl-curl-networking-react-native';
@@ -45,7 +45,10 @@ await client.close();
 - 错误码 / error codes: `invalid_argument`, `not_started`, `network`, `canceled`, `timeout`, `already_executed`, `unsupported`.
 - Android 开启 / enable on Android: Gradle property `cylEnginesVersion=<version>`；引擎制品不在 0.3.0 发布版里，步骤见 [Test-Handoff.md](Test-Handoff.md)。 / The engine artifacts are not in release 0.3.0; steps in Test-Handoff.md. 没设置时 `createClient` 抛 `unsupported`。 / Without it `createClient` throws `unsupported`.
 - Android 开启引擎时应用要用 Kotlin 2.1 或更高：引擎带来的 OkHttp 5.3.2 用 Kotlin 2.2 编译，React Native 0.79 默认的 2.0.21 编译失败。在应用的 `android/build.gradle` 里把 `kotlinVersion` 和 `kotlin-gradle-plugin` 设为 `2.1.21`。 / With the engines the app needs Kotlin 2.1 or later: React Native 0.79 defaults to 2.0.21, which cannot read OkHttp 5.3.2. Set `kotlinVersion` and the `kotlin-gradle-plugin` version to `2.1.21` in the app's `android/build.gradle`. 开启引擎还会把 `okhttp-urlconnection` 升到 5.1.0，否则带 Cookie 的 `fetch` 会崩溃。 / The module also raises `okhttp-urlconnection` to 5.1.0, without which a `fetch` with cookies crashes.
-- Android `hostMappings`：`okhttp`、`libcurl` 按客户端生效；`cronet` 用 `CylCronet.start` 的映射，传了会报 `invalid_argument`。 / Per client for `okhttp` and `libcurl`; `cronet` takes them from `CylCronet.start` and rejects per-client ones.
+- Android `hostMappings`：`okhttp`、`libcurl` 按客户端生效；`cronet` 用 `CylCronet.start` 的映射，传了会报 `invalid_argument`。 / On Android, per client for `okhttp` and `libcurl`; `cronet` takes them from `CylCronet.start` and rejects per-client ones.
 - 请求检查与 Android 一致：只接受 http(s)；POST、PUT、PATCH 要有 body，GET、HEAD 不能有。 / Requests are checked as on Android.
-- iOS 开启 / enable on iOS: copy `ios/Package.engines.swift` over `ios/Package.swift` (commit pin, Swift tools 6.1). iOS 限制 / limits: no response headers, final URL or protocol (`CYLNetworkEngine.data(for:)` returns only body and status); cancel takes effect when the engine returns.
+- iOS 开启 / enable on iOS: 在运行 `react-native spm add` 和 `xcodebuild` 的 shell 里设环境变量 `CYL_NETWORKING_ENGINES=libcurl`（或 `cronet`）；改了变量后删除 App 的 DerivedData 和 `Package.resolved`。清单需要 Swift tools 6.1（不开引擎也一样）。 / Set the environment variable `CYL_NETWORKING_ENGINES` to `libcurl` or `cronet` in the shell that runs `react-native spm add` and `xcodebuild`; after changing it, delete the app's DerivedData and `Package.resolved`. The manifest needs Swift tools 6.1, with or without the engines.
+- iOS 客户端 / iOS clients: 每个客户端有自己的设置。响应带响应头、最终 URL 和原因短语；`protocol` 只有 libcurl 填写（`followRedirects=false` 返回的 3xx 也为空，且无 body）。`cancel()` 和 `callTimeoutMs` 会停止请求。 / Each client has its own settings. Responses carry the headers, the final URL and the reason phrase; `protocol` is filled on libcurl only (empty, like the body, on a 3xx returned with `followRedirects=false`). `cancel()` and `callTimeoutMs` stop the request.
+- iOS Cronet: 应用先调用 `CylCronet.start()`，否则 `not_started`；`followRedirects=false` 报 `unsupported`；`protocol` 为空；没有连接超时；`hostMappings` 按客户端生效。 / The app calls `CylCronet.start()` first (`not_started` otherwise); `followRedirects=false` fails with `unsupported`; `protocol` is empty; there is no connect timeout; `hostMappings` apply per client.
+- iOS libcurl 限制 / limit: 客户端之间主机映射的隔离需要 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的库修复；当前固定的版本仍用 `CURLOPT_RESOLVE`，一个客户端的映射可能影响另一个。 / Keeping one client's host mappings from another needs the library fix of PR #29; the pinned revision still uses `CURLOPT_RESOLVE`, so a mapping can reach another client.
 - 主机映射规则与 Android、鸿蒙一致 / host-mapping rules equal Android and HarmonyOS (`checkHostMappings`).

@@ -2,14 +2,14 @@
 
 ## Unreleased
 
-- **[EN]** React Native, Flutter and mini program: an OkHttp-style client (`createClient` / `CylHttpClient`, `newCall`, `execute`, `cancel`) with the same host-mapping rules and request checks as Android. Additive; `CylCronet` is unchanged. Android ran on an emulator for Flutter and React Native; **on iOS the bridges build for the simulator but the new client has sent no request, and the mini program ran only in the WeChat DevTools simulator, not on a phone** ([Test-Handoff.md](docs/Test-Handoff.md)). Android needs `cylEnginesVersion` (and Kotlin 2.1 or later in a React Native app), iOS needs `Package.engines.swift`; the mini program has only `wx.request`.
-  **[CN]** React Native、Flutter、小程序：OkHttp 风格客户端，主机映射规则与请求检查同 Android；新增、不改 `CylCronet`。Flutter 与 React Native 的 Android 在模拟器上跑通；**iOS 仅编译通过、新客户端未发过请求，小程序只在微信开发者工具模拟器中运行过，未在手机上运行**，见 Test-Handoff.md。
+- **[EN]** React Native, Flutter and mini program: an OkHttp-style client (`createClient` / `CylHttpClient`, `newCall`, `execute`, `cancel`) with the same host-mapping rules and request checks as Android. Additive; `CylCronet` is unchanged. Android ran on an emulator for Flutter and React Native, iOS on a simulator with the library of PR #29 laid over it; **not run on a real iPhone, and the mini program ran only in the WeChat DevTools simulator, not on a phone** ([Test-Handoff.md](docs/Test-Handoff.md)). Android needs `cylEnginesVersion` (and Kotlin 2.1 or later in a React Native app). iOS needs the environment variable `CYL_NETWORKING_ENGINES=libcurl|cronet`; each client has its own settings, and on Cronet the app calls `CylCronet.start()` first, `followRedirects=false` is `unsupported`, `protocol` is empty and there is no connect timeout; on libcurl, keeping host mappings apart between clients needs PR #29. The mini program has only `wx.request`.
+  **[CN]** React Native、Flutter、小程序：OkHttp 风格客户端，主机映射规则与请求检查同 Android；新增、不改 `CylCronet`。Flutter 与 React Native 的 Android 在模拟器上跑通，iOS 在模拟器上叠加 PR #29 的库跑通；**未在真机 iPhone 上运行，小程序只在微信开发者工具模拟器中运行过**，见 Test-Handoff.md。iOS 用环境变量 `CYL_NETWORKING_ENGINES` 开启；Cronet 需应用先 `CylCronet.start()`，不支持 `followRedirects=false`，`protocol` 为空，无连接超时；libcurl 上客户端之间的主机映射隔离需要 PR #29。
 
 - The Claude plugin (`.claude-plugin/plugin.json`) and the skill carry the release version; a mirror tag must match it.
   插件与 skill 使用发布版本号，镜像标签必须一致。
 
-- **[EN] BREAKING:** the Swift package needs Swift tools 6.1.
-  **[CN]** 破坏性变更：Swift 包需要 Swift tools 6.1。
+- **[EN] BREAKING:** the Swift package, and the iOS manifests of the Flutter plugin and the React Native module, need Swift tools 6.1.
+  **[CN]** 破坏性变更：Swift 包，以及 Flutter 插件和 React Native 模块的 iOS 清单，需要 Swift tools 6.1。
 - **[EN]** iOS: `CYLNetworkEngine`, one protocol-based API over libcurl (default, product `CYLCurl`) or Cronet, chosen
   by a package trait ([docs](docs/Network-Engines.md)).
   **[CN]** iOS：`CYLNetworkEngine`，由 package trait 选择 libcurl（默认）或 Cronet。
