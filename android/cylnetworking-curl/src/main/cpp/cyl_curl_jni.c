@@ -128,6 +128,15 @@ static void cyl_close(cyl_connection connection) {
     if (connection.multi != NULL) curl_multi_cleanup(connection.multi);
 }
 
+// The pooled handle, or a new one when it is NULL; NULL when that fails. TLS 1.2 is set as the minimum before anyone
+// else sees it, on pooled ones too: curl_easy_reset in cyl_release clears it.
+static CURL *cyl_easy(CURL *pooled) {
+    CURL *easy = pooled != NULL ? pooled : curl_easy_init();
+    if (easy == NULL) return NULL;
+    curl_easy_setopt(easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
+    return easy;
+}
+
 // Both members are NULL when a new connection could not be made.
 static cyl_connection cyl_acquire(void) {
     cyl_connection connection = {0};
@@ -145,10 +154,11 @@ static cyl_connection cyl_acquire(void) {
     pthread_mutex_unlock(&cyl_pool_lock);
     // Closing a connection can block, so outside the lock.
     for (int i = 0; i < expired_count; i++) cyl_close(expired[i]);
-    if (connection.easy == NULL) {
+    connection.easy = cyl_easy(connection.easy);
+    if (connection.easy == NULL) return (cyl_connection) {0}; // Only a new one can fail: there is no multi handle yet.
+    if (connection.multi == NULL) {
         connection.multi = curl_multi_init();
-        connection.easy = curl_easy_init();
-        if (connection.multi == NULL || connection.easy == NULL) {
+        if (connection.multi == NULL) {
             cyl_close(connection);
             return (cyl_connection) {0};
         }
@@ -158,8 +168,6 @@ static cyl_connection cyl_acquire(void) {
         curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
 #endif
     }
-    // For new handles and pooled ones alike: curl_easy_reset in cyl_release clears it.
-    curl_easy_setopt(connection.easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     return connection;
 }
 

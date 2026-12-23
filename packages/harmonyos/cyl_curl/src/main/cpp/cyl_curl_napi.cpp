@@ -139,6 +139,15 @@ void Close(const Connection &connection) {
     if (connection.multi != nullptr) curl_multi_cleanup(connection.multi);
 }
 
+// The pooled handle, or a new one when it is nullptr; nullptr when that fails. TLS 1.2 is set as the minimum before
+// anyone else sees it, on pooled ones too: curl_easy_reset in Release clears it.
+CURL *Easy(CURL *pooled) {
+    CURL *easy = pooled != nullptr ? pooled : curl_easy_init();
+    if (easy == nullptr) return nullptr;
+    curl_easy_setopt(easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
+    return easy;
+}
+
 class Pool {
 public:
     // Both members are nullptr when a new pair could not be made.
@@ -159,10 +168,11 @@ public:
             idle_.swap(kept);
         }
         for (const Connection &old : expired) Close(old); // Closing can block, so outside the lock.
-        if (connection.easy == nullptr) {
+        connection.easy = Easy(connection.easy);
+        if (connection.easy == nullptr) return Connection{}; // Only a new one can fail: there is no multi handle yet.
+        if (connection.multi == nullptr) {
             connection.multi = curl_multi_init();
-            connection.easy = curl_easy_init();
-            if (connection.multi == nullptr || connection.easy == nullptr) {
+            if (connection.multi == nullptr) {
                 Close(connection);
                 return Connection{};
             }
@@ -172,8 +182,6 @@ public:
             curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
 #endif
         }
-        // For new handles and pooled ones alike: curl_easy_reset in Release clears it.
-        curl_easy_setopt(connection.easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
         return connection;
     }
 
