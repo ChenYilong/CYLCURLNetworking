@@ -591,3 +591,11 @@
 - **Rubric:** 100 = each fix has a test that failed first and passes after; full `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; both builds link; one evidence comment on the pull request.
 - **Done / 完成:** see the evidence comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): last review round of pull request 30 (ec52455..3945d13)
+
+- **Prompt (summary) / 摘要:** 15 minor points: credentials of a refused URL, total time when the manager ends a transfer, two known limits, test server and test gaps, texts.
+- **Rubric:** 100 = points 1, 2, 5 and 8 fail on the old state and pass after; `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; texts true in both languages.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).

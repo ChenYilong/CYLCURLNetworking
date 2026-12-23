@@ -1544,7 +1544,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
     }
 
-    /// Scheme, host and effective port (80 or 443 when the URL names none), which is what libcurl compares.
+    /// Scheme, host (as written, case aside) and effective port (80 or 443 when the URL names none). libcurl compares the
+    /// same three, after it has shortened an IPv6 literal.
     private func isSameOrigin(_ first: URL?, _ second: URL?) -> Bool {
         guard let first, let second else { return false }
         func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
@@ -1566,7 +1567,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
         // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed, as in
         // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first
-        // origin (scheme, host, port), as in libcurl 8.24.0: it stays behind when any of the three changes.
+        // origin (scheme, host, port): it stays behind when any of the three changes. libcurl 8.24.0 differs on a chain
+        // A, B, A that it follows itself: it compares with the first origin, so it sends the header again on the third hop.
         if !keepsCredentials(from: source, to: target) {
             redirected.setValue(nil, forHTTPHeaderField: "Authorization")
             redirected.setValue(nil, forHTTPHeaderField: "Cookie")

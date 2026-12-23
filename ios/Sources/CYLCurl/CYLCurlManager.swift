@@ -120,7 +120,8 @@ private final class CYLCurlRequest {
 
     init(easy: UnsafeMutableRawPointer, url: String, isCancelled: @escaping () -> Bool, completion: @escaping CYLCurlManager.Completion) {
         self.easy = easy
-        self.url = url
+        // It goes into the log and the error, and libcurl never names a password there either.
+        self.url = url.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@", with: "$1", options: .regularExpression)
         self.isCancelled = isCancelled
         self.completion = completion
     }
@@ -331,11 +332,11 @@ final class CYLCurlManager: @unchecked Sendable {
         // libcurl 8.24.0 calls the progress callback only once a connection is up, so a transfer cancelled during DNS,
         // connect or TLS is ended here, between multi calls.
         for easy in requestsByHandle.filter({ $0.value.isCancelled() }).map(\.key) {
-            finish(easy, code: CURLE_ABORTED_BY_CALLBACK)
+            finish(easy, code: CURLE_ABORTED_BY_CALLBACK, endedHere: true)
         }
     }
 
-    private func finish(_ easy: UnsafeMutableRawPointer, code: CURLcode) {
+    private func finish(_ easy: UnsafeMutableRawPointer, code: CURLcode, endedHere: Bool = false) {
         let request = requestsByHandle.removeValue(forKey: easy)
 
         let succeeded = (code == CURLE_OK)
@@ -370,9 +371,10 @@ final class CYLCurlManager: @unchecked Sendable {
 
         let metrics = extractMetrics(easy)
         if metrics.effectiveURL == nil { metrics.effectiveURL = request?.url }
-        // libcurl has no total time for a transfer ended before it was connected (cancelled during DNS, connect or TLS).
-        if metrics.totalTime == 0, let enqueued = request?.enqueued {
-            metrics.totalTime = Double(DispatchTime.now().uptimeNanoseconds - enqueued.uptimeNanoseconds) / 1e9
+        // libcurl has no total time for a transfer it did not end itself (cancelled during DNS, connect or TLS), or only
+        // the time of the hops before (cancelled while a redirect target connects); nor for a URL it refused.
+        if endedHere || metrics.totalTime == 0, let enqueued = request?.enqueued {
+            metrics.totalTime = max(metrics.totalTime, Double(DispatchTime.now().uptimeNanoseconds - enqueued.uptimeNanoseconds) / 1e9)
         }
 
         curl_multi_remove_handle(multiHandle, easy)

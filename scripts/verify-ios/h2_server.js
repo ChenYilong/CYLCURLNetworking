@@ -11,7 +11,7 @@ let lastSession = 0;
 const held = [];   // answers that wait: for /release, for a full gate, or for a reset
 let resets = 0;
 
-const bytes = (count) => Buffer.from({ length: count }, (_, i) => (i * 31 + 7) % 251);
+const bytes = (count) => Buffer.from(Uint8Array.from({ length: count }, (_, i) => (i * 31 + 7) % 251));
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
 function answer(stream, body, headers = {}) {
@@ -21,6 +21,15 @@ function answer(stream, body, headers = {}) {
 }
 
 const release = () => held.splice(0).forEach((waiting) => waiting());
+
+// A stream that was reset or cancelled no longer counts.
+function hold(stream, waiting) {
+  held.push(waiting);
+  stream.on('close', () => {
+    const at = held.indexOf(waiting);
+    if (at >= 0) held.splice(at, 1);
+  });
+}
 
 const pem = fs.readFileSync(0);   // certificate and key on standard input: OpenSSL finds its block in the same text
 const server = http2.createSecureServer({ cert: pem, key: pem });
@@ -53,9 +62,9 @@ server.on('stream', (stream, headers) => {
     } else if (url.pathname === '/upload') {
       report();
     } else if (url.pathname === '/hold') {
-      held.push(report);
+      hold(stream, report);
     } else if (url.pathname === '/gate') {   // answers nobody until `count` requests are open at the same time
-      held.push(report);
+      hold(stream, report);
       if (held.length >= count) release();
     } else if (url.pathname === '/held') {
       answer(stream, Buffer.from(String(held.length)));

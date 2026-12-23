@@ -19,8 +19,8 @@ final class CYLCurlPinRedirectTests: XCTestCase {
     }
 
     private func status(_ url: String, _ configuration: CYLCurlConfiguration,
-                        reused: (@Sendable (Bool) -> Void)? = nil) -> Int {
-        if let reused { configuration.transactionMetricsObserver = { _, _, _, metrics in reused(metrics.reusedConnection) } }
+                        measured: (@Sendable (CYLCurlTransactionMetrics) -> Void)? = nil) -> Int {
+        if let measured { configuration.transactionMetricsObserver = { _, _, _, metrics in measured(metrics) } }
         let session = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: session, with: configuration)
         let done = expectation(description: url)
@@ -48,7 +48,7 @@ final class CYLCurlPinRedirectTests: XCTestCase {
         let measured = expectation(description: "metrics")
         nonisolated(unsafe) var pooled = false
         XCTAssertEqual(status("https://localhost:19446/hello", try client(pinned: false)) {
-            pooled = $0
+            pooled = $0.reusedConnection
             measured.fulfill()
         }, 200)
         wait(for: [measured], timeout: 10)
@@ -71,14 +71,26 @@ final class CYLCurlPinRedirectTests: XCTestCase {
     func testPinIsForTheServerNotForAnHTTPSProxy() throws {
         let pinned = try client(pinned: true)
         pinned.proxyServer = "https://localhost:19449"
-        XCTAssertEqual(status("https://localhost:19443/hello", pinned), 200)
+        XCTAssertTrue(throughProxy(pinned) { XCTAssertEqual($0, 200) }, "the proxy was not used")
+    }
+
+    /// Runs `check` on the status of a request to the pinned server, and says whether it went through a proxy.
+    private func throughProxy(_ configuration: CYLCurlConfiguration, _ check: (Int) -> Void) -> Bool {
+        let measured = expectation(description: "metrics of the proxied request")
+        nonisolated(unsafe) var proxied = false
+        check(status("https://localhost:19443/hello", configuration) {
+            proxied = $0.proxyConnection
+            measured.fulfill()
+        })
+        wait(for: [measured], timeout: 10)
+        return proxied
     }
 
     func testWrongPinThroughAnHTTPSProxyIsRefused() throws {
         let wrong = try client(pinned: false)
         wrong.proxyServer = "https://localhost:19449"
         wrong.publicKeyPinningKeyPath = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]! + "/wrong.pub"
-        XCTAssertEqual(status("https://localhost:19443/hello", wrong), NSURLErrorServerCertificateUntrusted)
+        XCTAssertTrue(throughProxy(wrong) { XCTAssertEqual($0, NSURLErrorServerCertificateUntrusted) }, "the proxy was not used")
     }
 }
 #endif

@@ -63,6 +63,13 @@ final class CYLCurlRequestURLTests: XCTestCase {
                        String(describing: answer.error))
     }
 
+    /// The name and password of a refused URL stay out of the error (and of the log line that names the same text).
+    func testARefusedURLIsNamedWithoutItsPassword() {
+        let answer = load(URLRequest(url: URL(string: "http://user:secret@127.0.0.1:99999/x")!))
+        XCTAssertEqual(answer.error?.userInfo[NSURLErrorFailingURLStringErrorKey] as? String, "http://127.0.0.1:99999/x",
+                       String(describing: answer.error))
+    }
+
     /// The metrics of a refused URL name it too (the protocol reads them for the redirect response and the cache).
     func testARefusedURLIsNamedInTheMetrics() throws {
         let url = "http://127.0.0.1:99999/x"

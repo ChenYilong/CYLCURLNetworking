@@ -9,7 +9,7 @@ import CYLCurl
 final class CYLCurlHTTP2Tests: XCTestCase {
     private struct Answer {
         var status = 0, error = 0, body = Data()
-        var session = "", sha256 = ""
+        var session = "", sha256 = "", resets = 0
         var text: String { String(decoding: body, as: UTF8.self) }
     }
 
@@ -49,7 +49,8 @@ final class CYLCurlHTTP2Tests: XCTestCase {
             let http = response as? HTTPURLResponse
             answer(Answer(status: http?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0, body: data ?? Data(),
                           session: http?.value(forHTTPHeaderField: "x-session") ?? "",
-                          sha256: http?.value(forHTTPHeaderField: "x-sha256") ?? ""))
+                          sha256: http?.value(forHTTPHeaderField: "x-sha256") ?? "",
+                          resets: Int(http?.value(forHTTPHeaderField: "x-resets") ?? "") ?? 0))
             done.fulfill()
         }
         task.resume()
@@ -88,9 +89,10 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         XCTAssertEqual(protocols.all, ["http/2"])
     }
 
+    /// 24 MiB, more than twice the 10 MiB that curl's receive window of a stream grows to.
     func testDownloadLargerThanTheWindow() {
-        let answer = load("bytes?count=4194304")
-        XCTAssertEqual(answer.body.count, 4_194_304, "error \(answer.error)")
+        let answer = load("bytes?count=25165824")
+        XCTAssertEqual(answer.body.count, 25_165_824, "error \(answer.error)")
         XCTAssertEqual(hex(answer.body), answer.sha256)
     }
 
@@ -132,6 +134,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
     /// The server resets one upload (INTERNAL_ERROR) while other uploads are open on the same connection.
     func testResetStreamLeavesTheOthersCorrect() {
         let session = load("hello").session
+        let resetsBefore = load("upload", upload: Data("x".utf8)).resets
         let box = Box()
         let bodies = (0..<4).map { body(1_000_000, seed: $0 + 10) }
         for (index, data) in bodies.enumerated() { _ = start("hold", upload: data) { box[index] = $0 } }
@@ -153,6 +156,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         for (index, data) in bodies.enumerated() {
             XCTAssertEqual(box[index].text, report(data), "stream \(index), error \(box[index].error)")
             XCTAssertEqual(box[index].session, session, "stream \(index) went to another connection")
+            XCTAssertEqual(box[index].resets, resetsBefore + 1, "the server did not reset the fifth stream")
         }
     }
 
@@ -165,7 +169,7 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         let cancelled = start("hold", upload: body(100_000, seed: 30)) { box[4] = $0 }
         pollHeld(5)
         cancelled.cancel()
-        Thread.sleep(forTimeInterval: 0.5)
+        pollHeld(4)  // the server saw the stream reset
         _ = start("release") { _ in }
         waitForExpectations(timeout: 60)
         XCTAssertEqual(box[4].error, NSURLErrorCancelled)

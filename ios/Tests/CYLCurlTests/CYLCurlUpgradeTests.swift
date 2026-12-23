@@ -82,11 +82,9 @@ final class CYLCurlUpgradeTests: XCTestCase {
         XCTAssertFalse(answer.1.contains("100-continue"), answer.1)
     }
 
-    /// A cancel during the TLS handshake ends the transfer at once, not at the connect timeout.
-    func testCancelWhileConnectingEndsTheTransfer() {
-        // Listens and never accepts: TCP connects, the TLS hello is never answered.
+    /// A server that takes the TCP connection and never answers the TLS hello. `connected` runs when one has arrived.
+    private func silentServer(_ connected: @escaping @Sendable () -> Void) -> (port: UInt16, stop: () -> Void) {
         let listener = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(listener) }
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
@@ -98,18 +96,45 @@ final class CYLCurlUpgradeTests: XCTestCase {
                 XCTAssertEqual(getsockname(listener, $0, &length), 0)
             }
         }
-        let request = NSMutableURLRequest(url: URL(string: "https://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/")!)
+        DispatchQueue.global().async {
+            let client = accept(listener, nil, nil)
+            guard client >= 0 else { return }
+            connected()
+            Thread.sleep(forTimeInterval: 8)
+            close(client)
+        }
+        return (UInt16(bigEndian: address.sin_port), { close(listener) })
+    }
+
+    /// Cancels the request one second after the silent server was reached, and checks what is reported. The transfer was
+    /// enqueued before the server saw it, so its total time is at least that second, however slow the machine is.
+    private func cancelAfterOneSecond(_ makeURL: (UInt16) -> URL) {
+        nonisolated(unsafe) var task: URLSessionDataTask?
+        let server = silentServer { DispatchQueue.global().asyncAfter(deadline: .now() + 1) { task?.cancel() } }
+        defer { server.stop() }
+        let request = NSMutableURLRequest(url: makeURL(server.port))
         let ended = expectation(description: "transfer ended")
         CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
-            XCTAssertGreaterThan(total, 500, "total time of a transfer cancelled after 1 s, in milliseconds")
+            XCTAssertGreaterThan(total, 900, "total time of a transfer cancelled after 1 s, in milliseconds")
             ended.fulfill()
         }
-        let task = load(session { $0.connectTimeoutInterval = 30 }, request as URLRequest,
-                        expectation(description: "task")) { _, _ in }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1) { task.cancel() }
-        wait(for: [ended], timeout: 6)
+        let done = expectation(description: "task")
+        task = session { $0.connectTimeoutInterval = 30 }.dataTask(with: request as URLRequest) { _, _, _ in done.fulfill() }
+        task?.resume()
+        wait(for: [ended], timeout: 20)
         waitForExpectations(timeout: 5)
+    }
+
+    /// A cancel during the TLS handshake ends the transfer at once, not at the connect timeout.
+    func testCancelWhileConnectingEndsTheTransfer() {
+        cancelAfterOneSecond { URL(string: "https://127.0.0.1:\($0)/")! }
+    }
+
+    /// The same after a redirect: libcurl has a total time then, but only of the hop that answered.
+    func testCancelWhileTheSecondHopConnectsReportsTheWholeTime() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        cancelAfterOneSecond { Fixtures.httpbin("location?code=302&to=https://127.0.0.1:\($0)/") }
     }
 
     /// curl refuses `curl_multi_setopt` while another thread is inside the multi handle.
