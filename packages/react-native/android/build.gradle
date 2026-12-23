@@ -72,5 +72,9 @@ if (cylEnginesVersion) {
         implementation "io.github.chenyilong:cyl-curl-networking:${cylEnginesVersion}"
         implementation "io.github.chenyilong:cyl-curl-networking-engine-curl:${cylEnginesVersion}"
         implementation "io.github.chenyilong:cyl-curl-networking-engine-cronet:${cylEnginesVersion}"
+        // The engines raise OkHttp to 5.x. React Native's cookie jar lives in okhttp-urlconnection, whose 4.x needs
+        // okhttp3.internal.Util (gone in 5.x): a fetch would crash unless it moves up too. 5.1.0, not 5.3.2: from 5.2
+        // it and okhttp-java-net-cookiejar carry the same OSGi manifest and the app cannot merge them.
+        implementation "com.squareup.okhttp3:okhttp-urlconnection:5.1.0"
     }
 }

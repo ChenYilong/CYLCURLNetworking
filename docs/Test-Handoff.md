@@ -26,7 +26,7 @@ scripts/verify-harmonyos/host-check.sh                   # no DevEco: static che
 | Mini program | `cd packages/miniprogram && npm test` | ✔ 12（模拟的 / mocked `wx`） |
 | Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | ✔ 14，analyze 无问题 / clean (Flutter 3.50.0) |
 | Flutter Android | 见下 / below, `flutter build apk --release` | ✔ API 34 模拟器上跑通 / ran on an API 34 emulator (R8) |
-| RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1，同上 / same |
+| RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1 与 0.79.2（0.79 需 Kotlin 2.1.21），同上 / same; 0.79 needs Kotlin 2.1.21 |
 | RN iOS | `ios/Package.engines.swift` + `scripts/verify-react-native/run.sh <UDID>` | 需要 macOS，未跑 / needs macOS, not run |
 | Flutter iOS | `ios/cyl_curl_networking/Package.engines.swift` + `scripts/verify-flutter/run.sh <UDID>` | 需要 macOS，未跑 / needs macOS, not run |
 | Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | 未跑 / not run |
