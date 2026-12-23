@@ -12,6 +12,24 @@ import Foundation
 /// [CN] 测试钩子：在 `CYLCurlTransport` 创建会话之后、存为当前会话之前执行。
 @_spi(CYLCURLNetworking) public enum CYLCurlTransportTesting {
     nonisolated(unsafe) public static var afterSessionBuilt: (() -> Void)?
+    /// Runs after a request passed the accept check and before its task is made (the race the refusing protocol closes).
+    nonisolated(unsafe) public static var afterAcceptCheck: (() -> Void)?
+    /// The requests the transport still holds (tests: it must be 0 after every request has ended).
+    public static var liveRequests: Int { CYLCurlTransport.shared.liveRequestCount }
+}
+
+/// [EN] Takes every request that `CYLCurlProtocol` did not take and fails it: the system loader must never send it.
+/// [CN] 接收 `CYLCurlProtocol` 没有接收的所有请求并使其失败：系统加载器绝不能发送它。
+final class CYLCurlRefusingProtocol: URLProtocol {
+    static var error: URLError {
+        URLError(.resourceUnavailable, userInfo: [
+            NSLocalizedDescriptionKey: "The libcurl engine does not take this request. Possible reasons: the scheme is not http or https, the URL has no host, the host is outside the domain allow list or on the deny list, the path is on the path block list, the User-Agent contains HttpdnsSDK, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
+        ])
+    }
+    override class func canInit(with _: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: Self.error) }
+    override func stopLoading() {}
 }
 
 final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -19,9 +37,21 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     private final class State {
         let events: CYLExchangeEvents
+        /// `timeoutIntervalForRequest`: the request ends with `NSURLErrorTimedOut` when nothing happens for this long.
+        let idle: TimeInterval
         var redirected = false
-        init(_ events: CYLExchangeEvents) { self.events = events }
+        var task: URLSessionTask?          // under `lock`; nil again when the request has ended
+        var timer: DispatchWorkItem?       // under `lock`; the one timer of the request
+        var lastActivity = DispatchTime.now()  // under `lock`
+        init(_ events: CYLExchangeEvents, idle: TimeInterval) {
+            self.events = events
+            self.idle = idle
+        }
     }
+
+    var liveRequestCount: Int { locked { states.count } }
+
+    private let timerQueue = DispatchQueue(label: "com.chenyilong.cylcurlnetworking.curl.timer")
 
     private let queue: OperationQueue = {
         let queue = OperationQueue()
@@ -56,6 +86,13 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         if !curl.connectTimeoutIsExplicit { curl.connectTimeoutInterval = 30 }
         let configuration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: configuration, with: curl)
+        // A request CYLCurl no longer takes (a setter changed the lists between the check and the task) fails
+        // here instead of going to the system loader, which knows neither the engine's CA, pinning nor host mapping.
+        // It must stand right behind CYLCurlProtocol: the system's own HTTP protocol, which comes before anything appended,
+        // would take the request first.
+        var classes = (configuration.protocolClasses ?? []).filter { $0 != CYLCurlRefusingProtocol.self }
+        classes.insert(CYLCurlRefusingProtocol.self, at: (classes.firstIndex { $0 == CYLCurlProtocol.self } ?? -1) + 1)
+        configuration.protocolClasses = classes
         let configID = (configuration.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String) ?? ""
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
         configIDs[ObjectIdentifier(made)] = configID
@@ -73,11 +110,19 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
     /// Starts the request; the result cancels it.
     func start(_ request: URLRequest, events: CYLExchangeEvents) -> () -> Void {
         var request = request
+        // The idle time is kept here (one timer per request, see `timerFired`): the URL loading system would time a task
+        // out when its protocol makes no client call for `timeoutInterval`, and an upload makes none, so the task gets a
+        // long limit. The timer also covers what happens before libcurl runs the transfer: a resolver of the app that
+        // blocks, requests queued behind it, the connect.
+        let state = State(events, idle: request.timeoutInterval > 0 ? request.timeoutInterval : 60)
         // CYLCurl reports upload progress through a block on the request; the session delegate gets none for a URL protocol.
         if let mutable = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest {
-            CYLCurlProtocol.setUploadProgressUpdateBlockFor(mutable) { _, _, totalSent, totalExpected in
+            CYLCurlProtocol.setUploadProgressUpdateBlockFor(mutable) { [weak self, weak state] _, _, totalSent, totalExpected in
+                // Weak: this block lives as long as the request, which the task keeps; a strong state would keep itself.
                 events.sent(totalSent, totalExpected)
+                if let state { self?.noteActivity(state) }
             }
+            mutable.timeoutInterval = 7 * 24 * 3600
             request = mutable as URLRequest
         }
         // One lock for the session, the accept check and the task: a `configure` in between cannot invalidate the session or
@@ -91,17 +136,66 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         // host mapping. Fail it instead of sending it around those.
         guard CYLCurlProtocol.canInit(with: checked) else {
             lock.unlock()
-            let error = URLError(.resourceUnavailable, userInfo: [
-                NSLocalizedDescriptionKey: "The libcurl engine does not take this request: the host is outside the domain allow list or on the deny list, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
-            ])
+            let error = CYLCurlRefusingProtocol.error
             queue.addOperation { events.finish(error) }
             return { /* nothing started, so nothing to cancel */ }
         }
+        CYLCurlTransportTesting.afterAcceptCheck?()
         let task = session.dataTask(with: request)
-        states[ObjectIdentifier(task)] = State(events)
+        state.task = task
+        states[ObjectIdentifier(task)] = state
+        state.lastActivity = .now()
+        let item = DispatchWorkItem { [weak self, weak state] in
+            if let self, let state { self.timerFired(state) }
+        }
+        state.timer = item
+        timerQueue.asyncAfter(deadline: .now() + state.idle, execute: item)
         lock.unlock()
         task.resume()
         return { task.cancel() }
+    }
+
+    /// Something happened on the request (upload progress, the response, data): only the time is stored. One timer per
+    /// request looks at it when it fires.
+    private func noteActivity(_ state: State) {
+        lock.lock()
+        state.lastActivity = .now()
+        lock.unlock()
+    }
+
+    /// The timer of a request fired: the request ends if the idle time is really over, otherwise the timer is set again for
+    /// the rest. Removing the state is what decides who ends the request (this timer, or `didCompleteWithError`), so a timer
+    /// that fires next to a normal end changes nothing.
+    private func timerFired(_ state: State) {
+        lock.lock()
+        guard let task = state.task, states[ObjectIdentifier(task)] === state else {
+            lock.unlock()
+            return
+        }
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - state.lastActivity.uptimeNanoseconds) / 1e9
+        if elapsed < state.idle - 0.001 {
+            let item = DispatchWorkItem { [weak self, weak state] in
+                if let self, let state { self.timerFired(state) }
+            }
+            state.timer = item
+            timerQueue.asyncAfter(deadline: .now() + (state.idle - elapsed), execute: item)
+            lock.unlock()
+            return
+        }
+        removeLocked(task)
+        lock.unlock()
+        state.events.finish(URLError(.timedOut))
+        task.cancel()
+    }
+
+    /// Takes the request out: nothing of it stays behind (the task, the timer). Call with `lock` held.
+    @discardableResult
+    private func removeLocked(_ task: URLSessionTask) -> State? {
+        guard let state = states.removeValue(forKey: ObjectIdentifier(task)) else { return nil }
+        state.timer?.cancel()
+        state.timer = nil
+        state.task = nil
+        return state
     }
 
     private static func head(of response: HTTPURLResponse, fallback: URL?) -> CYLHead {
@@ -128,12 +222,14 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         guard let state = state(dataTask), let http = response as? HTTPURLResponse else { return completionHandler(.cancel) }
         let head = Self.head(of: http, fallback: dataTask.originalRequest?.url)
         let headers = head.headers
-        if (300..<400).contains(head.status),
-           let location = headers.first(where: { $0.key.lowercased() == "location" })?.value {
+        // What `Request` follows: these five statuses with a Location. Another 3xx (300, 304, 305) is the response itself.
+        if [301, 302, 303, 307, 308].contains(head.status),
+           let location = headers.first(where: { $0.key.lowercased() == "location" })?.value, !location.isEmpty {
             state.redirected = true
             _ = state.events.redirect(head, location)
             return completionHandler(.cancel)
         }
+        noteActivity(state)
         state.events.response(head)
         completionHandler(.allow)
     }
@@ -141,22 +237,27 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
     /// CYLCurl hands a redirect to the session when it does not follow it itself. `Request` follows it (or not), so
     /// the redirect is reported and the session is told to stop here.
     func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+                    newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
         guard let state = state(task), !state.redirected else { return }
         let head = Self.head(of: response, fallback: task.originalRequest?.url)
-        guard let location = head.headers.first(where: { $0.key.lowercased() == "location" })?.value else { return }
+        guard [301, 302, 303, 307, 308].contains(head.status),
+              let raw = head.headers.first(where: { $0.key.lowercased() == "location" })?.value, !raw.isEmpty else { return }
+        // The system has made a URL of the Location (spaces and non-ASCII escaped; iOS 15 and 16 fail on the raw text).
+        let location = newRequest.url?.absoluteString ?? raw
         state.redirected = true
         _ = state.events.redirect(head, location)
         task.cancel()
     }
 
     func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        state(dataTask)?.events.data(data)
+        guard let state = state(dataTask) else { return }
+        noteActivity(state)
+        state.events.data(data)
     }
 
     func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let state = locked({ states.removeValue(forKey: ObjectIdentifier(task)) }) else { return }
+        guard let state = locked({ removeLocked(task) }) else { return }
         if !state.redirected { state.events.finish(error) }
     }
 }

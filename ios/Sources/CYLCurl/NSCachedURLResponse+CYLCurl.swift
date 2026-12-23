@@ -117,7 +117,7 @@ extension CachedURLResponse {
 
         // 检查状态码
         switch response.statusCode {
-        case 200, 203, 204, 206:
+        case 200, 203, 204:
             // 这些状态码默认可缓存，除非被Cache-Control覆盖
             break
         case 300, 301:
@@ -139,6 +139,11 @@ extension CachedURLResponse {
 
         // 如果响应包含 Vary: *，则不能缓存 (RFC 7231 Section 7.1.4)
         if response.value(forHTTPHeaderField: kCYLHTTPHeaderVary) == "*" {
+            return false
+        }
+        // Vary: Cookie is not stored: the cookies go to libcurl, not into the request headers the entry is matched by, so the
+        // entry of one user would be given to the next one.
+        if cylVaryNamesCookie(response.value(forHTTPHeaderField: kCYLHTTPHeaderVary)) {
             return false
         }
 
@@ -248,7 +253,9 @@ extension CachedURLResponse {
     }
 
     /// 使用304响应的新HTTP头更新此缓存响应的元数据，数据和存储策略保持不变。
-    func cylUpdatedResponse(headersFrom304 newHeaders: [String: String]) -> CachedURLResponse? {
+    func cylUpdatedResponse(headersFrom304 received: [String: String]) -> CachedURLResponse? {
+        // HTTP/2 and HTTP/3 servers send lower-case names: look every header up in lower case.
+        let newHeaders = Dictionary(received.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { _, last in last })
         guard let original = cylHttpResponse, let url = original.url else {
             return self // 无法处理
         }
@@ -262,7 +269,7 @@ extension CachedURLResponse {
         ]
 
         for key in headersToUpdateFrom304 {
-            guard let value = newHeaders[key] else { continue }
+            guard let value = newHeaders[key.lowercased()] else { continue }
             for existing in updatedHeaders.keys where existing.caseInsensitiveCompare(key) == .orderedSame {
                 updatedHeaders.removeValue(forKey: existing)
             }
@@ -283,10 +290,10 @@ extension CachedURLResponse {
         // 更新userInfo中的时间戳和可能的Date/Expires头
         var updatedUserInfo = userInfo ?? [:]
         updatedUserInfo[kCYLUserInfoKeyStorageTimestamp] = NSNumber(value: Date().timeIntervalSince1970)
-        if let date = newHeaders[kCYLHTTPHeaderDate] {
+        if let date = newHeaders[kCYLHTTPHeaderDate.lowercased()] {
             updatedUserInfo[kCYLUserInfoKeyOriginalDateHeader] = date
         }
-        if let expires = newHeaders[kCYLHTTPHeaderExpires] {
+        if let expires = newHeaders[kCYLHTTPHeaderExpires.lowercased()] {
             updatedUserInfo[kCYLUserInfoKeyOriginalExpiresHeader] = expires
         }
 
@@ -342,6 +349,14 @@ private let httpDateFormatters: [DateFormatter] = [
 }
 
 /// 将HTTP日期字符串转换为Date
+/// Whether a `Vary` value lists `Cookie` or `*` (as one of several names too): such an answer is neither stored nor served.
+func cylVaryNamesCookie(_ vary: String?) -> Bool {
+    vary?.split(separator: ",").contains {
+        let name = $0.trimmingCharacters(in: .whitespaces)
+        return name == "*" || name.caseInsensitiveCompare("Cookie") == .orderedSame
+    } ?? false
+}
+
 func cylDate(fromRFC1123 string: String?) -> Date? {
     guard let string, !string.isEmpty else { return nil }
     for formatter in httpDateFormatters {

@@ -10,6 +10,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+HITS = {}  # requests per path+query, read by /hits
 COUNTER = [0]  # requests answered by /cache-count
 
 
@@ -64,6 +65,38 @@ class Handler(BaseHTTPRequestHandler):
         answer.status, answer.headers = int(query["code"][0]), [("Location", query["to"][0])]
         answer.body = b"location body"
 
+    def route_vary_cookie(self, answer, query, received):  # cacheable, but the answer depends on the cookie
+        COUNTER[0] += 1
+        answer.headers, answer.body = [("Cache-Control", "public, max-age=600"), ("Vary", "Cookie")], str(COUNTER[0]).encode()
+
+    def route_vary_star(self, answer, query, received):  # cacheable, but `*` stands among the names of Vary
+        COUNTER[0] += 1
+        answer.headers, answer.body = [("Cache-Control", "public, max-age=600"), ("Vary", "Accept-Encoding, *")], str(COUNTER[0]).encode()
+
+    def route_stale_etag(self, answer, query, received):  # stale after 1 s, with an ETag (the entry may be answered offline)
+        COUNTER[0] += 1
+        answer.headers, answer.body = [("Cache-Control", "max-age=1"), ("ETag", '"s1"')], str(COUNTER[0]).encode()
+
+    def route_ranged(self, answer, query, received):  # abcdef, or the part the Range header asks for (206), cacheable
+        data, requested = b"abcdef", self.headers.get("Range")
+        answer.headers = [("Cache-Control", "public, max-age=60"), ("ETag", '"v1"')]
+        if requested:
+            first, last = (int(number) for number in requested.split("=")[1].split("-"))
+            answer.status, answer.body = 206, data[first:last + 1]
+            answer.headers.append(("Content-Range", f"bytes {first}-{last}/{len(data)}"))
+        else:
+            answer.body = data
+
+    def route_reval_lower(self, answer, query, received):  # stale at once with an ETag; the 304 names its headers in lower case
+        if self.headers.get("If-None-Match") == '"v1"':
+            answer.status = 304
+            answer.raw += [b"cache-control: max-age=600\r\n", b"etag: \"v1\"\r\n"]
+        else:
+            answer.headers, answer.body = [("Cache-Control", "max-age=0"), ("ETag", '"v1"')], b"body"
+
+    def route_hits(self, answer, query, received):  # ?of=/path?query: how many requests it got
+        answer.body = str(HITS.get(query["of"][0], 0)).encode()
+
     def route_loop(self, answer, query, received):  # redirects to itself, for ever
         answer.status, answer.headers = 302, [("Location", "/loop")]
 
@@ -116,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
@@ -134,6 +167,23 @@ class Handler(BaseHTTPRequestHandler):
         time.sleep(0.5)
         self.wfile.write(f"{len(self.body()):012d}".encode())
 
+    def slow_sink(self):
+        """Reads the request body slowly (256 KiB every 0.1 s, so 16 MiB take 6.4 s) and answers with its size (12 digits): bytes keep flowing for seconds."""
+        self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)  # the client cannot park the body in buffers
+        remaining, total = int(self.headers.get("Content-Length") or 0), 0
+        while remaining > 0:
+            chunk = self.rfile.read(min(262144, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            total += len(chunk)
+            time.sleep(0.1)
+        body = f"{total:012d}".encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def early_413(self):
         """Answers 413 and closes, before it reads the request body; the answer's body follows 0.3 s after its headers."""
         self.send_response(413)
@@ -150,8 +200,12 @@ class Handler(BaseHTTPRequestHandler):
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
         self.path_only = path
+        if path != "/hits":
+            HITS[self.path] = HITS.get(self.path, 0) + 1
         if path == "/read-late":
             return self.read_late()
+        if path == "/slow-sink":
+            return self.slow_sink()
         if path == "/early-413":
             return self.early_413()
         received = b"" if path == "/early-redirect" else self.body()  # that route answers before the body is read
@@ -212,9 +266,8 @@ class ServerV6(Server):
 # Plain HTTP on purpose, on loopback only: the proxy test needs it, and the tests trust no certificate here.
 for server in (Server(("127.0.0.1", PORT), Handler), ServerV6(("::1", PORT), Handler)):
     threading.Thread(target=server.serve_forever, daemon=True).start()
-try:  # a second port, for a redirect to another port of the same host (the test skips itself without it)
-    for server in (Server(("127.0.0.1", PORT + 1), Handler), ServerV6(("::1", PORT + 1), Handler)):
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-except OSError:
-    pass
+# A second port, for a redirect to another port of the same host. No silent fallback: a taken port fails the start
+# (OSError), so a test that needs it never runs against a missing server.
+for server in (Server(("127.0.0.1", PORT + 1), Handler), ServerV6(("::1", PORT + 1), Handler)):
+    threading.Thread(target=server.serve_forever, daemon=True).start()
 threading.Event().wait()

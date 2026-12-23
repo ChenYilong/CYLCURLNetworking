@@ -81,14 +81,11 @@ final class CYLCurlTests: XCTestCase {
     func testNoRedirect() {
         let configuration = Self.patient()
         configuration.enableBuiltInRedirection = false
-        let s = URLSessionConfiguration.ephemeral
-        CYLCurlProtocol.install(into: s, with: configuration)
-        let done = expectation(description: "noredirect")
-        URLSession(configuration: s).dataTask(with: redirecting) { data, response, error in
-            print("RESULT noredirect status=\((response as? HTTPURLResponse)?.statusCode ?? 0) url=\(response?.url?.host ?? "-") error=\(String(describing: error))")
-            done.fulfill()
-        }.resume()
-        wait(for: [done], timeout: 45)
+        configuration.cacheEnabled = false
+        // The 3xx is the answer (the delegate of `outcome` follows nothing here: libcurl does not follow either).
+        let result = outcome(req(redirecting), configuration, follows: false)
+        XCTAssertTrue((300..<400).contains(result.status), "status \(result.status), error \(result.error ?? "-")")
+        XCTAssertNil(result.error)
     }
     func testHeadersGzipCookie() {
         var r = req(Fixtures.httpbin("gzip"))
@@ -124,7 +121,10 @@ final class CYLCurlTests: XCTestCase {
         _ = send(req(Fixtures.unresolvable), tag: "dns")
         if Fixtures.isLive { _ = send(req(Fixtures.expiredCertificate), tag: "badssl") }
         var r = req(Fixtures.httpbin("delay/8")); r.timeoutInterval = 2
-        _ = send(r, tag: "timeout")
+        let started = Date()
+        let result = outcome(r, Self.patient(), follows: true)
+        XCTAssertEqual(result.error, "NSURLErrorDomain/\(NSURLErrorTimedOut)")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the 2 s timeout was not applied")
     }
     final class Resolver: NSObject, CYLCurlProtocolDNSResolver {
         nonisolated(unsafe) static var asked: [String] = []
@@ -269,14 +269,26 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertNotEqual(status(url, Self.patient()), 200, "the list must not leak to a client without a mapping")
         XCTAssertNotEqual(status(url, mapping(["several.cyl.test": "192.0.2.1"])), 200, "nor to a client with another list")
     }
-    /// [EN] A redirect from a mapped host to another host works. The mapping is for the host of the first request only:
-    /// libcurl resolves the redirect target by the system DNS, not by this configuration's mapping.
-    /// [CN] 从已映射主机重定向到另一个主机可以正常完成。映射只针对第一次请求的主机，重定向目标由系统 DNS 解析。
+    /// [EN] A redirect from a mapped host to another host works. The target of this test (`localhost`) is not mapped, so the
+    /// system DNS resolves it; a mapped target is asked from the resolver too (`testSecondNameKnownOnlyToTheResolver`).
+    /// [CN] 从已映射主机重定向到另一个主机可以正常完成。本测试的目标（`localhost`）没有映射，由系统 DNS 解析；已映射的目标同样向解析器查询（见 `testSecondNameKnownOnlyToTheResolver`）。
     func testRedirectFromAMappedHost() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         let url = URL(string: "http://first.cyl.test:\(Fixtures.httpbin.port!)/redirect-to?url=/")!
         XCTAssertEqual(status(url, mapping(["first.cyl.test": "127.0.0.1"])), 200)
         XCTAssertEqual(status(url, mapping(["first.cyl.test": "127.0.0.1,192.0.2.1"])), 200)
+    }
+    /// [EN] The resolver is asked for every hop: a redirect target whose name only the resolver knows is reached.
+    /// [CN] 解析器会为每一跳被询问：只有解析器认识的重定向目标域名也能到达。
+    func testSecondNameKnownOnlyToTheResolver() throws {
+        try localOnly()
+        let port = Fixtures.httpbin.port!
+        let configuration = mapping(["first.cyl.test": "127.0.0.1", "second.cyl.test": "127.0.0.1"])
+        configuration.cacheEnabled = false
+        let target = "http://second.cyl.test:\(port)/method".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        let result = outcome(req(URL(string: "http://first.cyl.test:\(port)/location?code=302&to=\(target)")!), configuration, follows: true)
+        XCTAssertEqual(result.status, 200, result.error ?? "")
+        XCTAssertTrue(result.url.contains("second.cyl.test"), result.url)
     }
     /// [EN] Status, header fields and body of `request` through a session with this configuration.
     /// [CN] 按此配置请求，返回状态码、响应头与响应体。
@@ -380,11 +392,12 @@ final class CYLCurlTests: XCTestCase {
             completionHandler(follows ? request : nil)
         }
     }
-    struct Outcome { var status = 0; var error: String?; var body = ""; var finished = false; var asked = 0 }
+    struct Outcome { var status = 0; var error: String?; var body = ""; var finished = false; var asked = 0; var url = "" }
     /// [EN] Sends `request` with a delegate that follows or refuses redirects; a task that does not end within 15 s is `finished == false`.
     /// [CN] 用会跟随或拒绝重定向的代理发送请求；15 秒内未结束则 `finished == false`。
-    func outcome(_ request: URLRequest, _ configuration: CYLCurlConfiguration, follows: Bool) -> Outcome {
+    func outcome(_ request: URLRequest, _ configuration: CYLCurlConfiguration, follows: Bool, urlCache: URLCache? = nil) -> Outcome {
         let session = URLSessionConfiguration.ephemeral
+        session.urlCache = urlCache
         CYLCurlProtocol.install(into: session, with: configuration)
         let delegate = RedirectDelegate(follows: follows)
         let urlSession = URLSession(configuration: session, delegate: delegate, delegateQueue: nil)
@@ -392,6 +405,7 @@ final class CYLCurlTests: XCTestCase {
         nonisolated(unsafe) var result = Outcome()
         urlSession.dataTask(with: request) { data, response, error in
             result.status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            result.url = response?.url?.absoluteString ?? ""
             result.error = (error as NSError?).map { "\($0.domain)/\($0.code)" }
             result.body = String(decoding: data ?? Data(), as: UTF8.self)
             result.finished = true
@@ -577,6 +591,61 @@ final class CYLCurlTests: XCTestCase {
                     XCTAssertNotEqual(result.status, 200, label)
                 }
             }
+        }
+    }
+    /// [EN] Control for the cache tests: with the cache on, the second request for a fresh entry never reaches the server.
+    /// [CN] 缓存测试的对照：开启缓存时，对新鲜条目的第二次请求不会到达服务器。
+    func testFreshEntryIsServedWithoutAskingTheServer() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let path = "/cache-count/600?\(UUID().uuidString)"
+        let first = fetch(req(onLoopback(path)), configuration).body
+        XCTAssertEqual(fetch(req(onLoopback(path)), configuration).body, first)
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        XCTAssertEqual(fetch(req(onLoopback("/hits?of=\(encoded)")), configuration).body, "1")
+    }
+    /// [EN] After a followed redirect (by libcurl, and by the protocol itself) the response carries the URL of the last hop.
+    /// [CN] 跟随重定向之后（libcurl 跟随、协议自己跟随两种情况），响应带的是最后一跳的 URL。
+    func testResponseURLIsTheLastHop() throws {
+        try localOnly()
+        for (name, configuration) in [("libcurl follows", Self.patient()), ("the protocol follows", mapping(["first.cyl.test": "127.0.0.1"]))] {
+            configuration.cacheEnabled = false
+            let host = name == "libcurl follows" ? "127.0.0.1" : "first.cyl.test"
+            let result = outcome(req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/redirect-to?url=/method")!), configuration, follows: true)
+            XCTAssertEqual(result.status, 200, name)
+            XCTAssertTrue(result.url.hasSuffix("/method"), "\(name): \(result.url)")
+        }
+    }
+    /// [EN] A Location with a space and one with a raw Latin-1 character are followed, also by the protocol itself.
+    /// [CN] 含空格、以及含原始 Latin-1 字符的 Location 都会被跟随，协议自己跟随时同样如此。
+    func testLocationWithASpaceOrALatin1CharacterIsFollowed() throws {
+        try localOnly()
+        for target in ["/method?v=a b", "/method?v=\u{e9}"] {
+            for (name, configuration) in [("libcurl", Self.patient()), ("protocol", mapping(["first.cyl.test": "127.0.0.1"]))] {
+                configuration.cacheEnabled = false
+                let host = name == "libcurl" ? "127.0.0.1" : "first.cyl.test"
+                let encoded = target.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+                let result = outcome(req(URL(string: "http://\(host):\(Fixtures.httpbin.port!)/location?code=302&to=\(encoded)")!),
+                                     configuration, follows: true)
+                XCTAssertEqual(result.status, 200, "\(name) \(target): \(result.error ?? "")")
+            }
+        }
+    }
+    /// [EN] A GET that libcurl follows by itself to ftp: or gopher: ends with `NSURLErrorUnsupportedURL`, and nothing
+    /// connects to the target (a listener counts the connections).
+    /// [CN] libcurl 自己跟随的 GET 重定向到 ftp: 或 gopher: 时以 `NSURLErrorUnsupportedURL` 结束，且不会连接目标（监听器统计连接数）。
+    func testUnmappedGetRedirectToAnotherSchemeMakesNoConnection() throws {
+        try localOnly()
+        for scheme in ["ftp", "gopher"] {
+            let listener = try ConnectionCounter()
+            let configuration = Self.patient()
+            configuration.cacheEnabled = false
+            let target = "\(scheme)://127.0.0.1:\(listener.port)/x".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+            let result = outcome(req(URL(string: "http://127.0.0.1:\(Fixtures.httpbin.port!)/location?code=302&to=\(target)")!),
+                                 configuration, follows: true)
+            XCTAssertEqual(result.error, "NSURLErrorDomain/\(NSURLErrorUnsupportedURL)", "\(scheme): \(result.status)")
+            XCTAssertEqual(listener.connections(), 0, "\(scheme): something connected to the redirect target")
         }
     }
     /// [EN] A 3xx that an HTTP proxy sends in answer to CONNECT is no redirect of the https server, and stays an error:
@@ -781,6 +850,115 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertEqual(seen.filter { !$0.0 }.count, 1, "\(seen)")
         XCTAssertEqual(seen.last?.1, NSURLErrorHTTPTooManyRedirects, "\(seen)")
     }
+    /// [EN] A partial response (206) is never stored, and a request with `Range` neither reads the cache nor writes it: another
+    /// range, and a request for the whole file, get their own answer.
+    /// [CN] 206 部分响应从不存储，带 `Range` 的请求既不读也不写缓存：其他区间与整文件请求得到各自的响应。
+    func testPartialResponsesAreNotCached() throws {
+        try localOnly()
+        let url = onLoopback("/ranged?\(UUID().uuidString)")
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        func get(_ range: String?) -> (status: Int, body: String) {
+            var request = req(url)
+            if let range { request.setValue("bytes=\(range)", forHTTPHeaderField: "Range") }
+            let result = fetch(request, configuration)
+            return (result.status, result.body)
+        }
+        XCTAssertEqual(get("0-2").body, "abc")
+        let second = get("3-5")
+        XCTAssertEqual(second.status, 206)
+        XCTAssertEqual(second.body, "def", "another range got the stored first range")
+        let whole = get(nil)
+        XCTAssertEqual(whole.status, 200)
+        XCTAssertEqual(whole.body, "abcdef", "a request for the whole file got a stored part")
+    }
+    /// [EN] `cachePolicy`: a reload policy skips the stored answer, `returnCacheDataDontLoad` answers from the cache or fails
+    /// with NSURLErrorResourceUnavailable; a plain second request is a cache hit (positive control).
+    /// [CN] `cachePolicy`：reload 策略跳过已存响应，`returnCacheDataDontLoad` 只用缓存、没有则以 NSURLErrorResourceUnavailable 失败；
+    /// 普通的第二个请求命中缓存（正向对照）。
+    func testCachePolicyIsHonoured() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let tag = UUID().uuidString
+        let url = onLoopback("/cache-count/600?\(tag)")
+        func body(_ policy: URLRequest.CachePolicy, _ target: URL = url) -> Outcome {
+            var request = req(target)
+            request.cachePolicy = policy
+            return outcome(request, configuration, follows: true, urlCache: URLCache.shared)
+        }
+        let first = body(.useProtocolCachePolicy).body
+        XCTAssertEqual(body(.useProtocolCachePolicy).body, first, "a second plain request must be a cache hit")
+        XCTAssertEqual(body(.returnCacheDataDontLoad).body, first, "returnCacheDataDontLoad must answer from the stored entry")
+        let reloaded = body(.reloadIgnoringLocalCacheData).body
+        XCTAssertNotEqual(reloaded, first, "reloadIgnoringLocalCacheData was answered from the cache")
+        let cacheOnly = body(.returnCacheDataDontLoad)
+        XCTAssertEqual(cacheOnly.body, reloaded, "returnCacheDataDontLoad must answer from the cache (the reload was stored): \(cacheOnly)")
+        let unknown = body(.returnCacheDataDontLoad, onLoopback("/cache-count/600?never-\(tag)"))
+        XCTAssertEqual(unknown.error, "NSURLErrorDomain/\(NSURLErrorResourceUnavailable)")
+    }
+    /// [EN] An answer with `Vary: Cookie` is not stored: the cookies are not a request header the entry could be matched by.
+    /// [CN] `Vary: Cookie` 的响应不存储：Cookie 不在请求头里，缓存条目无法据此匹配。
+    func testVaryCookieAnswersAreNotCached() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let url = onLoopback("/vary-cookie?\(UUID().uuidString)")
+        let first = fetch(req(url), configuration).body
+        let second = fetch(req(url), configuration).body
+        XCTAssertNotEqual(first, second, "the answer of one user was given to the next one from the cache")
+    }
+    /// [EN] `*` among several names of `Vary` is as good as `Vary: *`: the answer is not stored.
+    /// [CN] `Vary` 的多个名称中含 `*` 与 `Vary: *` 相同：响应不存储。
+    func testVaryStarAmongSeveralNamesIsNotCached() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let url = onLoopback("/vary-star?\(UUID().uuidString)")
+        XCTAssertNotEqual(fetch(req(url), configuration).body, fetch(req(url), configuration).body, "served from the cache")
+    }
+    /// [EN] `returnCacheDataDontLoad` answers with a stale entry that has an ETag, without asking the server again.
+    /// [CN] `returnCacheDataDontLoad` 用带 ETag 的过期条目回答，不再询问服务器。
+    func testDontLoadAnswersWithAStaleEntryThatHasAnETag() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let path = "/stale-etag?\(UUID().uuidString)"
+        let url = onLoopback(path)
+        let first = outcome(req(url), configuration, follows: true, urlCache: URLCache.shared).body
+        Thread.sleep(forTimeInterval: 2.2)
+        var offline = req(url)
+        offline.cachePolicy = .returnCacheDataDontLoad
+        let result = outcome(offline, configuration, follows: true, urlCache: URLCache.shared)
+        XCTAssertEqual(result.body, first, result.error ?? "")
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        XCTAssertEqual(fetch(req(onLoopback("/hits?of=\(encoded)")), configuration).body, "1", "the server was asked again")
+    }
+    /// [EN] A body stream that fails while it is read ends the request with its error, not with -999.
+    /// [CN] 请求体流在读取时出错，请求以该错误结束，而不是 -999。
+    func testBodyStreamReadFailureIsReported() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        var request = req(onLoopback("/post"))
+        request.httpMethod = "POST"
+        request.httpBodyStream = FailingStream()
+        let result = outcome(request, configuration, follows: true)
+        XCTAssertNotNil(result.error)
+        XCTAssertNotEqual(result.error, "NSURLErrorDomain/\(NSURLErrorCancelled)", "the stream's failure was reported as a cancel")
+    }
+    /// [EN] A 304 whose header names are lower case (HTTP/2 style) still updates the stored entry: the next request is a hit.
+    /// [CN] 304 的头名为小写（HTTP/2 风格）时同样更新缓存条目：下一个请求直接命中。
+    func testLowerCaseHeadersOfA304UpdateTheEntry() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let path = "/reval-lower?\(UUID().uuidString)"
+        for _ in 0 ..< 3 { XCTAssertEqual(fetch(req(onLoopback(path)), configuration).body, "body") }
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        XCTAssertEqual(fetch(req(onLoopback("/hits?of=\(encoded)")), configuration).body, "2",
+                       "request 1 stores, request 2 revalidates (304, max-age=600), request 3 is a hit")
+    }
     /// [EN] A 3xx whose Location is empty is the response itself, not a redirect.
     /// [CN] Location 为空的 3xx 本身就是响应，不是重定向。
     func testEmptyLocationIsNoRedirect() throws {
@@ -847,6 +1025,24 @@ final class CYLCurlTests: XCTestCase {
         let result = fetch(again, configuration)
         XCTAssertTrue(result.body.contains("cylhostc"), result.body)
     }
+    /// [EN] `httpShouldHandleCookies = false`: no stored cookie is sent and the cookies of the answer are not stored.
+    /// [CN] `httpShouldHandleCookies = false`：不发送已存 Cookie，响应设置的 Cookie 也不存储。
+    func testHttpShouldHandleCookiesFalseSendsAndStoresNothing() throws {
+        try localOnly()
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylnoc") }.forEach(HTTPCookieStorage.shared.deleteCookie) }
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        let name = "cylnoc\(Int.random(in: 0 ..< 1_000_000))"
+        _ = fetch(req(onLoopback("/cookies/set/\(name)/1")), configuration)  // stored
+        var off = req(onLoopback("/cookies"))
+        off.httpShouldHandleCookies = false
+        XCTAssertFalse(fetch(off, configuration).body.contains(name), "a stored cookie was sent")
+        XCTAssertTrue(fetch(req(onLoopback("/cookies")), configuration).body.contains(name), "the control request has no cookie")
+        var setting = req(onLoopback("/cookies/set/\(name)b/1"))
+        setting.httpShouldHandleCookies = false
+        _ = fetch(setting, configuration)
+        XCTAssertFalse(fetch(req(onLoopback("/cookies")), configuration).body.contains("\(name)b"), "the answer's cookie was stored")
+    }
     /// [EN] A mapping to an IPv6 address, and an IPv6 literal in the URL, work.
     /// [CN] 映射到 IPv6 地址，以及 URL 中的 IPv6 字面量，都能正常工作。
     func testIPv6MappingAndLiteral() throws {
@@ -866,6 +1062,18 @@ final class CYLCurlTests: XCTestCase {
         configuration.caFilePath = folder! + "/ca.pem"
         configuration.cacheEnabled = false
         XCTAssertEqual(status(URL(string: "https://api.cyl.test:18443/tls")!, configuration), 200)
+    }
+    /// [EN] A CA file libcurl cannot read (curl error 77) ends as a certificate error of the URL loading system, and the
+    /// libcurl code stays in the underlying error.
+    /// [CN] libcurl 无法读取的 CA 文件（curl 错误 77）以 URL 加载系统的证书错误结束，libcurl 错误码保留在 underlying 错误中。
+    func testUnreadableCAFileIsACertificateError() throws {
+        let folder = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(folder == nil, "needs the TLS server of scripts/verify-ios/unit.sh")
+        let configuration = mapping(["api.cyl.test": "127.0.0.1"])
+        configuration.caFilePath = folder! + "/missing-ca.pem"
+        configuration.cacheEnabled = false
+        let result = outcome(req(URL(string: "https://api.cyl.test:18443/tls")!), configuration, follows: true)
+        XCTAssertEqual(result.error, "NSURLErrorDomain/\(NSURLErrorServerCertificateUntrusted)")
     }
     /// [EN] Header lines without a space after the colon, or in Latin-1, are kept.
     /// [CN] 冒号后没有空格、或使用 Latin-1 编码的响应头会被保留。
@@ -933,7 +1141,8 @@ final class CYLCurlTests: XCTestCase {
         XCTAssertEqual(status(url, configured(ca: true)), 200)
         XCTAssertEqual(status(url, configured(ca: true, pin: "leaf.pub")), 200)
         // The root's key is not the server's key: the pin must refuse the connection.
-        try Data(contentsOf: URL(fileURLWithPath: folder! + "/ca.pem")).write(to: URL(fileURLWithPath: folder! + "/wrong.pub"))
+        // wrong.pub is the real public key of the root (unit.sh made it): a valid key that is not the server's.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder! + "/wrong.pub"))
         XCTAssertLessThan(status(url, configured(ca: true, pin: "wrong.pub")), 0, "another key must be refused")
     }
     /// [EN] The local server answers a proxy request, so a name that does not resolve gets a response through it.
@@ -962,3 +1171,52 @@ final class CYLCurlTests: XCTestCase {
     }
 }
 #endif
+
+/// A body stream whose first read fails.
+private final class FailingStream: InputStream, @unchecked Sendable {
+    private var status = Stream.Status.notOpen
+    override func open() { status = .open }
+    override func close() { status = .closed }
+    override var streamStatus: Stream.Status { status }
+    override var streamError: Error? { status == .error ? NSError(domain: "CYLTest", code: 7) : nil }
+    override var hasBytesAvailable: Bool { true }
+    override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength len: Int) -> Int {
+        status = .error
+        return -1
+    }
+    override func getBuffer(_ buffer: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, length len: UnsafeMutablePointer<Int>) -> Bool { false }
+}
+
+/// A listener on a free loopback port that counts the connections made to it.
+private final class ConnectionCounter {
+    private let descriptor: Int32
+    let port: Int
+    init() throws {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0, listen(descriptor, 16) == 0 else { close(descriptor); throw URLError(.cannotConnectToHost) }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(descriptor, $0, &length) }
+        }
+        self.descriptor = descriptor
+        port = Int(UInt16(bigEndian: address.sin_port))
+        _ = fcntl(descriptor, F_SETFL, O_NONBLOCK)
+    }
+    deinit { close(descriptor) }
+    /// The connections made so far (they wait in the backlog until they are accepted here).
+    func connections() -> Int {
+        var count = 0
+        while true {
+            let client = accept(descriptor, nil, nil)
+            if client < 0 { return count }
+            close(client)
+            count += 1
+        }
+    }
+}

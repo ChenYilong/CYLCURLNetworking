@@ -27,17 +27,17 @@ private let kCYLCurlRequestInterceptEnabledKey = "kCYLCurlRequestInterceptEnable
 // Multi-instance configuration support
 private let kCYLCurlConfigurationIDKey = "kCYLCurlConfigurationIDKey"
 private let kCYLCurlConfigurationHeaderKey = "X-CYLCurl-Config-ID"
+private let kCYLCurlIdleTimeoutKey = "kCYLCurlIdleTimeoutKey"
 
 private let kCYLCurlMaxConnectionIdleAgeSeconds = 30
 
-// 下发给 libcurl 的空闲超时上限。libcurl 判定低速超时时会计算 low_speed_time * 1000
-// 换算成毫秒，秒数过大会让该乘法溢出成负值，导致任意等待时长都满足超时条件。
-private let kCYLCurlMaxIdleTimeoutSeconds = 86400
+// 下发给 libcurl 的空闲超时上限。libcurl 8.24.0 用 16 位保存 CURLOPT_LOW_SPEED_TIME，更大的值会被它截到 65535。
+private let kCYLCurlMaxIdleTimeoutSeconds = 65535
 
 // RFC 7234 可能可缓存的状态码（实际可缓存性由 cylCachedResponse 决定）
 private func isPotentiallyCacheableStatusCode(_ statusCode: Int) -> Bool {
     switch statusCode {
-    case 200, 203, 204, 206, 300, 301, 404, 405, 410, 414, 501:
+    case 200, 203, 204, 300, 301, 404, 405, 410, 414, 501:  // not 206: a part of a representation is never stored
         return true
     default:
         return false
@@ -355,6 +355,16 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         CYLCurlConfigurationManager.shared.updateDefault { $0.dnsResolver = dnsResolver }
     }
 
+    /// [EN] The idle time of the request for libcurl (no data for this long ends it with `NSURLErrorTimedOut`), taken instead of
+    /// `timeoutInterval`. A caller that gives the URL loading system a long `timeoutInterval` (which cannot see an upload
+    /// progress) names the real one here.
+    /// [CN] 请求交给 libcurl 的空闲超时（这么久没有数据就以 `NSURLErrorTimedOut` 结束），优先于 `timeoutInterval`。调用方给 URL 加载系统
+    /// 设置很长的 `timeoutInterval`（它看不到上传进度）时，在这里给出真实值。
+    @_spi(CYLCURLNetworking)
+    public class func setIdleTimeout(_ seconds: TimeInterval, for request: NSMutableURLRequest) {
+        URLProtocol.setProperty(NSNumber(value: seconds), forKey: kCYLCurlIdleTimeoutKey, in: request)
+    }
+
     // 设置上传进度回调
     @objc(setUploadProgressUpdateBlockForRequest:uploadProgressUpdateBlock:)
     open class func setUploadProgressUpdateBlockFor(_ request: NSMutableURLRequest,
@@ -652,6 +662,22 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return frozenRequest.httpMethod?.uppercased() == kCYLHTTPMethodGet
     }
 
+    /// [EN] The cache takes part in this request (lookup, conditional headers, store): a GET that asks for no part of the
+    /// representation (`Range`, `If-Range`), as a stored 206 would be given to other ranges and to whole-file requests.
+    /// [CN] 缓存参与此请求（查找、条件头、存储）：只限不要求部分内容（`Range`、`If-Range`）的 GET，否则已存的 206 会被交给其他区间或整文件请求。
+    private var cacheUsable: Bool {
+        cacheInUse && isFrozenGET && frozenRequest.value(forHTTPHeaderField: "Range") == nil
+            && frozenRequest.value(forHTTPHeaderField: "If-Range") == nil
+    }
+
+    /// `cachePolicy` of the request: the reload policies skip the stored answer and the conditional headers (the new answer is stored).
+    private var ignoresCachedResponse: Bool {
+        frozenRequest.cachePolicy == .reloadIgnoringLocalCacheData || frozenRequest.cachePolicy == .reloadIgnoringLocalAndRemoteCacheData
+    }
+
+    private var cacheLookupAllowed: Bool { cacheUsable && !ignoresCachedResponse }
+    private var answersFromCacheOnly: Bool { frozenRequest.cachePolicy == .returnCacheDataDontLoad }
+
     open override func startLoading() {
         // 创建请求快照，隔离外部修改
         frozenRequest = request
@@ -669,12 +695,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 检查是否启用缓存以及是否是可缓存的请求
         var hitCachedResponse: CachedURLResponse?
 
-        if cacheInUse && isFrozenGET,
+        if cacheLookupAllowed,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
             let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
             let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
 
-            if isFresh && !requiresRevalidation {
+            if (isFresh && !requiresRevalidation) || answersFromCacheOnly {
                 // 响应是新鲜的，且不需要因为 no-cache 等指令而重新验证
                 hitCachedResponse = cachedResponse
                 cylLogInfo("EC-Cache", "Cache hit for request: \(frozenURLString)")
@@ -682,6 +708,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 // 陈旧或需要重新验证，条件请求头将在后续步骤中添加
                 cylLogDebug("EC-Cache", "Cache validation: fresh=\(isFresh ? 1 : 0), requires_revalidation=\(requiresRevalidation ? 1 : 0)")
             }
+        }
+
+        // `returnCacheDataDontLoad`: the stored answer (also a stale one) or an error, never the network.
+        if answersFromCacheOnly && hitCachedResponse == nil {
+            fail(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorResourceUnavailable,
+                               userInfo: [NSLocalizedDescriptionKey: "The cache has no answer for this request (cachePolicy returnCacheDataDontLoad)"]))
+            return
         }
 
         // 如果使用了缓存，则直接返回
@@ -761,8 +794,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 如果请求成功且状态码可缓存，则尝试缓存响应（仅在内存中曾经缓冲成功时）
         if succeed,
            isPotentiallyCacheableStatusCode(currentResponse.statusCode),
-           cacheInUse,
-           isFrozenGET,
+           cacheUsable,
            let data = receivedResponseData,
            let url = effectiveURL,
            let httpResponse = HTTPURLResponse(url: url,
@@ -1230,7 +1262,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 只对GET请求添加缓存相关条件头
         // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
-        if cacheInUse && isFrozenGET,
+        if cacheLookupAllowed,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
             let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
             let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
@@ -1388,7 +1420,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 设置cookie
-        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage {
+        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage,
+           frozenRequest.httpShouldHandleCookies {  // false: the app sends and keeps its cookies itself
             let hasOwnCookieHeader = frozenRequest.value(forHTTPHeaderField: "Cookie") != nil
             if hasOwnCookieHeader {
                 // The caller's Cookie header is the only one: the engine of libcurl stays off (it would add a second Cookie
@@ -1445,10 +1478,17 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         } else {
             connectTimeout = configuration.connectTimeoutInterval
         }
-        cylcurl_easy_setopt_long(easyHandle, CURLOPT_CONNECTTIMEOUT_MS, saturatingInt(connectTimeout * 1000))
+        // libcurl checks the low speed only while it transfers, not while it resolves or connects. When the idle time was
+        // handed to the protocol (the URL loading system does not time that task), it limits the connect too.
+        var connectLimit = connectTimeout
+        if let given = (URLProtocol.property(forKey: kCYLCurlIdleTimeoutKey, in: frozenRequest) as? NSNumber)?.doubleValue, given > 0 {
+            connectLimit = connectTimeout > 0 ? min(connectTimeout, given) : given
+        }
+        cylcurl_easy_setopt_long(easyHandle, CURLOPT_CONNECTTIMEOUT_MS, saturatingInt(connectLimit * 1000))
 
         // 设置请求超时时间（空闲超时模式）：使用 LOW_SPEED_LIMIT + LOW_SPEED_TIME 模拟空闲超时
-        let idleTimeout = idleTimeoutSeconds(for: frozenRequest.timeoutInterval)
+        let idleTimeout = idleTimeoutSeconds(for: (URLProtocol.property(forKey: kCYLCurlIdleTimeoutKey, in: frozenRequest) as? NSNumber)?.doubleValue
+                                             ?? frozenRequest.timeoutInterval)
         if idleTimeout > 0 {
             cylcurl_easy_setopt_long(easyHandle, CURLOPT_LOW_SPEED_LIMIT, 1)
             cylcurl_easy_setopt_long(easyHandle, CURLOPT_LOW_SPEED_TIME, idleTimeout)
@@ -1470,10 +1510,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     /// [EN] Whether libcurl itself follows redirects. Not when the configuration turns it off, nor when the method is a custom
     /// one (libcurl keeps DELETE or PATCH after a 303 instead of switching to GET), nor when a resolver maps hosts (libcurl
-    /// would resolve the next hop by the system DNS): the redirect then goes to the URL loading system, which asks again
-    /// for every hop, with the method, body and credentials corrected by `redirectRequest`.
+    /// would resolve the next hop by the system DNS). Then, with built-in redirection on, this protocol follows every hop
+    /// itself (`followRedirect`, asking the resolver each time); with it off the redirect is handed to the URL loading
+    /// system (`handOverRedirect`). The method, body and credentials are corrected by `redirectRequest` either way.
     /// [CN] 是否由 libcurl 自己跟随重定向。配置关闭、自定义方法（303 后 libcurl 仍保留 DELETE/PATCH）、或设置了域名映射
-    /// （libcurl 会用系统 DNS 解析下一跳）时都不是：此时重定向交给 URL 加载系统，每一跳重新走本协议。
+    /// （libcurl 会用系统 DNS 解析下一跳）时都不是：内置重定向开启时由本协议逐跳自己跟随（`followRedirect`，每次询问解析器）；
+    /// 关闭时把重定向交给 URL 加载系统（`handOverRedirect`）。方法、请求体与凭据两种情况下都由 `redirectRequest` 修正。
     private var followsRedirectsItself: Bool { followsRedirects }
 
     private func decideWhoFollowsRedirects() -> Bool {
@@ -1731,7 +1773,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
                 // 设置cookie
                 if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled
-                    && resolvedConfiguration.useBuiltInCookieStorage {
+                    && resolvedConfiguration.useBuiltInCookieStorage && frozenRequest.httpShouldHandleCookies {
                     CYLCurlCookieStorage.shared.setCookie(string: value, for: currentHopURL())
                     cylLogDebug("EC-Response", "Cookie set: \(value)")
                 }
@@ -1803,7 +1845,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 处理304 Not Modified响应
         // 更新缓存并获取更新后的响应
-        if statusCode == 304 && cacheInUse,
+        if statusCode == 304 && cacheLookupAllowed,
            let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
                                                                           for: frozenRequest) {
             invokeOnClientThread {
@@ -1854,7 +1896,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 仅在最终响应首包前决定是否在内存中缓冲以用于缓存。
         // 若无上限，巨大GET响应会导致缓冲区反复扩容。
-        if cacheInUse && isFrozenGET && isPotentiallyCacheableStatusCode(statusCode) {
+        if cacheUsable && isPotentiallyCacheableStatusCode(statusCode) {
             // 检查Cache-Control: no-store，遇到则不缓冲
             let cacheControl = currentResponse.headers["Cache-Control"] ?? currentResponse.headers["cache-control"] ?? ""
             if !cacheControl.lowercased().contains("no-store") {
@@ -1949,6 +1991,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         let bytesRead = inputStream.read(buffer.assumingMemoryBound(to: UInt8.self), maxLength: maxLength)
         if bytesRead < 0 {
+            // The request ends with the error of the stream, not with the abort (-999) that stopping the transfer causes.
+            redirectFailure = inputStream.streamError as NSError?
+                ?? NSError(domain: NSURLErrorDomain, code: NSURLErrorRequestBodyStreamExhausted)
             return Int(CURL_READFUNC_ABORT)
         }
         if bytesRead == 0 {
