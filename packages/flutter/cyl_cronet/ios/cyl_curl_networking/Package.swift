@@ -28,7 +28,7 @@ let package = Package(
         // Flutter links plugins into the app through symlinks, so a relative path to this repository is not used.
         withEngines
             // Replace the revision with the commit you tested.
-            ? .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "d614282db1c59812d82575ec76bb55d382e515ef",
+            ? .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "480af75439f6dbd9e24d91fb433af8215c326eb8",
                        traits: [engines == "cronet" ? "Cronet" : "libcurl"])
             : .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.3.0"),
     ],
