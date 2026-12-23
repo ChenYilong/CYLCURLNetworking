@@ -1421,7 +1421,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 设置cookie
-        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage {
+        if CYLCurlGlobal.builtInCookieStorageEnabled, resolvedConfiguration.useBuiltInCookieStorage,
+           frozenRequest.httpShouldHandleCookies {  // false: the app sends and keeps its cookies itself
             let hasOwnCookieHeader = frozenRequest.value(forHTTPHeaderField: "Cookie") != nil
             if hasOwnCookieHeader {
                 // The caller's Cookie header is the only one: the engine of libcurl stays off (it would add a second Cookie
@@ -1769,7 +1770,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
                 // 设置cookie
                 if key.caseInsensitiveCompare("set-cookie") == .orderedSame && CYLCurlGlobal.builtInCookieStorageEnabled
-                    && resolvedConfiguration.useBuiltInCookieStorage {
+                    && resolvedConfiguration.useBuiltInCookieStorage && frozenRequest.httpShouldHandleCookies {
                     CYLCurlCookieStorage.shared.setCookie(string: value, for: currentHopURL())
                     cylLogDebug("EC-Response", "Cookie set: \(value)")
                 }
@@ -1987,6 +1988,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         let bytesRead = inputStream.read(buffer.assumingMemoryBound(to: UInt8.self), maxLength: maxLength)
         if bytesRead < 0 {
+            // The request ends with the error of the stream, not with the abort (-999) that stopping the transfer causes.
+            redirectFailure = inputStream.streamError as NSError?
+                ?? NSError(domain: NSURLErrorDomain, code: NSURLErrorRequestBodyStreamExhausted)
             return Int(CURL_READFUNC_ABORT)
         }
         if bytesRead == 0 {

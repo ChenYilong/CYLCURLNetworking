@@ -840,6 +840,31 @@ final class CYLCurlTests: XCTestCase {
         let second = fetch(req(url), configuration).body
         XCTAssertNotEqual(first, second, "the answer of one user was given to the next one from the cache")
     }
+    /// [EN] A body stream that fails while it is read ends the request with its error, not with -999.
+    /// [CN] 请求体流在读取时出错，请求以该错误结束，而不是 -999。
+    func testBodyStreamReadFailureIsReported() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        var request = req(onLoopback("/post"))
+        request.httpMethod = "POST"
+        request.httpBodyStream = FailingStream()
+        let result = outcome(request, configuration, follows: true)
+        XCTAssertNotNil(result.error)
+        XCTAssertNotEqual(result.error, "NSURLErrorDomain/\(NSURLErrorCancelled)", "the stream's failure was reported as a cancel")
+    }
+    /// [EN] A 304 whose header names are lower case (HTTP/2 style) still updates the stored entry: the next request is a hit.
+    /// [CN] 304 的头名为小写（HTTP/2 风格）时同样更新缓存条目：下一个请求直接命中。
+    func testLowerCaseHeadersOfA304UpdateTheEntry() throws {
+        try localOnly()
+        let configuration = Self.patient()
+        configuration.cacheEnabled = true
+        let path = "/reval-lower?\(UUID().uuidString)"
+        for _ in 0 ..< 3 { XCTAssertEqual(fetch(req(onLoopback(path)), configuration).body, "body") }
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        XCTAssertEqual(fetch(req(onLoopback("/hits?of=\(encoded)")), configuration).body, "2",
+                       "request 1 stores, request 2 revalidates (304, max-age=600), request 3 is a hit")
+    }
     /// [EN] A 3xx whose Location is empty is the response itself, not a redirect.
     /// [CN] Location 为空的 3xx 本身就是响应，不是重定向。
     func testEmptyLocationIsNoRedirect() throws {
@@ -906,6 +931,24 @@ final class CYLCurlTests: XCTestCase {
         let result = fetch(again, configuration)
         XCTAssertTrue(result.body.contains("cylhostc"), result.body)
     }
+    /// [EN] `httpShouldHandleCookies = false`: no stored cookie is sent and the cookies of the answer are not stored.
+    /// [CN] `httpShouldHandleCookies = false`：不发送已存 Cookie，响应设置的 Cookie 也不存储。
+    func testHttpShouldHandleCookiesFalseSendsAndStoresNothing() throws {
+        try localOnly()
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylnoc") }.forEach(HTTPCookieStorage.shared.deleteCookie) }
+        let configuration = Self.patient()
+        configuration.cacheEnabled = false
+        let name = "cylnoc\(Int.random(in: 0 ..< 1_000_000))"
+        _ = fetch(req(onLoopback("/cookies/set/\(name)/1")), configuration)  // stored
+        var off = req(onLoopback("/cookies"))
+        off.httpShouldHandleCookies = false
+        XCTAssertFalse(fetch(off, configuration).body.contains(name), "a stored cookie was sent")
+        XCTAssertTrue(fetch(req(onLoopback("/cookies")), configuration).body.contains(name), "the control request has no cookie")
+        var setting = req(onLoopback("/cookies/set/\(name)b/1"))
+        setting.httpShouldHandleCookies = false
+        _ = fetch(setting, configuration)
+        XCTAssertFalse(fetch(req(onLoopback("/cookies")), configuration).body.contains("\(name)b"), "the answer's cookie was stored")
+    }
     /// [EN] A mapping to an IPv6 address, and an IPv6 literal in the URL, work.
     /// [CN] 映射到 IPv6 地址，以及 URL 中的 IPv6 字面量，都能正常工作。
     func testIPv6MappingAndLiteral() throws {
@@ -925,6 +968,18 @@ final class CYLCurlTests: XCTestCase {
         configuration.caFilePath = folder! + "/ca.pem"
         configuration.cacheEnabled = false
         XCTAssertEqual(status(URL(string: "https://api.cyl.test:18443/tls")!, configuration), 200)
+    }
+    /// [EN] A CA file libcurl cannot read (curl error 77) ends as a certificate error of the URL loading system, and the
+    /// libcurl code stays in the underlying error.
+    /// [CN] libcurl 无法读取的 CA 文件（curl 错误 77）以 URL 加载系统的证书错误结束，libcurl 错误码保留在 underlying 错误中。
+    func testUnreadableCAFileIsACertificateError() throws {
+        let folder = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(folder == nil, "needs the TLS server of scripts/verify-ios/unit.sh")
+        let configuration = mapping(["api.cyl.test": "127.0.0.1"])
+        configuration.caFilePath = folder! + "/missing-ca.pem"
+        configuration.cacheEnabled = false
+        let result = outcome(req(URL(string: "https://api.cyl.test:18443/tls")!), configuration, follows: true)
+        XCTAssertEqual(result.error, "NSURLErrorDomain/\(NSURLErrorServerCertificateUntrusted)")
     }
     /// [EN] Header lines without a space after the colon, or in Latin-1, are kept.
     /// [CN] 冒号后没有空格、或使用 Latin-1 编码的响应头会被保留。
@@ -1021,3 +1076,18 @@ final class CYLCurlTests: XCTestCase {
     }
 }
 #endif
+
+/// A body stream whose first read fails.
+private final class FailingStream: InputStream, @unchecked Sendable {
+    private var status = Stream.Status.notOpen
+    override func open() { status = .open }
+    override func close() { status = .closed }
+    override var streamStatus: Stream.Status { status }
+    override var streamError: Error? { status == .error ? NSError(domain: "CYLTest", code: 7) : nil }
+    override var hasBytesAvailable: Bool { true }
+    override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength len: Int) -> Int {
+        status = .error
+        return -1
+    }
+    override func getBuffer(_ buffer: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, length len: UnsafeMutablePointer<Int>) -> Bool { false }
+}

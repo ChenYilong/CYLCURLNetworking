@@ -326,7 +326,20 @@ public class Request {
             throw URLError(.unsupportedURL, userInfo: [
                 NSLocalizedDescriptionKey: "The `\(name)` header is applied by the Cronet engine only; with libcurl use the engine-wide host mapping."])
         }
-        curlRequest.httpBody = body(of: urlRequest)
+        let data = body(of: urlRequest)
+        if let data, !data.isEmpty {
+            if (curlRequest.httpMethod ?? "GET").uppercased() == "GET" {
+                // The URL loading system sends a GET without its body; Cronet would send it. Failing is clearer than losing it.
+                throw URLError(.unsupportedURL, userInfo: [
+                    NSLocalizedDescriptionKey: "The libcurl engine does not send a body with GET: use another method."])
+            }
+            // As Cronet does: a body without a Content-Type is sent as application/octet-stream (URLSession would say
+            // application/x-www-form-urlencoded).
+            if !headers.keys.contains(where: { $0.caseInsensitiveCompare("Content-Type") == .orderedSame }) {
+                curlRequest.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            }
+        }
+        curlRequest.httpBody = data
         return CYLCurlTransport.shared.start(curlRequest, events: events)
         #else
         throw URLError(.unsupportedURL, userInfo: [

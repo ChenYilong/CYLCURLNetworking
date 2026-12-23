@@ -10,6 +10,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+HITS = {}  # requests per path+query, read by /hits
 COUNTER = [0]  # requests answered by /cache-count
 
 
@@ -78,6 +79,16 @@ class Handler(BaseHTTPRequestHandler):
         else:
             answer.body = data
 
+    def route_reval_lower(self, answer, query, received):  # stale at once with an ETag; the 304 names its headers in lower case
+        if self.headers.get("If-None-Match") == '"v1"':
+            answer.status = 304
+            answer.raw += [b"cache-control: max-age=600\r\n", b"etag: \"v1\"\r\n"]
+        else:
+            answer.headers, answer.body = [("Cache-Control", "max-age=0"), ("ETag", '"v1"')], b"body"
+
+    def route_hits(self, answer, query, received):  # ?of=/path?query: how many requests it got
+        answer.body = str(HITS.get(query["of"][0], 0)).encode()
+
     def route_loop(self, answer, query, received):  # redirects to itself, for ever
         answer.status, answer.headers = 302, [("Location", "/loop")]
 
@@ -130,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/ranged": route_ranged,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
@@ -181,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
         self.path_only = path
+        if path != "/hits":
+            HITS[self.path] = HITS.get(self.path, 0) + 1
         if path == "/read-late":
             return self.read_late()
         if path == "/slow-sink":

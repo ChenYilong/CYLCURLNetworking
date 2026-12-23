@@ -253,7 +253,9 @@ extension CachedURLResponse {
     }
 
     /// 使用304响应的新HTTP头更新此缓存响应的元数据，数据和存储策略保持不变。
-    func cylUpdatedResponse(headersFrom304 newHeaders: [String: String]) -> CachedURLResponse? {
+    func cylUpdatedResponse(headersFrom304 received: [String: String]) -> CachedURLResponse? {
+        // HTTP/2 and HTTP/3 servers send lower-case names: look every header up in lower case.
+        let newHeaders = Dictionary(received.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { _, last in last })
         guard let original = cylHttpResponse, let url = original.url else {
             return self // 无法处理
         }
@@ -267,7 +269,7 @@ extension CachedURLResponse {
         ]
 
         for key in headersToUpdateFrom304 {
-            guard let value = newHeaders[key] else { continue }
+            guard let value = newHeaders[key.lowercased()] else { continue }
             for existing in updatedHeaders.keys where existing.caseInsensitiveCompare(key) == .orderedSame {
                 updatedHeaders.removeValue(forKey: existing)
             }
@@ -288,10 +290,10 @@ extension CachedURLResponse {
         // 更新userInfo中的时间戳和可能的Date/Expires头
         var updatedUserInfo = userInfo ?? [:]
         updatedUserInfo[kCYLUserInfoKeyStorageTimestamp] = NSNumber(value: Date().timeIntervalSince1970)
-        if let date = newHeaders[kCYLHTTPHeaderDate] {
+        if let date = newHeaders[kCYLHTTPHeaderDate.lowercased()] {
             updatedUserInfo[kCYLUserInfoKeyOriginalDateHeader] = date
         }
-        if let expires = newHeaders[kCYLHTTPHeaderExpires] {
+        if let expires = newHeaders[kCYLHTTPHeaderExpires.lowercased()] {
             updatedUserInfo[kCYLUserInfoKeyOriginalExpiresHeader] = expires
         }
 

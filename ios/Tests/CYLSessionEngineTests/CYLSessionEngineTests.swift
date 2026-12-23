@@ -74,6 +74,22 @@ final class CYLSessionEngineTests: XCTestCase {
         XCTAssertTrue(encoded.value?.contains("a=b") == true, encoded.value ?? "nil")
     }
 
+    /// [EN] As with Cronet, a body without a `Content-Type` goes out as `application/octet-stream`.
+    /// [CN] 与 Cronet 一致：没有 `Content-Type` 的请求体以 `application/octet-stream` 发送。
+    func testLibcurlBodyWithoutContentTypeIsOctetStream() async {
+        let response = await session().upload(Data("raw".utf8), to: url("/post")).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertTrue(response.value?.contains("\"Content-Type\": \"application/octet-stream\"") == true, response.value ?? "nil")
+    }
+
+    /// [EN] A GET with a body fails with a clear error: the URL loading system would send it without the body.
+    /// [CN] 带请求体的 GET 以明确的错误失败：URL 加载系统会丢掉请求体再发送。
+    func testLibcurlGetWithABodyFails() async {
+        let response = await session().upload(Data("raw".utf8), to: url("/post"), method: .get).serializingString().response
+        XCTAssertNotNil(response.error, "the body must not be dropped silently")
+        XCTAssertNil(response.value)
+    }
+
     func testLibcurlHeaderReachesTheServer() async {
         let response = await session().request(url("/headers"), headers: ["X-Cyl": "engine"]).serializingString().response
         XCTAssertTrue(response.value?.contains("engine") == true, response.value ?? "nil")
@@ -84,6 +100,25 @@ final class CYLSessionEngineTests: XCTestCase {
         XCTAssertNil(response.error)
         XCTAssertEqual(response.response?.statusCode, 200)
         XCTAssertEqual(response.value, "<title>Example Domain</title>")
+    }
+
+    /// [EN] A 300 with a Location is the response itself: `Request` follows 301, 302, 303, 307 and 308 only.
+    /// [CN] 带 Location 的 300 本身就是响应：`Request` 只跟随 301、302、303、307、308。
+    func testLibcurlDoesNotFollowA300() async {
+        let response = await session().request(url("/location?code=300&to=/")).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertEqual(response.response?.statusCode, 300)
+        XCTAssertEqual(response.value, "location body")
+    }
+
+    /// [EN] A Location with a non-ASCII character is followed (the URL the system made of it is used).
+    /// [CN] 含非 ASCII 字符的 Location 会被跟随（使用系统由它生成的 URL）。
+    func testLibcurlFollowsALocationWithANonASCIICharacter() async {
+        let target = "/method?v=\u{e9}".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        let response = await session().request(url("/location?code=302&to=\(target)")).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertEqual(response.response?.statusCode, 200)
+        XCTAssertTrue(response.value?.contains("GET") == true, response.value ?? "nil")
     }
 
     func testLibcurlRedirectHandlerCanStopTheRedirect() async {

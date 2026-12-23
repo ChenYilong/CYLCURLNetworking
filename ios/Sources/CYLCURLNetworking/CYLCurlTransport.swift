@@ -14,6 +14,20 @@ import Foundation
     nonisolated(unsafe) public static var afterSessionBuilt: (() -> Void)?
 }
 
+/// [EN] Takes every request that `CYLCurlProtocol` did not take and fails it: the system loader must never send it.
+/// [CN] 接收 `CYLCurlProtocol` 没有接收的所有请求并使其失败：系统加载器绝不能发送它。
+final class CYLCurlRefusingProtocol: URLProtocol {
+    static var error: URLError {
+        URLError(.resourceUnavailable, userInfo: [
+            NSLocalizedDescriptionKey: "The libcurl engine does not take this request: the host is outside the domain allow list or on the deny list, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
+        ])
+    }
+    override class func canInit(with _: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: Self.error) }
+    override func stopLoading() {}
+}
+
 final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     static let shared = CYLCurlTransport()
 
@@ -56,6 +70,9 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         if !curl.connectTimeoutIsExplicit { curl.connectTimeoutInterval = 30 }
         let configuration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: configuration, with: curl)
+        // Last in line: a request CYLCurl no longer takes (a setter changed the lists between the check and the task) fails
+        // here instead of going to the system loader, which knows neither the engine's CA, pinning nor host mapping.
+        configuration.protocolClasses = (configuration.protocolClasses ?? []) + [CYLCurlRefusingProtocol.self]
         let configID = (configuration.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String) ?? ""
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
         configIDs[ObjectIdentifier(made)] = configID
@@ -95,9 +112,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         // host mapping. Fail it instead of sending it around those.
         guard CYLCurlProtocol.canInit(with: checked) else {
             lock.unlock()
-            let error = URLError(.resourceUnavailable, userInfo: [
-                NSLocalizedDescriptionKey: "The libcurl engine does not take this request: the host is outside the domain allow list or on the deny list, interception is switched off, or the device uses a system proxy while isDisabledWhenUsingSystemProxy is on",
-            ])
+            let error = CYLCurlRefusingProtocol.error
             queue.addOperation { events.finish(error) }
             return { /* nothing started, so nothing to cancel */ }
         }
@@ -132,8 +147,9 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         guard let state = state(dataTask), let http = response as? HTTPURLResponse else { return completionHandler(.cancel) }
         let head = Self.head(of: http, fallback: dataTask.originalRequest?.url)
         let headers = head.headers
-        if (300..<400).contains(head.status),
-           let location = headers.first(where: { $0.key.lowercased() == "location" })?.value {
+        // What `Request` follows: these five statuses with a Location. Another 3xx (300, 304, 305) is the response itself.
+        if [301, 302, 303, 307, 308].contains(head.status),
+           let location = headers.first(where: { $0.key.lowercased() == "location" })?.value, !location.isEmpty {
             state.redirected = true
             _ = state.events.redirect(head, location)
             return completionHandler(.cancel)
@@ -145,11 +161,14 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
     /// CYLCurl hands a redirect to the session when it does not follow it itself. `Request` follows it (or not), so
     /// the redirect is reported and the session is told to stop here.
     func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+                    newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
         guard let state = state(task), !state.redirected else { return }
         let head = Self.head(of: response, fallback: task.originalRequest?.url)
-        guard let location = head.headers.first(where: { $0.key.lowercased() == "location" })?.value else { return }
+        guard [301, 302, 303, 307, 308].contains(head.status),
+              let raw = head.headers.first(where: { $0.key.lowercased() == "location" })?.value, !raw.isEmpty else { return }
+        // The system has made a URL of the Location (spaces and non-ASCII escaped; iOS 15 and 16 fail on the raw text).
+        let location = newRequest.url?.absoluteString ?? raw
         state.redirected = true
         _ = state.events.redirect(head, location)
         task.cancel()
