@@ -49,12 +49,12 @@ echo "import { appTasks } from '@ohos/hvigor-ohos-plugin'; export default { syst
 for m in "${modules[@]}"; do
   echo "import { harTasks } from '@ohos/hvigor-ohos-plugin'; export default { system: harTasks, plugins: [] };" > "$m/hvigorfile.ts"
 done
-echo '{ "apiType": "stageMode", "buildOption": {}, "targets": [ { "name": "default" } ] }' > cyl_cronet/build-profile.json5  # cyl_curl keeps its committed one
+echo '{ "apiType": "stageMode", "buildOption": {}, "targets": [ { "name": "default" }, { "name": "ohosTest" } ] }' > cyl_cronet/build-profile.json5  # cyl_curl keeps its committed one
 echo '{ "modelVersion": "5.0.0", "dependencies": {} }' > hvigor/hvigor-config.json5
 # shellcheck disable=SC2016  # $string:… and $media:… are DevEco resource references, not shell
 echo '{ "app": { "bundleName": "com.chenyilong.cylverify", "versionCode": 1, "versionName": "1.0.0", "label": "$string:app_name", "icon": "$media:icon" } }' > AppScope/app.json5
 echo '{ "string": [ { "name": "app_name", "value": "verify" } ] }' > AppScope/resources/base/element/string.json
-printf '\x89PNG\r\n\x1a\n' > AppScope/resources/base/media/icon.png
+printf '\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0c\x49\x44\x41\x54\x78\x9c\x63\xf8\xff\xff\x3f\x00\x05\xfe\x02\xfe\x0d\xef\x46\xb8\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82' > AppScope/resources/base/media/icon.png
 hvigorw="$deveco/tools/hvigor/bin/hvigorw"
 ohpm="$deveco/tools/ohpm/bin/ohpm"
 
@@ -91,9 +91,6 @@ cleanup() {
   "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-if [[ -z "${CYL_SERVER_IP:-}" ]]; then
-  for port in 18443 18444; do "$hdc" -t "$target" rport "tcp:$port" "tcp:$port"; done
-fi
 cd "$project"
 
 # The throwaway CA, as a TypeScript string constant for the tests.
@@ -103,12 +100,19 @@ echo '{ "modelVersion": "5.0.0", "dependencies": {}, "devDependencies": { "@ohos
 scaffold() { # <module> <suite source>: the hypium entry files of one module's ohosTest
   local m=$1 source=$2
   local dir="$project/$1/src/ohosTest"
-  mkdir -p "$dir/ets/test" "$dir/ets/testability" "$dir/ets/testrunner"
+  mkdir -p "$dir/ets/test" "$dir/ets/testability" "$dir/ets/testrunner" "$dir/resources/base/element" "$dir/resources/base/media"
+  # A 1x1 PNG for the start window, and the strings and color module.json5 must refer to.
+  printf '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0aIDAT\x78\x9c\x63\x00\x01\x00\x00\x05\x00\x01\x0d\x0a\x2d\xb4\x00\x00\x00\x00IEND\xae\x42\x60\x82' \
+    > "$dir/resources/base/media/icon.png"
+  echo '{ "string": [ { "name": "test", "value": "test" } ] }' > "$dir/resources/base/element/string.json"
+  echo '{ "color": [ { "name": "start_window", "value": "#FFFFFF" } ] }' > "$dir/resources/base/element/color.json"
   cat > "$dir/module.json5" <<JSON
 { "module": { "name": "${m}_test", "type": "feature", "deviceTypes": [ "default", "tablet", "2in1" ],
     "deliveryWithInstall": true, "installationFree": false,
+    "requestPermissions": [ { "name": "ohos.permission.INTERNET" } ],
     "abilities": [ { "name": "TestAbility", "srcEntry": "./ets/testability/TestAbility.ets", "exported": true,
-      "description": "test", "label": "test", "launchType": "singleton" } ] } }
+      "startWindowIcon": "\$media:icon", "startWindowBackground": "\$color:start_window",
+      "description": "\$string:test", "label": "\$string:test", "launchType": "singleton" } ] } }
 JSON
   cp "$here/EngineTests.ets" "$dir/ets/test/EngineTests.ets"
   cp "$here/$source" "$dir/ets/test/Suite.ets"
@@ -159,9 +163,18 @@ done
 status=0
 for m in "${modules[@]}"; do
   echo "== $m =="
-  "$hvigorw" --no-daemon --mode module -p "module=$m@ohosTest" -p product=default assembleHap || { status=1; continue; }
+  "$hvigorw" --no-daemon --mode module -p "module=$m@ohosTest" -p product=default genOnDeviceTestHap || { status=1; continue; }
   hap=$(find "$m/build" -name '*.hap' | head -1)
+  # One bundle name for both test modules: remove the previous one, or its tests run again.
+  "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
   "$hdc" -t "$target" install -r "$hap" || { status=1; continue; }
+  # Forward just before the tests: a forward set before the build did not serve them. Remove first: a second one resets connections.
+  if [[ -z "${CYL_SERVER_IP:-}" ]]; then
+    for port in 18443 18444; do
+      "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true
+      "$hdc" -t "$target" rport "tcp:$port" "tcp:$port"
+    done
+  fi
   "$hdc" -t "$target" shell aa test -b com.chenyilong.cylverify -m "${m}_test" -s unittest OpenHarmonyTestRunner \
     -s timeout 60000 | tee "$work/$m.test.log" || true
   grep -E '^OHOS_REPORT_(RESULT|CODE)' "$work/$m.test.log" || true
