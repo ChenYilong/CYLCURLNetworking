@@ -13,7 +13,8 @@ import time
 FROM_FLUTTER, TO_FLUTTER, SERVER_LOG = 3, 4, 5
 FIRST_SECONDS = float(os.environ.get("RESTART_FIRST_SECONDS", "900"))
 SECOND_SECONDS = float(os.environ.get("RESTART_SECOND_SECONDS", "300"))
-events = {"appId": None, "restart": None, "ended": False}
+RESULT_SECONDS = float(os.environ.get("RESTART_RESULT_SECONDS", "30"))
+events = {"appId": None, "reply": None, "ended": False}
 
 
 def seen(text):
@@ -45,8 +46,8 @@ def read_output():
                 continue
             if message.get("event") == "app.started":
                 events["appId"] = message["params"]["appId"]
-            if message.get("id") == 1 and "result" in message:
-                events["restart"] = message["result"]
+            if message.get("id") == 1:
+                events["reply"] = message
     events["ended"] = True
     print("flutter ended", flush=True)
 
@@ -73,6 +74,20 @@ def wait_for_app_id():
     return events["appId"]
 
 
+def restart_succeeded():
+    """The answer of app.restart must come and say code 0; it can come a moment after the second start reports."""
+    deadline = time.time() + RESULT_SECONDS
+    while events["reply"] is None and not events["ended"] and time.time() < deadline:
+        time.sleep(0.5)
+    reply = events["reply"]
+    result = reply.get("result") if reply else None
+    if isinstance(result, dict) and result.get("code") == 0:
+        print("restart result:", result)
+        return True
+    print("app.restart did not succeed:", reply if reply else "no answer")
+    return False
+
+
 status = 1
 try:
     if not wait_for("fl-restart-1-started", FIRST_SECONDS):
@@ -83,8 +98,7 @@ try:
         send({"id": 1, "method": "app.restart", "params": {"appId": events["appId"], "fullRestart": True, "pause": False}})
         if not wait_for("fl-restart-done", SECOND_SECONDS):
             print("the second start did not finish")
-        else:
-            print("restart result:", events["restart"])
+        elif restart_succeeded():
             status = 0
 finally:
     if events["appId"] is not None:
