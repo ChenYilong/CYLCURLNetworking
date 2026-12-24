@@ -2,7 +2,8 @@
 #if libcurl && !Cronet
 import CYLNetworkEngine
 import XCTest
-@testable import CYLCurl
+@_spi(CYLCURLNetworking) @testable import CYLCurl
+@_spi(CYLCURLNetworking) import CYLNetworkEngine
 
 /// Names under `.hang.test` block until `release`; `healthy.cyl.test` is this machine. Everything else is the system's.
 private let hanging = DispatchSemaphore(value: 0)
@@ -94,6 +95,145 @@ final class CYLCurlUpgradeTests: XCTestCase {
         }
         task.resume()
         return task
+    }
+
+    // MARK: Cache, redirects, headers, logging
+
+    /// The status and body of each request in turn, through one caching session.
+    private func get(_ client: URLSession, _ path: String, _ headers: [String: String] = [:], method: String = "GET") -> (Int, String) {
+        var request = URLRequest(url: Fixtures.httpbin(path))
+        request.httpMethod = method
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        return answer(client, request)
+    }
+
+    func testARedirectTargetsNotModifiedIsNotTheFirstURLsAnswer() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.cacheEnabled = true }
+        let path = "move-after?id=\(UUID().uuidString)"
+        XCTAssertEqual(get(client, path).1, "old body")
+        let second = get(client, path)
+        XCTAssertEqual(second.0, 200)
+        XCTAssertEqual(second.1, "target body", "the 304 of the target gave the first URL's old body")
+    }
+
+    func testAValidatorOfTheAppGetsItsOwnAnswer() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.cacheEnabled = true }
+        let path = "language?id=\(UUID().uuidString)"
+        XCTAssertEqual(get(client, path, ["Accept-Language": "en"]).1, "hello")
+        let french = get(client, path, ["Accept-Language": "fr", "If-None-Match": "\"fr\""])
+        XCTAssertEqual(french.0, 304, "the English entry answered for French: \(french.1)")
+        XCTAssertEqual(french.1, "")
+        let head = get(client, path, ["Accept-Language": "en", "If-None-Match": "\"en\""], method: "HEAD")
+        XCTAssertEqual(head.0, 304)
+        XCTAssertEqual(head.1, "")
+    }
+
+    func testANotModifiedRefreshesTheAge() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.cacheEnabled = true }
+        let path = "aged?id=\(UUID().uuidString)"
+        for round in 1...3 { XCTAssertEqual(get(client, path).1, "aged body", "round \(round)") }
+        XCTAssertEqual(get(client, "hits?of=/\(path)").1, "2", "the third request must come from the cache")
+    }
+
+    /// iOS 15 and 16 refuse such a URL: the cookie of the redirect target must still not be kept under the first host.
+    func testARedirectTargetTheParserRefusesKeepsItsCookie() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        guard #available(iOS 17, *) else { throw XCTSkip("needs the strict parser switch") }
+        let parser = CYLCurlProtocol.parseURL
+        CYLCurlProtocol.parseURL = { URL(string: $0, encodingInvalidCharacters: false) }
+        defer { CYLCurlProtocol.parseURL = parser }
+        let name = "cylurl\(Int.random(in: 1...999_999))"
+        let port = Fixtures.httpbin.port ?? 8080
+        var parts = URLComponents(url: Fixtures.httpbin("location"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "code", value: "302"),
+                            URLQueryItem(name: "to", value: "http://127.0.0.1:\(port)/cookies/set/\(name)/1?x=a|b")]
+        _ = answer(session { _ in }, URLRequest(url: parts.url!))
+        let kept = HTTPCookieStorage.shared.cookies?.filter { $0.name == name } ?? []
+        XCTAssertEqual(kept.map(\.domain), ["127.0.0.1"])
+        kept.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+    }
+
+    func testTheDNSTimeOfAResolverWithoutAnswerIsInMilliseconds() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.dnsResolveHandler = { _ in Thread.sleep(forTimeInterval: 0.05); return nil } }
+        let request = NSMutableURLRequest(url: Fixtures.httpbin("/"))
+        let measured = expectation(description: "metrics")
+        CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, _, lookup, _, _, _, _, _ in
+            XCTAssertLessThan(lookup, 1000, "DNS milliseconds")
+            measured.fulfill()
+        }
+        XCTAssertEqual(answer(client, request as URLRequest).status, 200)
+        wait(for: [measured], timeout: 20)
+    }
+
+    /// A header line of its own must not come out of a name or value.
+    func testAHeaderWithALineBreakIsRefused() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        for (name, value) in [("X-A: 1\r\nX-Injected", "1"), ("X-B", "1\r\nX-Injected: 1")] {
+            var request = URLRequest(url: Fixtures.httpbin("headers"))
+            request.setValue(value, forHTTPHeaderField: name)
+            let result = answer(session { _ in }, request)
+            XCTAssertFalse(result.body.contains("X-Injected\":"), "injected: \(result.body)")
+        }
+    }
+
+    /// The app's log handler may call the engine, also for the lines made while a session is built.
+    func testALogHandlerMayCallTheEngineWhileASessionIsMade() {
+        let once = NSLock()
+        nonisolated(unsafe) var called = false
+        let inner = expectation(description: "inner request")
+        let outer = expectation(description: "outer request")
+        let url = Fixtures.httpbin("/")
+        CYLCurlEngine.resetPrivateSession()
+        CYLCurlProtocol.setLogLevel(.debug)
+        CYLCurlProtocol.setLogHandler { _, _, message in
+            guard message.hasPrefix("Installed configuration"), once.withLock({ () -> Bool in defer { called = true }; return !called }) else { return }
+            CYLNetworkEngine.data(for: URLRequest(url: url)) { _, _, _ in inner.fulfill() }
+        }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
+        Thread.detachNewThread { CYLNetworkEngine.data(for: URLRequest(url: url)) { _, _, _ in outer.fulfill() } }
+        wait(for: [inner, outer], timeout: 15)
+    }
+
+    /// The app's log handler may call the engine from the lines of a transfer: the one of its caller's thread and the
+    /// ones of the network thread. A line logged under the manager's lock would block here for ever.
+    func testALogHandlerMayCallTheEngineFromTheNetworkThread() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let lines = ["Enqueued new easy handle", "Easy handle added", "Removed easy handle"]
+        let lock = NSLock()
+        nonisolated(unsafe) var seen: Set<String> = []
+        CYLCurlProtocol.setLogLevel(.debug)
+        CYLCurlProtocol.setLogHandler { _, _, message in
+            guard let line = lines.first(where: message.hasPrefix) else { return }
+            CYLCurlProtocol.setMaxConcurrentStreamsPerConnection(100)
+            lock.withLock { _ = seen.insert(line) }
+        }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
+        let client = session { _ in }
+        let done = (0..<5).map { expectation(description: "request \($0)") }
+        for one in done {
+            _ = load(client, URLRequest(url: Fixtures.httpbin("/")), one) { status, _ in XCTAssertEqual(status, 200) }
+        }
+        wait(for: done, timeout: 20)
+        XCTAssertEqual(lock.withLock { seen }, Set(lines))
+    }
+
+    /// `configure` must not keep the configurations of the sessions it replaced.
+    func testConfigureKeepsFewConfigurations() throws {
+        let before = CYLCurlProtocol.keptConfigurationCount
+        for _ in 0..<100 { try CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        let deadline = Date().addingTimeInterval(10)
+        while CYLCurlProtocol.keptConfigurationCount > before + 2, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertLessThanOrEqual(CYLCurlProtocol.keptConfigurationCount, before + 2)
     }
 
     // MARK: A request body stream that has no bytes yet
@@ -198,6 +338,21 @@ final class CYLCurlUpgradeTests: XCTestCase {
         wait(for: [done], timeout: 20)
         XCTAssertEqual(code, NSURLErrorTimedOut)
         upload.body.close()
+    }
+
+    /// The stream has nothing when it is first asked and everything right after, so the upload is paused once: it must go on.
+    func testAStreamThatHasNothingAtFirstIsSentWhole() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.httpVersion = .HTTP1 }
+        var request = URLRequest(url: Fixtures.httpbin("count"), timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.httpBodyStream = LateStream()
+        let done = expectation(description: "upload")
+        nonisolated(unsafe) var answer = (0, "")
+        _ = load(client, request, done) { answer = ($0, $1) }
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(answer.0, 200)
+        XCTAssertEqual(answer.1, "4")
     }
 
     func testACancelEndsAnUploadWhoseStreamHasNothing() throws {
@@ -408,7 +563,9 @@ final class CYLCurlUpgradeTests: XCTestCase {
         }
         func basic(_ login: String) -> String { "Basic " + Data(login.utf8).base64EncodedString() }
         let auth = "/basic-auth?login=al@ice:p:w"
-        for target in ["http://\(origin)\(auth)", auth] {
+        // A relative redirect and then an absolute one, both to the same origin.
+        let then = "/location?code=307&to=" + "http://\(origin)\(auth)".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        for target in ["http://\(origin)\(auth)", auth, then] {
             // GET: libcurl follows. PATCH: the protocol follows. Redirection off: the URL loading system follows.
             for (method, builtIn) in [("GET", true), ("PATCH", true), ("GET", false)] {
                 let got = redirect("al%40ice:p%3Aw@", to: target, method: method, builtIn: builtIn)
@@ -709,6 +866,28 @@ final class CYLCurlUpgradeTests: XCTestCase {
 }
 
 /// Open with nothing to read for a second, then failed.
+/// Four bytes, but none the first time it is asked.
+private final class LateStream: InputStream, @unchecked Sendable {
+    private var asked = 0  // InputStream's initializer leaves these zeroed
+    private var sent = 0
+    private var opened = false
+    override func open() { opened = true }
+    override func close() { /* nothing to release */ }
+    override var streamStatus: Stream.Status { !opened ? .notOpen : sent == 4 ? .atEnd : .open }
+    override var streamError: Error? { nil }
+    override var hasBytesAvailable: Bool {
+        asked += 1
+        return asked > 1 && sent < 4
+    }
+    override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength len: Int) -> Int {
+        let count = min(len, 4 - sent)
+        buffer.update(repeating: 7, count: count)
+        sent += count
+        return count
+    }
+    override func getBuffer(_: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, length _: UnsafeMutablePointer<Int>) -> Bool { false }
+}
+
 private final class LateFailingStream: InputStream, @unchecked Sendable {
     private var openedAt: TimeInterval = 0  // InputStream's initializer leaves it zeroed: zero means not open
     private var closed = false

@@ -4,7 +4,7 @@
 # Needs node (HTTP/2 server). Use your own simulator: it gets a test root certificate, for the https:// proxy tests.
 # Env CYL_TRAITS=Cronet builds the tests with the Cronet trait only (the package default is libcurl): the work copy gets
 # `.default(enabledTraits: ["Cronet"])`; the tests that need libcurl skip themselves. Env CYL_TEST_SLOW=1 also runs the
-# tests that wait more than a minute (CYL_TEST_SLOW in the tests). It takes the ports 8080, 8081, 18443, 18447-18453 and
+# tests that wait more than a minute, and CYL_TEST_KNOWN_DEFECTS=1 the ones that fail today (the tests name them). It takes the ports 8080, 8081, 18443, 18447-18453 and
 # 19443-19449 on this computer, so only one run at a time can use them. Env CYL_ONLY_TESTING=CYLCurlTests/CYLCurlRetryTests
 # (a target, class or test) runs just that instead of both test targets.
 set -euo pipefail
@@ -71,7 +71,7 @@ cd "$work/repo"
 only=(-only-testing:CYLCurlTests -only-testing:CYLSessionEngineTests)
 [[ -z "${CYL_ONLY_TESTING:-}" ]] || only=("-only-testing:$CYL_ONLY_TESTING")
 status=0
-TEST_RUNNER_CYL_TEST_SLOW="${CYL_TEST_SLOW:-}" TEST_RUNNER_CYL_TEST_EXAMPLE="http://localhost:$port/" TEST_RUNNER_CYL_TEST_HTTPBIN="http://localhost:$port/" TEST_RUNNER_CYL_TEST_TLS_DIR="$work" \
+TEST_RUNNER_CYL_TEST_SLOW="${CYL_TEST_SLOW:-}" TEST_RUNNER_CYL_TEST_KNOWN_DEFECTS="${CYL_TEST_KNOWN_DEFECTS:-}" TEST_RUNNER_CYL_TEST_EXAMPLE="http://localhost:$port/" TEST_RUNNER_CYL_TEST_HTTPBIN="http://localhost:$port/" TEST_RUNNER_CYL_TEST_TLS_DIR="$work" \
   xcodebuild test -scheme CYLCURLNetworking-Package -destination "id=$udid" -derivedDataPath "$work/dd" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300 \
   "${only[@]}" "$@" > "$work/test.log" 2>&1 || status=$?
@@ -80,6 +80,10 @@ read -r passed skipped failed < <(grep -Eo "Test Case '[^']*' (passed|failed|ski
   | awk '{n[$NF]++} END {print n["passed"] + 0, n["skipped"] + 0, n["failed"] + 0}')
 echo "unit.sh: xcodebuild exit $status; $((passed + skipped + failed)) run, $passed passed, $skipped skipped, $failed failed"
 if [[ "$status" -eq 0 ]] && [[ "$passed" -eq 0 ]]; then echo "unit.sh: no test case passed"; status=1; fi
+# Every test server runs here: a test skipped for a missing one means a server or its folder was not found. Other skips
+# are on purpose (CYL_TEST_SLOW, CYL_TRAITS=Cronet, a machine that cannot show the case).
+missing=$(grep -cE 'Test skipped - needs (unit\.sh|the local server|the HTTP/2 server|the second port|the TLS server)' "$work/test.log" || true)
+if [[ "$status" -eq 0 ]] && [[ "$missing" -gt 0 ]]; then echo "unit.sh: $missing test cases were skipped for a missing server"; status=1; fi
 grep -E "RESULT|WARNING: ThreadSanitizer|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
 echo "work folder: $work (xcodebuild exit $status)"
 exit $status

@@ -157,6 +157,65 @@ final class CYLSessionEngineTests: XCTestCase {
         try await checkSpoiledConnection("sour", { $0 != NSURLErrorTimedOut }, limit: 20)
     }
 
+    /// The URL loading system holds back the first bytes of text/plain: the answer is healthy all the same.
+    func testLibcurlDoesNotTimeOutASlowPlainTextAnswer() async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let response = await timedOutSession(2).request(url("/drip-plain")).serializingString().response
+        XCTAssertNil(response.error, "\(String(describing: response.error))")
+        XCTAssertEqual(response.value, "drips")
+    }
+
+    func testLibcurlPostWithoutABodyNamesNoContentType() async {
+        let response = await session().request(url("/post"), method: .post).serializingString().response
+        XCTAssertNil(response.error)
+        XCTAssertFalse(response.value?.contains("\"Content-Type\"") ?? true, response.value ?? "nil")
+    }
+
+    /// A server that compresses, then cuts the range: only an identity answer gives the asked bytes.
+    func testLibcurlRangeRequestAsksForNoEncoding() async throws {
+        let response = await session().request(url("/range-gzip"), headers: ["Range": "bytes=100-199"]).serializingData().response
+        XCTAssertNil(response.error, "\(String(describing: response.error))")
+        XCTAssertEqual(response.value, Data((100...199).map { UInt8($0) }))
+    }
+
+    /// Authorization of nobody else's business here: a Host header of the caller is for the first origin only.
+    func testARedirectToAnotherPortOrSchemeDropsTheHostHeader() throws {
+        var request = URLRequest(url: URL(string: "http://example.test/a")!)
+        request.setValue("name.example.test", forHTTPHeaderField: "Host")
+        let response = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: nil)!
+        for (target, kept) in [("/b", true), ("http://example.test:80/b", true), ("http://example.test:81/b", false), ("https://example.test/b", false)] {
+            let next = try XCTUnwrap(CYLHop.redirected(request, after: response, to: target))
+            XCTAssertEqual(next.value(forHTTPHeaderField: "Host") != nil, kept, target)
+        }
+    }
+
+    /// A body given as a stream is read once and sent again after a 307, on both engines.
+    func testAStreamBodySurvivesARedirect() async {
+        for engine in [SessionConfiguration.Engine.libcurl, .cronet] {
+            var configuration = SessionConfiguration()
+            configuration.engine = engine
+            var parts = URLComponents(url: url("/location"), resolvingAgainstBaseURL: false)!
+            parts.queryItems = [URLQueryItem(name: "code", value: "307"), URLQueryItem(name: "to", value: "/post")]
+            var request = URLRequest(url: parts.url!)
+            request.httpMethod = "POST"
+            request.httpBodyStream = InputStream(data: Data("stream-body".utf8))
+            let response = await Session(configuration: configuration).request(request).serializingString().response
+            XCTAssertNil(response.error, "\(engine): \(String(describing: response.error))")
+            XCTAssertTrue(response.value?.contains("stream-body") == true, "\(engine): \(response.value ?? "nil")")
+        }
+    }
+
+    func testAHeaderWithALineBreakIsRefusedOnBothEngines() async {
+        for engine in [SessionConfiguration.Engine.libcurl, .cronet] {
+            var configuration = SessionConfiguration()
+            configuration.engine = engine
+            var request = URLRequest(url: url("/headers"))
+            request.setValue("1", forHTTPHeaderField: "X-A: 1\r\nX-Injected")
+            let response = await Session(configuration: configuration).request(request).serializingString().response
+            XCTAssertNotNil(response.error, "\(engine): \(response.value ?? "nil")")
+        }
+    }
+
     func testLibcurlHeaderReachesTheServer() async {
         let response = await session().request(url("/headers"), headers: ["X-Cyl": "engine"]).serializingString().response
         XCTAssertTrue(response.value?.contains("engine") == true, response.value ?? "nil")

@@ -112,6 +112,11 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     /// Starts the request; the result cancels it.
     func start(_ request: URLRequest, events: CYLExchangeEvents) -> () -> Void {
+        // The app's log handler runs after the lock of this object is released.
+        CYLCurlLogger.holdingLogs { begin(request, events: events) }
+    }
+
+    private func begin(_ request: URLRequest, events: CYLExchangeEvents) -> () -> Void {
         var request = request
         // The idle time is kept here (one timer per request, see `timerFired`): the URL loading system would time a task
         // out when its protocol makes no client call for `timeoutInterval`, and an upload makes none, so the task gets a
@@ -126,6 +131,9 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
                 if let state { self?.noteActivity(state) }
             }
             state.markTimedOut = CYLCurlProtocol.timeoutMarkFor(mutable)
+            CYLCurlProtocol.setActivityBlockFor(mutable) { [weak self, weak state] in
+                if let state { self?.noteActivity(state) }
+            }
             mutable.timeoutInterval = 7 * 24 * 3600
             request = mutable as URLRequest
         }

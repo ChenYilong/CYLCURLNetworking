@@ -111,6 +111,45 @@ class Handler(BaseHTTPRequestHandler):
     def route_count(self, answer, query, received):  # the length of the request body
         answer.body = str(len(received)).encode()
 
+    def route_range_gzip(self, answer, query, received):  # a server that compresses, then cuts the range out of that
+        data = bytes(range(256)) * 8
+        if "gzip" in self.headers.get("Accept-Encoding", ""):
+            data = gzip.compress(data)
+            answer.headers = [("Content-Encoding", "gzip")]
+        first, last = (int(number) for number in self.headers["Range"].split("=")[1].split("-"))
+        answer.status, answer.body = 206, data[first:last + 1]
+        answer.headers.append(("Content-Range", f"bytes {first}-{last}/{len(data)}"))
+
+    def route_aged(self, answer, query, received):  # arrives older than its max-age; a 304 says it is new again
+        answer.headers = [("Cache-Control", "max-age=600"), ("ETag", '"a1"')]
+        if self.headers.get("If-None-Match"):
+            answer.status = 304
+            answer.headers.append(("Age", "0"))
+        else:
+            answer.headers.append(("Age", "600"))
+            answer.body = b"aged body"
+
+    def route_move_after(self, answer, query, received):  # first a cacheable answer, then 302 to /only-304
+        answer.headers = [("Cache-Control", "no-cache"), ("ETag", '"m1"')]
+        if HITS[self.path] == 1:
+            answer.body = b"old body"
+        else:
+            answer.status, answer.headers = 302, [("Location", f"/only-304?id={query['id'][0]}")]
+
+    def route_only_304(self, answer, query, received):  # 304 to any validator, the resource otherwise
+        if self.headers.get("If-None-Match"):
+            answer.status = 304
+        else:
+            answer.body = b"target body"
+
+    def route_language(self, answer, query, received):  # one variant per Accept-Language, 304 to the right validator
+        french = self.headers.get("Accept-Language") == "fr"
+        answer.headers = [("Cache-Control", "no-cache"), ("ETag", '"fr"' if french else '"en"'), ("Vary", "Accept-Language")]
+        if self.headers.get("If-None-Match") == ('"fr"' if french else '"en"'):
+            answer.status = 304
+        else:
+            answer.body = b"bonjour" if french else b"hello"
+
     def route_hits(self, answer, query, received):  # ?of=/path?query: how many requests it got
         answer.body = str(HITS.get(query["of"][0], 0)).encode()
 
@@ -170,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, EARLY_REDIRECT: route_early_redirect, "/basic-auth": route_basic_auth, "/cut-gzip": route_cut_gzip, "/loop": route_loop, "/host-cookie": route_host_cookie, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits, "/count": route_count,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, EARLY_REDIRECT: route_early_redirect, "/basic-auth": route_basic_auth, "/cut-gzip": route_cut_gzip, "/loop": route_loop, "/host-cookie": route_host_cookie, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits, "/range-gzip": route_range_gzip, "/aged": route_aged, "/move-after": route_move_after, "/only-304": route_only_304, "/language": route_language, "/count": route_count,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
@@ -217,6 +256,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"too large")
         self.close_connection = True
 
+    def drip_plain(self):
+        """text/plain without nosniff, five bytes, one each second: the URL loading system holds them back to find the type."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", "5")
+        self.end_headers()
+        for byte in b"drips":
+            time.sleep(1)
+            self.wfile.write(bytes([byte]))
+            self.wfile.flush()
+
     def reply(self):
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
@@ -227,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.read_late()
         if path == "/slow-sink":
             return self.slow_sink()
+        if path == "/drip-plain":
+            return self.drip_plain()
         if path == "/early-413":
             return self.early_413()
         received = b"" if path == EARLY_REDIRECT else self.body()  # that route answers before the body is read
@@ -249,7 +301,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if answer.pause:
             time.sleep(answer.pause)
-        self.wfile.write(answer.body)
+        if self.command != "HEAD":
+            self.wfile.write(answer.body)
         if path == EARLY_REDIRECT:  # now take the rest of the upload the client may still send
             try:
                 self.body()
@@ -267,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
 
-    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_QUERY = reply
+    do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_QUERY = reply
 
     def log_message(self, *args):
         """Silences the default access log on stderr."""

@@ -17,6 +17,7 @@ CURLcode cylcurl_easy_setopt_slist(CURL *handle, CURLoption option, struct curl_
 CURLcode cylcurl_easy_setopt_write_callback(CURL *handle, CURLoption option, curl_write_callback value);
 CURLcode cylcurl_easy_setopt_read_callback(CURL *handle, CURLoption option, curl_read_callback value);
 CURLcode cylcurl_easy_setopt_seek_callback(CURL *handle, CURLoption option, curl_seek_callback value);
+CURLcode cylcurl_easy_setopt_prereq_callback(CURL *handle, CURLoption option, curl_prereq_callback value);
 CURLcode cylcurl_easy_setopt_xferinfo_callback(CURL *handle, CURLoption option, curl_xferinfo_callback value);
 CURLcode cylcurl_easy_setopt_debug_callback(CURL *handle, CURLoption option, curl_debug_callback value);
 

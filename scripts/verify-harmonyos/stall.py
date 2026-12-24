@@ -7,7 +7,9 @@ the first connection answers its first request and is closed at its second; late
 answer "replaced" if that second request had arrived. A path starting with `/probe` gets another answer:
 `probe:retried:<body length>:<SHA-256 of the body>` when the same request head had been dropped before (so it is the
 request sent again on a new connection), `probe:fresh:...` when not; a `/probe-late` request that is dropped is held for
-65 s first (longer than the 60 s of a DNS entry), so the retry on a new connection comes late. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
+65 s first (longer than the 60 s of a DNS entry), so the retry on a new connection comes late. A dropped `/probe…` request
+is read to its end first, so the client has sent all of it when the connection closes; a dropped `/probe-cut…` request is
+closed after its head, while the client is still sending the body (a reset in the middle of the send). <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
 answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
 <port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR). On the HTTP port `/login`
 redirects to `/auth` on the same origin, which answers with the Authorization header; `/login-away` redirects to it on
@@ -137,9 +139,11 @@ def serve_dying(connection, number, context):
             else:
                 body = b"replaced" if number and second_request.is_set() else b"ok"
             secure.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
-            head, _ = read_request(secure)  # a second request on it: close without an answer
+            head, rest = read_request(secure)  # a second request on it: close without an answer
             dropped_heads.add(hashlib.sha256(head).digest())
             second_request.set()
+            if path_of(head).startswith(b"/probe") and not path_of(head).startswith(b"/probe-cut"):
+                read_body(secure, head, rest)  # the body is read first: the client has sent all of it when the connection closes
             if path_of(head).startswith(b"/probe-late"):
                 time.sleep(LATE_SECONDS)
     except OSError:
