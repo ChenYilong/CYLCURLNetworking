@@ -9,13 +9,13 @@ CYLWeb 全平台网络库：基于 Cronet（Chromium 网络栈），支持 IP �
 | iOS (SPM), Alamofire-style Swift API | product `CYLCURLNetworking` ([docs](docs/CYLCURLNetworking.md)) | calls Cronet directly; `resolve` / `connectTo` SNI headers; iOS 15+ | verified on an iOS 27.2 simulator |
 | iOS (SPM), one entry over two engines | product `CYLNetworkEngine` ([docs](docs/Network-Engines.md), [protocols](docs/Network-Engine-Protocols.md)) | libcurl (default) or Cronet, by package trait; `CYLNetworkEngineProtocol` covers the CYLCurl interfaces | not released yet; tested on an iOS 26.1 simulator |
 | iOS (SPM) | `Package.swift` → products `Cronet`, `CYLCronet` | Cronet 154.0.8037.49 built from source (`Binaries/ios`), iOS 15+ | IP direct connection verified on an iOS 27.2 simulator |
-| Android (Gradle), OkHttp-style API | `:cylnetworking` + optional `:cylnetworking-curl`, `:cylnetworking-cronet` ([docs](docs/Network-Engines-Android.md)); not released yet | engine switchable: OkHttp (default), libcurl 8.17.0 (OpenSSL, nghttp2), Cronet | JVM tests pass; libcurl and Cronet engines sent requests on an API 35 emulator; no real device |
+| Android (Gradle), OkHttp-style API | `:cylnetworking` + optional `:cylnetworking-curl`, `:cylnetworking-cronet` ([docs](docs/Network-Engines-Android.md)); not released yet | engine switchable: OkHttp (default), libcurl 8.24.0 (OpenSSL, nghttp2), Cronet | JVM tests pass; libcurl and Cronet engines sent requests on an API 35 emulator; no real device |
 | Android (Gradle) | `io.github.chenyilong:cyl-curl-networking-cronet:0.3.0` from `Binaries/android/maven` | Cronet 155 (`org.chromium.net:cronet-embedded:500.1.0`) | verified on an Android 15 emulator from source; the AAR declares its permissions since 0.2.0 |
 | Flutter | `packages/flutter/cyl_cronet` | wraps iOS + Android | Dart tests pass; iOS verified on a simulator; Android APK builds |
 | React Native | `packages/react-native` | wraps iOS + Android | TS tests pass; iOS verified on a simulator through Swift Package Manager (React Native 0.87+; no CocoaPods) |
 | WebView HTTPDNS proxy | iOS: SPM product `CYLLocalProxy` (iOS 17+); Android: `io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0` | local CONNECT proxy, no Cronet | verified with WebView on iOS 27.2 and Android 15 simulators |
 | WeChat mini program | `packages/miniprogram` | `wx.request` (no Cronet, no IP direct connection) | tests pass |
-| HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | `CylCronet` ran on a HarmonyOS emulator (2026-12-15); the OkHttp-style client with RCP and libcurl engines ([docs](docs/Network-Engines-HarmonyOS.md)) is written, not compiled; no real device |
+| HarmonyOS NEXT | `packages/harmonyos/cyl_cronet` | system RCP DNS rules (no Cronet) | `CylCronet` ran on a HarmonyOS emulator (2026-12-15); the OkHttp-style client with RCP and libcurl engines ([docs](docs/Network-Engines-HarmonyOS.md)) compiles; tested on an x86_64 emulator; arm64-v8a and real devices never ran. |
 
 iOS 示例 / iOS demo: open `CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj` (Swift; the released package through Swift Package Manager, integrated by following the skill).
 

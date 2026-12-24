@@ -18,7 +18,7 @@ const base = `https://api.cyl.test:${port}`;
 const connectTo = ['api.cyl.test::127.0.0.1:'];
 const text = (buffer) => Buffer.from(buffer).toString('utf8');
 const args = (path, extra = {}) => ({
-  url: base + path, method: 'GET', headers: ['Expect:'], connectTimeoutMs: 5000, followRedirects: true, caPem, connectTo, ...extra,
+  url: base + path, method: 'GET', headers: ['Expect:'], connectTimeoutMs: 5000, readTimeoutMs: 60000, followRedirects: true, caPem, connectTo, ...extra,
 });
 const run = (path, extra) => curl.perform(curl.create(), args(path, extra));
 const failure = async (promise) => {
@@ -81,6 +81,21 @@ const cases = {
     assert.ok(Date.now() - started < 4000);
     curl.cancel(id); // after completion: unknown id, no-op
     curl.cancel(987654);
+  },
+  async cancelQueued() {
+    const ids = Array.from({ length: 32 }, () => curl.create());
+    const slow = ids.map((id) => failure(curl.perform(id, args('/slow'))));
+    const id = curl.create();
+    const started = Date.now();
+    const queued = failure(curl.perform(id, args('/slow')));
+    curl.cancel(id);
+    assert.equal(await queued, 'Canceled');
+    assert.ok(Date.now() - started < 4000);
+    ids.forEach((other) => curl.cancel(other));
+    await Promise.all(slow);
+  },
+  async readTimeout() {
+    assert.match(await failure(run('/slow', { readTimeoutMs: 1000 })), /^curl error 28: /);
   },
   async untrustedCa() {
     assert.match(await failure(run('/json', { caPem: otherCaPem })), /^curl error 60: /);

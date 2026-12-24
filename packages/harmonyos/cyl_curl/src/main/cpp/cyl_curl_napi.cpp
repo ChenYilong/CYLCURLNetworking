@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 // [EN] Node-API bridge from CylCurlEngine (ArkTS) to libcurl: one easy handle per request, run on a worker thread.
 // [CN] CylCurlEngine 到 libcurl 的 Node-API 桥：每个请求一个 easy handle，在工作线程上执行。
 // Only Node-API calls are used, so scripts/verify-harmonyos/host-check.sh can build this file against Node.js.
@@ -6,10 +5,13 @@
 
 #include <curl/curl.h>
 
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -24,16 +26,46 @@ const char *const kSystemCaFile = "/etc/ssl/certs/cacert.pem";
 
 struct Task {
     std::atomic<bool> canceled{false};
+    napi_async_work work = nullptr; // Set while the transfer is queued or running; JS thread only.
+    std::mutex wake_mutex;
+    CURLM *multi = nullptr; // The multi handle of the running transfer, for cancel to wake; guarded by wake_mutex.
 };
 
-std::mutex g_tasks_mutex;
-std::unordered_map<int64_t, std::shared_ptr<Task>> g_tasks;
-int64_t g_next_id = 1;
+// The transfers between create() and their completion, by id; used from the JS thread.
+class TaskRegistry {
+public:
+    int64_t Add() {
+        std::scoped_lock lock(mutex_);
+        const int64_t id = next_id_++;
+        tasks_[id] = std::make_shared<Task>();
+        return id;
+    }
 
-struct Call {
-    int64_t id = 0;
-    std::shared_ptr<Task> task;
-    // Input, copied on the JS thread.
+    // nullptr for an unknown id.
+    std::shared_ptr<Task> Find(int64_t id) {
+        std::scoped_lock lock(mutex_);
+        auto found = tasks_.find(id);
+        return found == tasks_.end() ? nullptr : found->second;
+    }
+
+    void Forget(int64_t id) {
+        std::scoped_lock lock(mutex_);
+        tasks_.erase(id);
+    }
+
+private:
+    std::mutex mutex_;
+    std::unordered_map<int64_t, std::shared_ptr<Task>> tasks_;
+    int64_t next_id_ = 1;
+};
+
+TaskRegistry &Tasks() {
+    static TaskRegistry tasks;
+    return tasks;
+}
+
+// Input, copied on the JS thread.
+struct Request {
     std::string url;
     std::string method;
     std::string body;
@@ -43,15 +75,26 @@ struct Call {
     std::vector<std::string> headers;
     std::vector<std::string> connect_to;
     long connect_timeout_ms = 0;
+    long read_timeout_ms = 0; // 0: no limit.
     bool follow_redirects = false;
-    // Output, written by the worker thread.
+};
+
+// Output, written by the worker thread.
+struct Response {
     bool ok = false;
     std::string error;
     long status = 0;
     long http_version = 0;
     std::string final_url;
-    std::string response_headers;
-    std::string response_body;
+    std::string headers;
+    std::string body;
+};
+
+struct Call {
+    int64_t id = 0;
+    std::shared_ptr<Task> task;
+    Request request;
+    Response response;
     // JS side.
     napi_async_work work = nullptr;
     napi_deferred deferred = nullptr;
@@ -59,6 +102,8 @@ struct Call {
 
 size_t Append(char *chunk, size_t size, size_t count, void *user) {
     auto *target = static_cast<std::string *>(user);
+    // An ArrayBuffer and a string take an int32 length; a larger one would be cut or not made, without an error.
+    if (size * count > static_cast<size_t>(INT32_MAX) - target->size()) return 0;
     try {
         target->append(chunk, size * count);
     } catch (const std::bad_alloc &) {
@@ -67,89 +112,319 @@ size_t Append(char *chunk, size_t size, size_t count, void *user) {
     return size * count;
 }
 
-int Progress(void *user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-    return static_cast<Task *>(user)->canceled.load() ? 1 : 0; // Non-zero aborts the transfer.
+// Idle easy handles with the multi handle that ran them, which owns their open connections and resolver threads. The
+// same pool and limits as cyl_curl_jni.c: at most 8 pairs, one idle for more than 118 s is closed, 5 connections each.
+struct Connection {
+    CURLM *multi = nullptr;
+    CURL *easy = nullptr;
+    time_t released = 0;
+};
+
+constexpr size_t kPoolMax = 8;
+constexpr time_t kPoolIdleSeconds = 118;
+constexpr long kMaxConnects = 5;
+[[maybe_unused]] constexpr long kResolveThreads = 64; // as CYL_RESOLVE_THREADS in cyl_curl_jni.c
+
+time_t Uptime() {
+    struct timespec now = {0, 0};
+#ifdef CLOCK_BOOTTIME
+    clock_gettime(CLOCK_BOOTTIME, &now); // Counts the time the device sleeps.
+#else
+    clock_gettime(CLOCK_MONOTONIC, &now); // host-check.sh on a Mac.
+#endif
+    return now.tv_sec;
+}
+
+void Close(const Connection &connection) {
+    if (connection.easy != nullptr) curl_easy_cleanup(connection.easy);
+    if (connection.multi != nullptr) curl_multi_cleanup(connection.multi);
+}
+
+// The pooled handle, or a new one when it is nullptr; nullptr when that fails. TLS 1.2 is set as the minimum before
+// anyone else sees it, on pooled ones too: curl_easy_reset in Release clears it.
+CURL *Easy(CURL *pooled) {
+    CURL *easy = pooled != nullptr ? pooled : curl_easy_init();
+    if (easy == nullptr) return nullptr;
+    curl_easy_setopt(easy, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
+    return easy;
+}
+
+class Pool {
+public:
+    // Both members are nullptr when a new pair could not be made.
+    Connection Acquire() {
+        Connection connection;
+        std::vector<Connection> expired;
+        {
+            std::scoped_lock lock(mutex_);
+            const time_t now = Uptime();
+            std::vector<Connection> kept;
+            for (const Connection &idle : idle_) {
+                (now - idle.released > kPoolIdleSeconds ? expired : kept).push_back(idle);
+            }
+            if (!kept.empty()) {
+                connection = kept.back();
+                kept.pop_back();
+            }
+            idle_.swap(kept);
+        }
+        for (const Connection &old : expired) Close(old); // Closing can block, so outside the lock.
+        connection.easy = Easy(connection.easy);
+        if (connection.easy == nullptr) return Connection{}; // Only a new one can fail: there is no multi handle yet.
+        if (connection.multi == nullptr) {
+            connection.multi = curl_multi_init();
+            if (connection.multi == nullptr) {
+                Close(connection);
+                return Connection{};
+            }
+            curl_multi_setopt(connection.multi, CURLMOPT_MAXCONNECTS, kMaxConnects);
+#if LIBCURL_VERSION_NUM >= 0x081400 // 8.20.0
+            // Without it curl_multi_cleanup waits for a hanging DNS lookup, which holds up cancel and the timeouts.
+            curl_multi_setopt(connection.multi, CURLMOPT_QUICK_EXIT, 1L);
+            curl_multi_setopt(connection.multi, CURLMOPT_RESOLVE_THREADS_MAX, kResolveThreads);
+#endif
+        }
+        return connection;
+    }
+
+    void Release(Connection connection, bool keep) {
+        if (keep) {
+            curl_easy_reset(connection.easy); // clears the options; the multi handle keeps the open connections
+            connection.released = Uptime();
+            std::scoped_lock lock(mutex_);
+            if (idle_.size() < kPoolMax) {
+                idle_.push_back(connection);
+                return;
+            }
+        }
+        Close(connection);
+    }
+
+private:
+    std::mutex mutex_;
+    std::vector<Connection> idle_;
+};
+
+Pool &Connections() {
+    static Pool pool;
+    return pool;
+}
+
+// False when a line cannot be added: a shorter list would silently drop headers or host mappings.
+bool AppendAll(const std::vector<std::string> &lines, struct curl_slist **list) {
+    for (const std::string &line : lines) {
+        struct curl_slist *next = curl_slist_append(*list, line.c_str());
+        if (next == nullptr) return false;
+        *list = next;
+    }
+    return true;
+}
+
+// The read timeout of one transfer. It runs from the moment a connection is ready for the request (also after a
+// redirect) and restarts with every byte sent or received; before that the connect timeout applies.
+struct ReadClock {
+    CURL *curl = nullptr;
+    bool connected = false;
+    long redirects = 0; // CURLINFO_REDIRECT_COUNT when the connection became ready.
+    long resolved = -1; // CURLINFO_REDIRECT_COUNT when the last lookup was over; -1 while one may be running.
+    curl_off_t bytes = 0;
+    std::chrono::steady_clock::time_point last_byte;
+};
+
+// A name is about to be looked up (also to replace a dead connection): the read timeout stops.
+int ResolverStarts(void *, void *, void *user) {
+    auto *clock = static_cast<ReadClock *>(user);
+    clock->connected = false;
+    clock->resolved = -1;
+    return 0;
+}
+
+// A new socket: curl connects again (a redirect, or a reused connection that was dead), so the read timeout stops
+// until that connection is ready. It has an address, so the lookup is over.
+int SocketOpened(void *user, curl_socket_t, curlsocktype) {
+    auto *clock = static_cast<ReadClock *>(user);
+    clock->connected = false;
+    curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &clock->resolved);
+    return CURL_SOCKOPT_OK;
+}
+
+int Connected(void *user, char *, char *, int, int) {
+    auto *clock = static_cast<ReadClock *>(user);
+    clock->connected = true;
+    curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &clock->redirects);
+    clock->resolved = clock->redirects;
+    clock->last_byte = std::chrono::steady_clock::now();
+    return CURL_PREREQFUNC_OK;
+}
+
+// Milliseconds left before the read timeout, or 1000 while it is not running.
+long ReadTimeLeft(ReadClock *clock, const std::string &headers, long timeout_ms) {
+    long redirects = 0;
+    curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &redirects);
+    if (timeout_ms <= 0 || !clock->connected || redirects != clock->redirects) return 1000;
+    curl_off_t received = 0;
+    curl_off_t sent = 0;
+    curl_easy_getinfo(clock->curl, CURLINFO_SIZE_DOWNLOAD_T, &received);
+    curl_easy_getinfo(clock->curl, CURLINFO_SIZE_UPLOAD_T, &sent);
+    const curl_off_t bytes = received + sent + static_cast<curl_off_t>(headers.size());
+    const auto now = std::chrono::steady_clock::now();
+    if (bytes != clock->bytes) {
+        clock->bytes = bytes;
+        clock->last_byte = now;
+    }
+    const auto idle = std::chrono::duration_cast<std::chrono::milliseconds>(now - clock->last_byte).count();
+    return timeout_ms - static_cast<long>(idle);
+}
+
+// Whether the pair may go back to the pool (the rule of cyl_keeps in cyl_curl_jni.c): a kept multi handle is never
+// joined by cancel and leaves no thread behind for every failed call; it is closed only when a lookup may still be
+// running.
+bool Keeps(const ReadClock &clock, CURLcode result) {
+    long redirects = 0;
+    curl_easy_getinfo(clock.curl, CURLINFO_REDIRECT_COUNT, &redirects);
+    return result == CURLE_OK || result == CURLE_COULDNT_RESOLVE_HOST || clock.resolved == redirects;
+}
+
+// curl_easy_perform would not do: libcurl calls the progress callback only once the connection is up, so cancel could
+// not stop DNS, connect or the TLS handshake. This loop looks at the flag on every turn and cancel wakes the poll.
+CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, const std::string &headers, char *error,
+             bool *keep) {
+    CURLM *const multi = connection.multi;
+    CURL *const curl = connection.easy;
+    if (task->canceled.load()) return CURLE_ABORTED_BY_CALLBACK;
+    ReadClock clock;
+    clock.curl = curl;
+    curl_easy_setopt(curl, CURLOPT_RESOLVER_START_FUNCTION, ResolverStarts);
+    curl_easy_setopt(curl, CURLOPT_RESOLVER_START_DATA, &clock);
+    curl_easy_setopt(curl, CURLOPT_PREREQFUNCTION, Connected);
+    curl_easy_setopt(curl, CURLOPT_PREREQDATA, &clock);
+    curl_easy_setopt(curl, CURLOPT_SOCKOPTFUNCTION, SocketOpened);
+    curl_easy_setopt(curl, CURLOPT_SOCKOPTDATA, &clock);
+    if (curl_multi_add_handle(multi, curl) != CURLM_OK) return CURLE_FAILED_INIT;
+    {
+        std::scoped_lock lock(task->wake_mutex);
+        task->multi = multi;
+    }
+    CURLcode result = CURLE_OK;
+    int running = 1;
+    while (running != 0 && result == CURLE_OK) {
+        if (task->canceled.load()) {
+            result = CURLE_ABORTED_BY_CALLBACK;
+        } else if (curl_multi_perform(multi, &running) != CURLM_OK) {
+            result = CURLE_RECV_ERROR;
+        } else if (running != 0) {
+            const long left = ReadTimeLeft(&clock, headers, read_timeout_ms);
+            if (left <= 0) {
+                std::snprintf(error, CURL_ERROR_SIZE, "read timeout: no data for %ld ms", read_timeout_ms);
+                result = CURLE_OPERATION_TIMEDOUT;
+            } else if (curl_multi_poll(multi, nullptr, 0, static_cast<int>(left < 1000 ? left : 1000), nullptr) != CURLM_OK) {
+                result = CURLE_RECV_ERROR;
+            }
+        }
+    }
+    if (running == 0) {
+        int queued = 0;
+        while (const CURLMsg *message = curl_multi_info_read(multi, &queued)) {
+            if (message->msg == CURLMSG_DONE) result = message->data.result;
+        }
+    }
+    {
+        std::scoped_lock lock(task->wake_mutex);
+        task->multi = nullptr;
+    }
+    *keep = Keeps(clock, result);
+    curl_multi_remove_handle(multi, curl);
+#ifdef CURLMNWC_CLEAR_ALL // Older headers (host-check.sh can build against them) do not have it.
+    // After a failure the connections and the DNS cache may be bad (the reason in cyl_curl_jni.c).
+    if (result != CURLE_OK) curl_multi_setopt(multi, CURLMOPT_NETWORK_CHANGED, CURLMNWC_CLEAR_ALL);
+#endif
+    return result;
 }
 
 void Perform(Call *call) {
-    CURL *curl = curl_easy_init();
-    if (curl == nullptr) {
-        call->error = "curl_easy_init failed";
+    const Request &request = call->request;
+    Response &response = call->response;
+    if (call->task->canceled.load()) {
+        response.error = "Canceled";
         return;
     }
-    char error[CURL_ERROR_SIZE] = {0};
-    struct curl_slist *header_list = nullptr;
-    for (const std::string &line : call->headers) {
-        header_list = curl_slist_append(header_list, line.c_str());
+    const Connection connection = Connections().Acquire();
+    CURL *curl = connection.easy;
+    if (curl == nullptr) {
+        response.error = "curl init failed";
+        return;
     }
+    std::array<char, CURL_ERROR_SIZE> error{};
+    struct curl_slist *header_list = nullptr;
     struct curl_slist *connect_to_list = nullptr;
-    for (const std::string &line : call->connect_to) {
-        connect_to_list = curl_slist_append(connect_to_list, line.c_str());
+    if (!AppendAll(request.headers, &header_list) || !AppendAll(request.connect_to, &connect_to_list)) {
+        response.error = "out of memory";
+        Connections().Release(connection, true); // Nothing ran on it.
+        curl_slist_free_all(header_list);
+        curl_slist_free_all(connect_to_list);
+        return;
     }
 
-    curl_easy_setopt(curl, CURLOPT_URL, call->url.c_str());
-    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
+    curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error.data());
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     // HTTPDNS: connect to the mapped address on any port, also after a redirect; Host, SNI and the certificate keep the name.
     if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2); // NOSONAR TLS 1.2 is the minimum; known c:S4423 false positive.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-    if (call->follow_redirects) {
+    if (request.follow_redirects) {
         // CURLFOLLOW_OBEYCODE (2), not FIRSTONLY (3): a 307 or 308 keeps the method (also a custom one such as PUT or DELETE), a 303
         // becomes GET. Older libcurl (before 8.13) reads any non-zero value as "follow".
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 2L);
         curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 20L);     // The same limit as OkHttp.
     }
-    if (call->connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, call->connect_timeout_ms);
-    if (call->has_ca) {
+    if (request.connect_timeout_ms > 0) curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
+    if (request.has_ca) {
         struct curl_blob blob;
-        blob.data = const_cast<char *>(call->ca_pem.data());
-        blob.len = call->ca_pem.size();
+        blob.data = call->request.ca_pem.data(); // curl copies it (CURL_BLOB_COPY).
+        blob.len = request.ca_pem.size();
         blob.flags = CURL_BLOB_COPY;
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
     } else {
         curl_easy_setopt(curl, CURLOPT_CAINFO, kSystemCaFile);
     }
 
-    if (call->method == "HEAD") {
+    if (request.method == "HEAD") {
         curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
-    } else if (call->method != "GET") {
-        if (call->has_body) {
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(call->body.size()));
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, call->body.data());
+    } else if (request.method != "GET") {
+        if (request.has_body) {
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(request.body.size()));
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request.body.data());
         }
-        if (call->method != "POST") curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, call->method.c_str());
+        if (request.method != "POST") curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, request.method.c_str());
     }
 
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, Append);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &call->response_body);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response.body);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, Append);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &call->response_headers);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, Progress);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, call->task.get());
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response.headers);
 
-    CURLcode code = curl_easy_perform(curl);
-    if (code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
-        call->error = "Canceled";
+    bool keep = true;
+    if (const CURLcode code =
+            Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
+        code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
+        response.error = "Canceled";
     } else if (code != CURLE_OK) {
-        char message[CURL_ERROR_SIZE + 64];
-        std::snprintf(message, sizeof message, "curl error %d: %s", static_cast<int>(code),
-                      error[0] != '\0' ? error : curl_easy_strerror(code));
-        call->error = message;
+        response.error = "curl error " + std::to_string(static_cast<int>(code)) + ": " +
+                         (error.front() != '\0' ? error.data() : curl_easy_strerror(code));
     } else {
         char *final_url = nullptr;
-        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &call->status);
-        curl_easy_getinfo(curl, CURLINFO_HTTP_VERSION, &call->http_version);
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.status);
+        curl_easy_getinfo(curl, CURLINFO_HTTP_VERSION, &response.http_version);
         curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &final_url);
-        call->final_url = final_url != nullptr ? final_url : call->url;
-        call->ok = true;
+        response.final_url = final_url != nullptr ? final_url : request.url;
+        response.ok = true;
     }
-    curl_easy_cleanup(curl);
+    // The handle still points into this frame and the two lists until it is reset or closed, and it runs nothing before.
+    Connections().Release(connection, keep);
     curl_slist_free_all(header_list);
     curl_slist_free_all(connect_to_list);
 }
@@ -186,36 +461,42 @@ bool ReadStringArray(napi_env env, napi_value array, std::vector<std::string> *o
     return true;
 }
 
-bool ReadCall(napi_env env, napi_value args, Call *call) {
+bool ReadRequest(napi_env env, napi_value args, Request *request) {
     napi_value value = Property(env, args, "url");
-    if (value == nullptr || !ReadString(env, value, &call->url)) return false;
+    if (value == nullptr || !ReadString(env, value, &request->url)) return false;
     value = Property(env, args, "method");
-    if (value == nullptr || !ReadString(env, value, &call->method)) return false;
+    if (value == nullptr || !ReadString(env, value, &request->method)) return false;
     value = Property(env, args, "headers");
-    if (value != nullptr && !ReadStringArray(env, value, &call->headers)) return false;
+    if (value != nullptr && !ReadStringArray(env, value, &request->headers)) return false;
     value = Property(env, args, "connectTo");
-    if (value != nullptr && !ReadStringArray(env, value, &call->connect_to)) return false;
+    if (value != nullptr && !ReadStringArray(env, value, &request->connect_to)) return false;
     value = Property(env, args, "body");
     if (value != nullptr) {
         void *data = nullptr;
         size_t length = 0;
         if (napi_get_arraybuffer_info(env, value, &data, &length) != napi_ok) return false;
-        call->body.assign(static_cast<const char *>(data), length);
-        call->has_body = true;
+        request->body.assign(static_cast<const char *>(data), length);
+        request->has_body = true;
     }
     value = Property(env, args, "caPem");
     if (value != nullptr) {
-        if (!ReadString(env, value, &call->ca_pem)) return false;
-        call->has_ca = true;
+        if (!ReadString(env, value, &request->ca_pem)) return false;
+        request->has_ca = true;
     }
     value = Property(env, args, "connectTimeoutMs");
     if (value != nullptr) {
         int64_t millis = 0;
         if (napi_get_value_int64(env, value, &millis) != napi_ok) return false;
-        call->connect_timeout_ms = static_cast<long>(millis);
+        request->connect_timeout_ms = static_cast<long>(millis);
+    }
+    value = Property(env, args, "readTimeoutMs");
+    if (value != nullptr) {
+        int64_t millis = 0;
+        if (napi_get_value_int64(env, value, &millis) != napi_ok) return false;
+        request->read_timeout_ms = static_cast<long>(millis);
     }
     value = Property(env, args, "followRedirects");
-    if (value != nullptr && napi_get_value_bool(env, value, &call->follow_redirects) != napi_ok) return false;
+    if (value != nullptr && napi_get_value_bool(env, value, &request->follow_redirects) != napi_ok) return false;
     return true;
 }
 
@@ -223,37 +504,44 @@ void Execute(napi_env, void *data) {
     Perform(static_cast<Call *>(data));
 }
 
-void ForgetTask(int64_t id) {
-    std::lock_guard<std::mutex> lock(g_tasks_mutex);
-    g_tasks.erase(id);
+void Reject(napi_env env, napi_deferred deferred, const char *text) {
+    napi_value message = nullptr;
+    napi_value error = nullptr;
+    napi_create_string_utf8(env, text, NAPI_AUTO_LENGTH, &message);
+    napi_create_error(env, nullptr, message, &error);
+    napi_reject_deferred(env, deferred, error);
 }
 
-void Complete(napi_env env, napi_status, void *data) {
+void Complete(napi_env env, napi_status status, void *data) {
     std::unique_ptr<Call> call(static_cast<Call *>(data));
-    ForgetTask(call->id);
-    if (!call->ok) {
-        napi_value message = nullptr;
-        napi_value error = nullptr;
-        napi_create_string_utf8(env, call->error.c_str(), NAPI_AUTO_LENGTH, &message);
-        napi_create_error(env, nullptr, message, &error);
-        napi_reject_deferred(env, call->deferred, error);
+    Tasks().Forget(call->id);
+    const Response &response = call->response;
+    void *buffer_data = nullptr;
+    napi_value body = nullptr;
+    if (status == napi_cancelled) { // cancel() took it out of the queue: Execute never ran.
+        Reject(env, call->deferred, "Canceled");
+    } else if (!response.ok) {
+        Reject(env, call->deferred, response.error.c_str());
+    } else if (napi_create_arraybuffer(env, response.body.size(), &buffer_data, &body) != napi_ok ||
+               (buffer_data == nullptr && !response.body.empty())) { // OpenHarmony can answer napi_ok without a buffer.
+        napi_value pending = nullptr;
+        napi_get_and_clear_last_exception(env, &pending);
+        Reject(env, call->deferred, "out of memory");
     } else {
         napi_value result = nullptr;
         napi_value value = nullptr;
         napi_create_object(env, &result);
-        napi_create_int64(env, call->status, &value);
+        napi_create_int64(env, response.status, &value);
         napi_set_named_property(env, result, "code", value);
-        napi_create_string_utf8(env, call->final_url.c_str(), call->final_url.size(), &value);
+        napi_create_string_utf8(env, response.final_url.c_str(), response.final_url.size(), &value);
         napi_set_named_property(env, result, "url", value);
-        napi_create_string_latin1(env, call->response_headers.data(), call->response_headers.size(), &value);
+        napi_create_string_latin1(env, response.headers.data(), response.headers.size(), &value);
         napi_set_named_property(env, result, "headers", value);
-        void *buffer_data = nullptr;
-        napi_create_arraybuffer(env, call->response_body.size(), &buffer_data, &value);
-        if (buffer_data != nullptr && !call->response_body.empty()) {
-            std::memcpy(buffer_data, call->response_body.data(), call->response_body.size());
+        if (buffer_data != nullptr && !response.body.empty()) {
+            std::memcpy(buffer_data, response.body.data(), response.body.size());
         }
-        napi_set_named_property(env, result, "body", value);
-        napi_create_int64(env, call->http_version, &value);
+        napi_set_named_property(env, result, "body", body);
+        napi_create_int64(env, response.http_version, &value);
         napi_set_named_property(env, result, "httpVersion", value);
         napi_resolve_deferred(env, call->deferred, result);
     }
@@ -261,38 +549,27 @@ void Complete(napi_env env, napi_status, void *data) {
 }
 
 napi_value Create(napi_env env, napi_callback_info) {
-    auto task = std::make_shared<Task>();
-    int64_t id = 0;
-    {
-        std::lock_guard<std::mutex> lock(g_tasks_mutex);
-        id = g_next_id++;
-        g_tasks[id] = task;
-    }
     napi_value result = nullptr;
-    napi_create_int64(env, id, &result);
+    napi_create_int64(env, Tasks().Add(), &result);
     return result;
 }
 
 napi_value PerformAsync(napi_env env, napi_callback_info info) {
     size_t argc = 2;
-    napi_value argv[2] = {nullptr, nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    std::array<napi_value, 2> argv{};
+    napi_get_cb_info(env, info, &argc, argv.data(), nullptr, nullptr);
     int64_t id = 0;
     auto call = std::make_unique<Call>();
     bool have_id = argc >= 1 && napi_get_value_int64(env, argv[0], &id) == napi_ok;
-    if (!have_id || argc < 2 || !ReadCall(env, argv[1], call.get())) {
-        if (have_id) ForgetTask(id); // create() registered it; nothing will run for it now
+    if (!have_id || argc < 2 || !ReadRequest(env, argv[1], &call->request)) {
+        if (have_id) Tasks().Forget(id); // create() registered it; nothing will run for it now
         napi_throw_type_error(env, nullptr, "perform(id, args): invalid arguments");
         return nullptr;
     }
-    {
-        std::lock_guard<std::mutex> lock(g_tasks_mutex);
-        auto found = g_tasks.find(id);
-        if (found == g_tasks.end()) {
-            napi_throw_error(env, nullptr, "perform: unknown task id");
-            return nullptr;
-        }
-        call->task = found->second;
+    call->task = Tasks().Find(id);
+    if (call->task == nullptr) {
+        napi_throw_error(env, nullptr, "perform: unknown task id");
+        return nullptr;
     }
     call->id = id;
     napi_value promise = nullptr;
@@ -300,29 +577,38 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
     if (napi_create_promise(env, &call->deferred, &promise) != napi_ok ||
         napi_create_string_utf8(env, "cylcurl.perform", NAPI_AUTO_LENGTH, &name) != napi_ok ||
         napi_create_async_work(env, nullptr, name, Execute, Complete, call.get(), &call->work) != napi_ok) {
-        ForgetTask(id);
+        Tasks().Forget(id);
         napi_throw_error(env, nullptr, "perform: could not start the transfer");
         return nullptr;
     }
     if (napi_queue_async_work(env, call->work) != napi_ok) {
         napi_delete_async_work(env, call->work);
-        ForgetTask(id);
+        Tasks().Forget(id);
         napi_throw_error(env, nullptr, "perform: could not queue the transfer");
         return nullptr;
     }
+    call->task->work = call->work;
     call.release(); // Complete owns it now
     return promise;
 }
 
 napi_value Cancel(napi_env env, napi_callback_info info) {
     size_t argc = 1;
-    napi_value argv[1] = {nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    std::array<napi_value, 1> argv{};
+    napi_get_cb_info(env, info, &argc, argv.data(), nullptr, nullptr);
     int64_t id = 0;
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
-    std::lock_guard<std::mutex> lock(g_tasks_mutex);
-    auto found = g_tasks.find(id);
-    if (found != g_tasks.end()) found->second->canceled.store(true); // An unknown id is a no-op.
+    auto task = Tasks().Find(id); // An unknown id is a no-op.
+    // Only the first cancel goes on: OpenHarmony answers napi_ok to a second napi_cancel_async_work for the same queued
+    // work, which must not get the chance to complete (and free) the call twice.
+    if (task != nullptr && !task->canceled.exchange(true)) {
+        {
+            std::scoped_lock lock(task->wake_mutex);
+            if (task->multi != nullptr) curl_multi_wakeup(task->multi);
+        }
+        // A queued transfer is taken out of the queue; a running one refuses, and its loop stops it.
+        if (task->work != nullptr) napi_cancel_async_work(env, task->work);
+    }
     return nullptr;
 }
 
@@ -334,13 +620,13 @@ napi_value Version(napi_env env, napi_callback_info) {
 
 napi_value Init(napi_env env, napi_value exports) {
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    napi_property_descriptor properties[] = {
+    std::array<napi_property_descriptor, 4> properties{{
         {"create", nullptr, Create, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"perform", nullptr, PerformAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"cancel", nullptr, Cancel, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},
-    };
-    napi_define_properties(env, exports, sizeof properties / sizeof properties[0], properties);
+    }};
+    napi_define_properties(env, exports, properties.size(), properties.data());
     return exports;
 }
 

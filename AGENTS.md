@@ -36,14 +36,14 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 ## Testing (tag: `testing`)
 
-- `ci.yml` checks each pull request on Linux (release scripts, Android unit tests); iOS, Cronet and HarmonyOS are local only. Build and test locally before pushing, and say what could not be verified.
+- `ci.yml` checks each pull request: release scripts, Android unit and emulator tests on Linux, iOS tests on a macOS simulator; the HarmonyOS compile and device tests are local only. Build and test locally before pushing, and say what could not be verified.
 
 ## CI and CD (tag: `ci-cd`)
 
 - **Read [`docs/instructions/ci-cd.md`](docs/instructions/ci-cd.md) in full before any CI or CD operation.** A local CI dry run on a simulator prefers `simslim` (installed with `brew install mobai-app/tap/simslim`).
 - A release version must be >= the CYLTabBarController `master` podspec version ([ci-cd.md](docs/instructions/ci-cd.md)); the release script and workflow enforce it.
 - One version for the code, the mirror, `.claude-plugin/plugin.json` and the skills ([ci-cd.md](docs/instructions/ci-cd.md)).
-- `publish-registries.yml` publishes a release; `ci.yml` runs the Linux checks on pull requests. Verify on this machine first, then ask a related session, wait for remote results last.
+- `publish-registries.yml` publishes a release; `ci.yml` runs the Linux checks, the Android emulator tests and the iOS tests (macOS simulator) on pull requests. Verify on this machine first, then ask a related session, wait for remote results last.
 
 ## Examples (tag: `example`)
 

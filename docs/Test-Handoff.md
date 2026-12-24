@@ -1,6 +1,6 @@
 # Verification / 验证
 
-中英文对照。`ci.yml` 在每个 PR 上跑 Linux 检查（脚本、Android 单元测试、三个包的测试），SonarCloud 分析代码；设备验证在本地。 / `ci.yml` runs the Linux checks on each pull request (scripts, Android unit tests, the three packages' tests) and SonarCloud analyzes it; device verification is local.
+中英文对照。`ci.yml` 在每个 PR 上跑 Linux（脚本、Android 单测与模拟器、三个包的测试）和 macOS（iOS 模拟器）检查，鸿蒙编译与真机测试以及两个 iOS 桥（verify-react-native、verify-flutter）只在本地；PR 另由 SonarCloud 分析。 / `ci.yml` checks every pull request (Linux: scripts, Android unit and emulator tests, the three packages' tests; macOS: iOS simulator); HarmonyOS compile and device tests and the two iOS bridges (verify-react-native, verify-flutter) are local only; SonarCloud also analyzes pull requests.
 
 Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet platform state: the table in the README.
 
@@ -8,12 +8,13 @@ Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet pla
 
 ```sh
 scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测试根证书 / gets a test root certificate
+scripts/verify-ios/unit.sh <your booted simulator UDID>  # libcurl 引擎与 Session 引擎测试，本机服务器 / libcurl engine and Session engine tests, local server
 ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
 scripts/verify-flutter/run.sh <your booted simulator UDID> [libcurl|cronet]        # 默认 / default libcurl
 scripts/verify-react-native/run.sh <your booted simulator UDID> [libcurl|cronet]
 # env: CYL_VERIFY_PORT=<port>（默认 / default 18443）, ENGINES=0（不开引擎 / engines off）
 scripts/verify-harmonyos/run.sh                          # DevEco Studio: compile and package
-scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (unverified, docs/Network-Engines-HarmonyOS.md)
+scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (tested on an x86_64 emulator; arm64-v8a and real devices never ran)
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
 
@@ -75,4 +76,7 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | iOS 27.2 simulator | `verify-ios` 通过，含 `URLRequestConvertible` 用例 / passed, with the `URLRequestConvertible` case |
 | 2026-12-15 | Xcode 27.2, simulator and device SDK | 编译失败 / build fails ([Issues.md](Issues.md) B1–B3); tests not run |
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |
+| 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 25 tests (15 `CYLCurlTests`, 10 protocol), 1 skipped (needs internet), also with Thread Sanitizer; `CYL_TEST_LIVE=1`: 25 tests, 3 skipped |
+| 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
+| 2026-12-22 | iOS 26.5 simulator (CI runner) | 两个 WKWebView 用例在 iOS 27 以下跳过 / both WKWebView cases are skipped below iOS 27 (proxy case fails; the direct control passed once and timed out once); iOS 27.2 runs them |
 | 2026-12-23 | iOS 27.2 simulator, `c9fc36c` + PR #29 (`5c2d1ef`) | React Native：libcurl 12/12、Cronet 12/12；Flutter：libcurl 13/13、Cronet 通过 / passed |

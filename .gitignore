@@ -14,3 +14,4 @@ docs/todo/
 .claude/.cc-writes
 xcuserdata/
 *.xcuserstate
+__pycache__/

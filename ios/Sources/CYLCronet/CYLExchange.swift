@@ -44,6 +44,12 @@ public final class CYLCronetTask: NSObject {
     public let url: String
     public let status: Int
     public let headers: [String: String]
+
+    public init(url: String, status: Int, headers: [String: String]) {
+        self.url = url
+        self.status = status
+        self.headers = headers
+    }
 }
 
 /// One request and its response. Everything here runs on `CYLEngine.queue`.
@@ -123,6 +129,7 @@ final class CYLExchange {
             { provider, sink, buffer in CYLExchange.uploader(provider).send(to: sink, buffer) },
             { provider, sink in
                 CYLExchange.uploader(provider).uploaded = 0
+                CYLExchange.uploader(provider).restartTimer()
                 Cronet_UploadDataSink_OnRewindSucceeded(sink)
             },
             { provider in
@@ -141,6 +148,7 @@ final class CYLExchange {
             upload.copyBytes(to: target.assumingMemoryBound(to: UInt8.self), from: uploaded..<(uploaded + count))
         }
         uploaded += count
+        if count > 0 { restartTimer() }  // bytes are flowing: that is progress, as the idle time is meant
         events.sent(Int64(uploaded), Int64(upload.count))
         Cronet_UploadDataSink_OnReadSucceeded(sink, UInt64(count), false)
     }

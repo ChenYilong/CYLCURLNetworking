@@ -20,9 +20,20 @@ case "$cflags $libs" in
   *) ;;
 esac
 
+# The bridge must have the JVM's architecture (an x86_64 JDK on Apple silicon cannot load an arm64 library).
+arch_flags=()
+if [[ "$os" = darwin ]]; then
+  jvm_archs=$(lipo -archs "$JAVA_HOME/bin/java" 2>/dev/null || true)
+  case " $jvm_archs " in
+    *" arm64 "*) ;;
+    *" x86_64 "*) arch_flags=(-arch x86_64) ;;
+    *) ;;
+  esac
+fi
+
 # The flags are several words on purpose.
 # shellcheck disable=SC2086
-cc -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$os" \
+cc ${arch_flags[@]+"${arch_flags[@]}"} -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$os" \
   "$android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c" $cflags $libs \
   -o "$out/libcylcurljni.$ext"
 

@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 export interface CurlArgs {
   url: string;
   method: string;
@@ -6,6 +5,8 @@ export interface CurlArgs {
   headers: string[];
   body?: ArrayBuffer;
   connectTimeoutMs: number;
+  /** Once connected, a transfer that sends and receives nothing for this long fails; 0: no limit. */
+  readTimeoutMs: number;
   followRedirects: boolean;
   /** CA certificates in PEM; absent: the system path. */
   caPem?: string;

@@ -133,17 +133,21 @@ private class RealCall(private val client: CYLHttpClient, private val request: C
             } catch (e: RuntimeException) {
                 // [EN] An engine bug must still reach the callback; OkHttp would kill the thread and never call back.
                 // [CN] 引擎抛出的运行时异常也要回调 onFailure，否则回调永远不会被调用。
-                callback.onFailure(this, IOException("engine failed: $e", e))
+                callback.onFailure(this, engineFailure(e))
                 return@execute
             } catch (e: LinkageError) {
                 // [EN] A native library missing for this ABI: UnsatisfiedLinkError, then NoClassDefFoundError.
                 // [CN] 当前 ABI 缺少原生库（UnsatisfiedLinkError / NoClassDefFoundError）也回调 onFailure。
-                callback.onFailure(this, IOException("engine failed: $e", e))
+                callback.onFailure(this, engineFailure(e))
                 return@execute
             }
             callback.onResponse(this, response)
         }
     }
+
+    // [EN] After cancel() the caller expects "Canceled", whatever the engine threw while it was torn down.
+    // [CN] cancel() 之后一律报告 "Canceled"，不论引擎在拆除过程中抛出什么。
+    private fun engineFailure(e: Throwable) = IOException(if (canceled.get()) "Canceled" else "engine failed: $e", e)
 
     override fun cancel() {
         canceled.set(true)
