@@ -668,15 +668,16 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return mutableRequest as URLRequest
     }
 
-    private func resolveConfiguration() -> CYLCurlConfiguration {
+    /// `nil` when the request names a configuration that is gone (its session became invalid): the default one has other
+    /// pins, CA and mapping, so it must not stand in.
+    private func resolveConfiguration() -> CYLCurlConfiguration? {
         // 尝试从protocol property中获取配置ID
-        if let configID = URLProtocol.property(forKey: kCYLCurlConfigurationIDKey, in: request) as? String,
-           let config = CYLCurlConfigurationManager.shared.configuration(forID: configID) {
+        if let configID = URLProtocol.property(forKey: kCYLCurlConfigurationIDKey, in: request) as? String {
             cylLogDebug("EC-MultiInstance", "Using configuration \(configID) for request")
-            return config
+            return CYLCurlConfigurationManager.shared.configuration(forID: configID)
         }
 
-        // 如果没有找到特定配置，使用默认配置
+        // 请求没有指定配置时使用默认配置
         cylLogDebug("EC-MultiInstance", "Using default configuration for request")
         return defaultConfig
     }
@@ -727,7 +728,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         clientRunLoopModes = [RunLoop.Mode.default.rawValue, RunLoop.Mode.common.rawValue]
 
         // 解析此请求应使用的配置
-        resolvedConfiguration = resolveConfiguration()
+        guard let configuration = resolveConfiguration() else {
+            resolvedConfiguration = defaultConfig  // only for what reports the failure
+            fail(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled,
+                               userInfo: [NSLocalizedDescriptionKey: "The configuration of this request is gone"]))
+            return
+        }
+        resolvedConfiguration = configuration
         followsRedirects = decideWhoFollowsRedirects()
 
         // 检查是否启用缓存以及是否是可缓存的请求
@@ -1937,7 +1944,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     /// [EN] A URL text of libcurl, percent-encoded when the parser refuses it as it is (`|`, `{`).
     private static func hopURL(_ text: String) -> URL? {
         let allowed = CharacterSet.urlQueryAllowed.union(.urlPathAllowed).union(.urlHostAllowed).union(CharacterSet(charactersIn: "%#:[]@"))
-        return parseURL(text) ?? text.addingPercentEncoding(withAllowedCharacters: allowed).flatMap(parseURL)
+        if let url = parseURL(text) { return url }
+        // "%" is allowed above as the start of an escape, "#" as the start of the fragment: any other one is encoded here.
+        var repaired = text.replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
+        if let hash = repaired.firstIndex(of: "#") {
+            let fragment = repaired[repaired.index(after: hash)...].replacingOccurrences(of: "#", with: "%23")
+            repaired = String(repaired[...hash]) + fragment
+        }
+        return repaired.addingPercentEncoding(withAllowedCharacters: allowed).flatMap(parseURL)
     }
 
     /// `nil` when the URL libcurl is at cannot be read: nothing may then be kept under the first URL instead.
@@ -1977,13 +1991,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // says nothing about that entry. The target is asked again, with its own.
         var redirects = 0
         if let easyHandle { cylcurl_easy_getinfo_long(easyHandle, CURLINFO_REDIRECT_COUNT, &redirects) }
+        // Without a target that can be asked again the 304 stays what it is: never the first URL's entry.
         if statusCode == 304 && sentCacheValidators && redirects > 0, let target = effectiveHopURL(),
            let again = redirectRequest(to: target, status: 302, from: frozenRequest.url) {
             followRedirect(again)
             currentResponse.reset()
             return
         }
-        if statusCode == 304 && sentCacheValidators,
+        if statusCode == 304 && sentCacheValidators && redirects == 0,
            let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
                                                                           for: frozenRequest) {
             invokeOnClientThread {
