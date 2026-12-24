@@ -71,10 +71,10 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   `callTimeout`, `rcp error <code>: <message>`, `curl error <code>: <message>` (60: untrusted certificate). A second `execute`
   rejects with `Error('Already Executed')`. HTTP error statuses resolve, they do not reject.
   [CN] 错误为 `CylIOException`；HTTP 404、503 等正常 resolve，不 reject。
-- [EN] `response.protocol` is `http/1.0`, `http/1.1`, `h2`, `h3` (libcurl only with `http3`) or empty when the engine cannot
-  tell. `response.message` is the status line's reason phrase, empty over HTTP/2 and HTTP/3.
-  [CN] `response.protocol` 为 `http/1.0`、`http/1.1`、`h2`、`h3`（libcurl 需开启 `http3`），引擎无法判断时为空。
-  `response.message` 是状态行的原因短语，HTTP/2 与 HTTP/3 下为空。
+- [EN] `response.protocol` is `http/1.0`, `http/1.1`, `h2` (RCP also `h3`) or empty when the engine cannot tell; the
+  HarmonyOS libcurl is built without HTTP/3. `response.message` is the status line's reason phrase, empty over HTTP/2.
+  [CN] `response.protocol` 为 `http/1.0`、`http/1.1`、`h2`（RCP 另有 `h3`），引擎无法判断时为空；鸿蒙版 libcurl 不含 HTTP/3。
+  `response.message` 是状态行的原因短语，HTTP/2 下为空。
 - [EN] libcurl: Cancel and `callTimeout` take effect within about a second at any stage, DNS, connect and TLS handshake
   included: each transfer is driven by its own `curl_multi` loop, which `cancel` wakes.
   A request still queued for a thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its
