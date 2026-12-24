@@ -48,6 +48,16 @@ class CYLHttpClientTest {
     }
 
     @Test
+    fun aMalformedHeaderNameIsSkipped() {
+        server.enqueue(MockResponse.Builder().addHeaderLenient("Foo Bar", "x").addHeader("X-A", "1").body("ok").build())
+
+        val response = client.newCall(CYLRequest.Builder().url(url("/")).build()).execute()
+
+        assertEquals("1", response.headers["X-A"])
+        assertEquals("ok", response.body.string())
+    }
+
+    @Test
     fun postSendsBodyAndContentType() {
         server.enqueue(MockResponse.Builder().body("ok").build())
 
