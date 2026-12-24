@@ -288,9 +288,8 @@ class CurlBridgeVerifyTest {
     @Test
     fun aLoginInTheUrlIsKeptOverARedirectToTheSameOrigin() {
         var port = 0
-        var away = 0
         answering { body(it.headers["Authorization"].orEmpty()) }.use { other ->
-            away = other.port
+            val away = other.port
             answering {
                 val target = when (it.url.encodedPath) {
                     "/from" -> "http://127.0.0.1:$port/to"
