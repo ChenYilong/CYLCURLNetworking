@@ -205,7 +205,7 @@ export default function curlListTest(): void {
       }
       const request = new CylRequestBuilder().url('http://127.0.0.1:18448/conn').addHeader('X-A', 'a\u0000b').build();
       const ended = await end(plainClient(5000).newCall(request));
-      expect(ended.message).assertContain('invalid arguments');
+      expect(ended.message.indexOf('invalid arguments') >= 0 ? '' : 'got: ' + ended.message).assertEqual('');
     });
 
     it('libcurl_range_request_asks_for_no_compression', 0, async (): Promise<void> => {
