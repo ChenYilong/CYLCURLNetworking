@@ -30,14 +30,14 @@ minSdk: 24 for all three. / 三者 minSdk 均为 24。
 
 ```kotlin
 // settings.gradle.kts: maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
-implementation("io.github.chenyilong:cyl-curl-networking:0.3.0")                 // OkHttp, the default
-implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:0.3.0")     // optional: libcurl
-implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:0.3.0")   // optional: Cronet
+implementation("io.github.chenyilong:cyl-curl-networking:1.101.2")                 // OkHttp, the default
+implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:1.101.2")     // optional: libcurl
+implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:1.101.2")   // optional: Cronet
 ```
 
-> [EN] Not published yet: the artifacts come with the next release (`scripts/release/run.sh`). Until then, include the
-> modules from `android/` as Gradle projects.
-> [CN] 尚未发布，随下一个版本发布；在此之前请把 `android/` 下的模块作为 Gradle 子工程引入。
+> [EN] The artifacts are in `Binaries/android/maven` of release 1.101.2 (the same repository as `cyl-curl-networking-cronet`). To build
+> from newer source, include the modules from `android/` as Gradle projects.
+> [CN] 这些制品在 1.101.2 发布版的 `Binaries/android/maven` 里（与 `cyl-curl-networking-cronet` 同一个仓库）；要用更新的源码，请把 `android/` 下的模块作为 Gradle 子工程引入。
 
 ```kotlin
 import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody
@@ -94,15 +94,31 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   [CN] `enqueue`：引擎抛出的 `RuntimeException` 或 `LinkageError`（如缺少当前 ABI 的 .so）包装为 `IOException` 交给 `onFailure`；其他 `Error` 不捕获。
 - [EN] libcurl keeps connections in a pool of at most 8 idle handles: a request takes one (or makes one), so one thread owns a handle and its connections at a time. A handle idle for more than 118 s is closed by the next request. libcurl never reuses a connection whose CA, certificate checks or host mapping differ. Each handle keeps at most 5 open connections. A failed or cancelled request (also a failed DNS lookup) leaves its handle in the pool with its connections and DNS cache cleared, so the next request connects anew; a handle whose DNS lookup had not finished, also after a redirect, is closed. Up to 64 resolver threads per handle. [CN] libcurl 在最多 8 个空闲 handle 的池中保留连接：请求取出一个（没有则新建），同一时刻只有一个线程拥有它；空闲超过 118 秒的 handle 由下一个请求关闭；CA、证书校验或域名映射不同的连接不会被复用。每个 handle 最多保留 5 条连接。请求失败或取消（含 DNS 查询失败）后 handle 仍留在池中，但清空其连接与 DNS 缓存，下一个请求重新建连；DNS 查询尚未完成（重定向后同样）的 handle 会被关闭。每个 handle 最多 64 个解析线程。
 - [EN] `http3 = true` races QUIC against TCP. Where the host has an IPv6 address that the network cannot reach, the request can end up on HTTP/2: on an x86_64 emulator libcurl 8.24.0 did so for a dual-stack host and used HTTP/3 once the host was mapped to its IPv4 address (8.17.0 used HTTP/3 without the mapping). [CN] `http3 = true` 时 QUIC 与 TCP 竞速：若主机的 IPv6 地址在当前网络不可达，请求可能落到 HTTP/2；在 x86_64 模拟器上 libcurl 8.24.0 对双栈主机即如此，映射到 IPv4 地址后使用 HTTP/3（8.17.0 无需映射）。
+- [EN] libcurl: a login in the request URL is sent, and is kept over redirects to the same origin (not to another one).
+  An `Authorization` header of the request wins, and so does a login that a `Location` names itself.
+  [CN] libcurl：请求 URL 里的账号密码会发送，并在同源重定向后保留（跨源不带）。请求自带的 `Authorization` 头优先，`Location`
+  里自带的账号密码也优先。
+- [EN] libcurl: a gzip answer that ends early and an HTTP/2 GOAWAY with an error code fail the request. The engine has no
+  proxy setting and does not read the system proxy; libcurl itself still reads the process's `http_proxy`,
+  `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
+  [CN] libcurl：不完整的 gzip 响应、带错误码的 HTTP/2 GOAWAY 都会使请求失败。引擎没有代理设置，也不读取系统代理；但如果进程里设置了
+  `http_proxy`、`https_proxy`、`all_proxy` 环境变量，libcurl 仍会读取；`CONNECT` 被拒绝的情况未测试。
+- [EN] libcurl with a CA (the system CAs or your PEM, about 200 KB) copies it twice for each HTTPS request (into the request's
+  handle, then into libcurl). Accepted: two such copies took 120 to 160 µs on an x86_64 API 34 emulator (2000 rounds,
+  three runs, 2026-12-24), far less than a TLS handshake or a network round trip; one shared copy would need its own
+  lifetime rules for pooled connections.
+  [CN] 带 CA（系统 CA 或传入的 PEM，约 200 KB）时，libcurl 引擎每个 HTTPS 请求复制两次（先到请求的 handle，再由 libcurl 复制）。
+  决定接受：2026-12-24 在 API 34 x86_64 模拟器上两次复制耗时 120～160 µs（2000 轮，跑三次），远小于一次 TLS 握手或网络往返；
+  改为共享一份还需要为连接池另定生命周期。
 - [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
   `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
   [CN] libcurl 读超时：连接就绪后（重定向后同样），这么久内没有发送或接收任何数据即以 `curl error 28` 失败；默认 60000 毫秒，0 为不限。建立连接阶段由连接超时约束。
 - [EN] A non-ASCII host is encoded as OkHttp does (UTS #46 nontransitional: `ß` stays, so `faß.de` is `xn--fa-hia.de`), in URLs and in `hostMappings`.
   [CN] 非 ASCII 域名按 OkHttp 的规则（UTS #46 nontransitional，保留 `ß`）转为 punycode，URL 与 `hostMappings` 相同。
 - [EN] Refused with `IllegalArgumentException`: a backslash in a URL's authority (OkHttp ends the host there, curl does
-  not), an empty host (`http:///name`), and a host that the mapping (non-ASCII) or percent-decoding turns into something
+  not), an empty host (`http:///name`), a space or control character in the authority, and a host that the mapping (non-ASCII) or percent-decoding turns into something
   with a URL delimiter, such as `U+FF0F` or `%2F` into `/`.
-  [CN] 以下情况抛出 `IllegalArgumentException`：URL 权限部分含反斜杠（OkHttp 在此结束主机名，curl 不会）；主机名为空（`http:///name`）；主机名经映射（非 ASCII）或百分号解码后含 URL 分隔符，例如 `U+FF0F` 或 `%2F` 变为 `/`。
+  [CN] 以下情况抛出 `IllegalArgumentException`：URL 权限部分含反斜杠（OkHttp 在此结束主机名，curl 不会）；主机名为空（`http:///name`）；权限部分含空格或控制字符；主机名经映射（非 ASCII）或百分号解码后含 URL 分隔符，例如 `U+FF0F` 或 `%2F` 变为 `/`。
 - [EN] A response body or header block of 2 GiB or more fails the request.
   [CN] 响应体或响应头达到 2 GiB 时请求失败。
 
@@ -140,13 +156,14 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
   (`scripts/verify-android/curl-host.sh`): 11 pass, 14 since 2026-12-18 (the same cases, HTTPS over HTTP/2 with a given CA, an untrusted
   certificate, connection refused, cancel within the call timeout), 15 since 2026-12-21 (a 307 keeps the method and body of a PUT).
   [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过，2026-12-18 起 14 个，2026-12-21 起 15 个（新增：307 跳转保留 PUT 的方法与请求体）；验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制。
-- [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its three ABIs.
+- [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`).
   [CN] 所有模块与 release AAR 编译通过。
 - [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the build used NDK 28.2 in a scratch copy (the pinned 27.2 was not installed). The Android `libcylcurl.so` and the
   Cronet engine each got a response from a local TLS server, and libcurl refused a certificate no system CA signed.
   [CN] API 35 arm64 模拟器上通过：Android 版 libcurl 与 Cronet 引擎均收到本地 TLS 服务器响应，libcurl 拒绝了非系统 CA 证书。
-- [ ] [EN] Not run: a real device, and a successful request that relies on the system CAs.
-  [CN] 未验证：真机，以及依赖系统 CA 的成功请求。
+- [ ] [EN] Not run: a real device. (A successful request with the system CAs did run, on an API 34 emulator on 2026-12-24:
+  the live HTTP/3 test passes no CA of its own.)
+  [CN] 未验证：真机。（依赖系统 CA 的成功请求已于 2026-12-24 在 API 34 模拟器上跑过：联网的 HTTP/3 用例不传自定义 CA。）
 - [x] [EN] libcurl `hostMappings` and the `enqueue` failure path (2026-12-18, Linux): `curl-host.sh` 14 pass (adds a
   mapped HTTPS host and the mapping checks); `:cylnetworking` 12 pass (2026-12-21, with the `LinkageError` case).
   [CN] libcurl HTTPDNS 与 `enqueue` 异常回调：本机 14 个、OkHttp 引擎 12 个（含 `LinkageError` 用例）测试通过。

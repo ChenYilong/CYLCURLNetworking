@@ -24,22 +24,22 @@ Known library issues: [Issues.md](https://github.com/ChenYilong/CYLCURLNetworkin
 | macOS build of `CYLCURLNetworking` or `CYLCronet` fails to link Cronet | `Cronet.xcframework` has iOS device and iOS simulator slices only (no macOS slice), although `Package.swift` lists macOS 10.15 | Build for iOS or the iOS simulator; only `CYLLocalProxy` (no Cronet) is usable on macOS |
 | Android app size grows a lot | Cronet native code for four ABIs | App Bundle or ABI splits |
 
-## Switchable engines (`master` branch only, in no release)
+## Switchable engines (release 1.101.2 and later)
 
-`CYLNetworkEngine` (iOS) and the `cylnetworking` modules (Android) exist only on the `master` branch. Pin an exact commit (see SKILL.md). These rows come from reading the source; the failures were not reproduced.
+`CYLNetworkEngine` (iOS) and the `cylnetworking` modules (Android) are in release 1.101.2 and later. Use the release number (see SKILL.md). These rows come from reading the source; the failures were not reproduced.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| SwiftPM has no product `CYLNetworkEngine` | The app depends on a release | Only with the user's agreement, depend on a pinned `master` commit (see ios.md) |
-| SwiftPM rejects the package because of its tools version | The `master` manifest declares `swift-tools-version:6.1` | Use a toolchain with Swift tools 6.1 or newer, or stay on a release |
+| SwiftPM has no product `CYLNetworkEngine` | The app depends on 0.3.0 or older, which do not have it | Depend on `from: "1.101.2"` (see ios.md) |
+| SwiftPM rejects the package because of its tools version | The manifest of 1.101.2 and later declares `swift-tools-version:6.1` | Use a toolchain with Swift tools 6.1 or newer, or stay on 0.3.0 |
 | `configure(_:)` throws `CYLNetworkEngineError.unsupported` with the `Cronet` trait, even for a plain `CYLNetworkConfiguration()` | Its defaults (2.5 s connect timeout, cache on) are ones Cronet cannot honour; the error lists the property names | Start from `CYLNetworkEngine.current.makeConfiguration()` and remove the settings it names |
 | `configure(_:)` throws `alreadyStarted` (`Cronet` trait) | Cronet already runs, for example after an `AF` request or `CYLCronet.start`; its `dnsResolver` is then not stored | Call `configure(_:)` before any other Cronet use |
 | `install(into:)`, `registerSharedSession()`, intercept switches, upload progress or logging throw `unsupported` | The `Cronet` engine only sends requests | Use the `libcurl` trait if the app needs them |
 | iOS libcurl requests fail to connect on a slow network | `connectTimeoutInterval` defaults to 2.5 s | Set a longer `connectTimeoutInterval` |
 | iOS libcurl ignores `dnsResolver` | A proxy is in use (`proxyServer` or the system proxy): the resolver is only used for direct connections | Test without the proxy; do not expect HTTPDNS through a proxy |
-| Gradle cannot find `cyl-curl-networking` or `cyl-curl-networking-engine-*` | They are on no Maven repository, whatever a document's example says | Include the `android/` modules as Gradle subprojects from a full checkout (see android.md) |
+| Gradle cannot find `cyl-curl-networking` or `cyl-curl-networking-engine-*` | The app's repositories lack the CYLCURLNetworking Maven repository, or the version is 0.3.0 or older (they start with 1.101.2) | Add the repository of android.md and use `1.101.2`; or include the `android/` modules as Gradle subprojects from a full checkout at the tag |
 | The `cylnetworking-curl` native build cannot find the NDK, CMake or `libcylcurl.so` | It pins NDK 27.2.12479018 and CMake 3.22.1, and reads `Binaries/android/libcurl` by a relative path | Install both versions; keep `android/` and `Binaries/` in their repository layout |
 | Android libcurl fails with a certificate error although the app trusts the CA (a test CA or a debugging proxy) | libcurl ignores the network security config and user-added CAs | Pass the CA certificates to trust as PEM: `CYLCurlEngine(pemBytes)` (this replaces the system CAs) |
-| Android libcurl ignores the HTTPDNS mapping | A released version has no libcurl host mapping; `CYLCurlEngine(hostMappings = …)` is on `master` only | Use `master`, the Cronet engine (`CYLCronetOptions.hostMappings`) or the OkHttp engine with your own `Dns` |
+| Android libcurl ignores the HTTPDNS mapping | The app uses 0.3.0 or older, which have no libcurl host mapping; `CYLCurlEngine(hostMappings = …)` is in 1.101.2 and later | Use 1.101.2, the Cronet engine (`CYLCronetOptions.hostMappings`) or the OkHttp engine with your own `Dns` |
 | Android crash `IllegalStateException: CYLCronet.start(context) has not been called`, also from `enqueue` | `CYLCronetEngine` was used before `CYLCronet.start`; `enqueue` passes only `IOException` to `onFailure` | Call `CYLCronet.start(context, options)` first |
 | Android `connectTimeout` has no effect with the Cronet engine | Cronet has no connect timeout | Set `callTimeout` |

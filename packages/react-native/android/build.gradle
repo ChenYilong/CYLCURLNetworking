@@ -21,16 +21,12 @@ def cylCronetMavenUrl = project.findProperty("cylCronetMavenUrl")
     ?: (localMaven.isDirectory() ? localMaven.toURI().toString()
         : "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
 
-// With the engines enabled, also look in mavenLocal: they are not released yet.
-def cylUseMavenLocal = project.findProperty("cylEnginesVersion") != null
-
 // The app resolves this module's dependencies with its own repositories, so add the repository to every project.
 rootProject.allprojects {
     repositories {
         google()
         mavenCentral()
         maven { url cylCronetMavenUrl }
-        if (cylUseMavenLocal) mavenLocal()
     }
 }
 
@@ -39,8 +35,8 @@ def safeExtGet(prop, fallback) {
 }
 
 // Optional: the OkHttp-style client with switchable engines (NativeModules.CylHttpClient). Set
-// -PcylEnginesVersion=<version> in the app, once `cyl-curl-networking` and its engines are released (or published to
-// mavenLocal from android/ in the CYLCURLNetworking repository). Without it nothing below is compiled.
+// -PcylEnginesVersion=<version> in the app (1.101.2 or later: `cyl-curl-networking` and its engines are in Binaries/android/maven; a newer
+// version can be published to mavenLocal from android/ in the CYLCURLNetworking repository, add mavenLocal to the app). Without it nothing below is compiled.
 def cylEnginesVersion = project.findProperty("cylEnginesVersion")
 
 android {
@@ -64,7 +60,7 @@ android {
 
 dependencies {
     implementation "com.facebook.react:react-android" + (project.hasProperty("reactAndroidVersion") ? ":${project.property("reactAndroidVersion")}" : "")
-    implementation "io.github.chenyilong:cyl-curl-networking-cronet:0.3.0"
+    implementation "io.github.chenyilong:cyl-curl-networking-cronet:1.101.2"
 }
 
 if (cylEnginesVersion) {

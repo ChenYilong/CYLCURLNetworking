@@ -8,9 +8,8 @@ import PackageDescription
 // CYL_NETWORKING_ENGINES to `libcurl` or `cronet` (the engine of the CYLCURLNetworking package trait) in the shell that
 // runs `react-native spm add` and xcodebuild; nothing in node_modules changes, so a reinstall keeps it. SwiftPM caches
 // the evaluated manifest: after you change the variable, delete the app's DerivedData and `Package.resolved`.
-// The engines are not in release 0.3.0, so with the variable set the package comes from a pinned commit of master
-// (the merge of #29, #30 and #31 into the branch of PR #28: the engines, CYLBridgeClient, which only that branch has, and
-// the host-mapping fix of PR #29).
+// The engines are in release 1.101.2 and later, so with the variable set the package comes from that release as well
+// (the engines, CYLBridgeClient and the host-mapping fix of PR #29 are in it).
 let engines = Context.environment["CYL_NETWORKING_ENGINES"]?.lowercased() ?? ""
 if !["", "libcurl", "cronet"].contains(engines) {
     fatalError("CYL_NETWORKING_ENGINES must be libcurl or cronet, not \(engines)")
@@ -41,10 +40,9 @@ let package = Package(
     ],
     dependencies: react + [
         withEngines
-            // Replace the revision with the commit you tested.
-            ? .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "bd8fc87e39d4d82e55985770e1bbb78dcbc2381d",
+            ? .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "1.101.2",
                        traits: [engines == "cronet" ? "Cronet" : "libcurl"])
-            : .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "0.3.0"),
+            : .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", exact: "1.101.2"),
     ],
     targets: [
         .target(

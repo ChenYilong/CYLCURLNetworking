@@ -4,10 +4,10 @@ Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetwo
 
 ## Add
 
-Install the package attached to the release (npm cannot install a subfolder of a git repository, and the package is not on the npm registry):
+Install the package attached to the release (npm cannot install a subfolder of a git repository; the npm registry can be behind the GitHub release, it has 0.3.0):
 
 ```bash
-npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-react-native-0.3.0.tgz
+npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-react-native-1.101.2.tgz
 ```
 
 `package.json` then records that URL, so upgrading means installing the newer release's URL. Metro reads `src/index.ts`; no build step is needed.
@@ -40,3 +40,15 @@ await CylCronet.setHostMappings({ 'api.example.com': '203.0.113.11' });
 Bodies cross the bridge as base64 (`bodyBase64`) both ways. Errors carry `code` `network` or `not_started`; `invalid_argument` exists on Android only (an invalid host or IP in `hostMappings`). An unlinked native module throws; rebuild the app. `request` throws synchronously in that case, while `start` and `setHostMappings` reject, so wrap `request` in `try` as well as `.catch`.
 
 Platform differences: on iOS a second `start` does nothing (the first options stay), on Android it builds a new engine. On iOS an invalid `hostMappings` is ignored silently and `start` still resolves. Calling `setHostMappings` before `start` has no effect on either platform. Both platforms follow redirects and send a body without `Content-Type` as `application/octet-stream`.
+
+## OkHttp-style client (`createClient`)
+
+In release 1.101.2 and later (not in 0.3.0), off by default. Tell the user to switch the engines on first, or `execute` fails with `unsupported`: Android, Gradle property `cylEnginesVersion=<version>` in `android/gradle.properties` (and Kotlin 2.1 or later in the app); iOS, the environment variable `CYL_NETWORKING_ENGINES=libcurl` (or `cronet`) in the shell that runs `npx react-native spm add` and `xcodebuild`, then delete the app's DerivedData and `Package.resolved` when it changes. On iOS the engine is the Swift package trait; with Cronet the app calls `CylCronet.start()` first. Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-ReactNative.md).
+
+```ts
+import { createClient } from 'cyl-curl-networking-react-native';
+
+const client = createClient({ hostMappings: { 'api.example.com': '203.0.113.10' }, callTimeoutMs: 15000 });
+const r = await client.newCall({ url: 'https://api.example.com/x' }).execute();   // call.cancel() stops it
+await client.close();
+```

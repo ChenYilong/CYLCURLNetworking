@@ -1,4 +1,4 @@
-> Commit read: ab4ca52. Date: 2026-12-17. Status: **unverified** (AI-generated; not reviewed by the maintainer). Nothing was built or run. Labels: read-only (inferred from reading), checked-in-source (seen in the named place), reproduced (run; none in this note).
+> Commit read: ab4ca52. Date: 2026-12-17. Status: **unverified** (AI-generated; not reviewed by the maintainer). Nothing was built or run. Labels: read-only (inferred from reading), checked-in-source (seen in the named place), reproduced (run; none in this note). Updated 2026-12-24 at `1dd48b1` (after #29 to #31): only the points marked "checked 2026-12-24" were rechecked.
 
 # Notes: iOS libcurl engine and engine wrapper (CYLCurl, CYLCurlShim, CYLNetworkEngine)
 
@@ -30,13 +30,14 @@ None of this is in a release: tag 0.3.0 has only `CYLCronet`, `CYLCURLNetworking
 
 ## 4. Behaviour to know (checked-in-source)
 - libcurl defaults: HTTP/2, connect timeout 2.5 s, gzip, redirects, cache, certificate and host checks on; idle timeout from `request.timeoutInterval`; adds `User-Agent: CYLCurl/1.5.7` when absent and always `x-cylcurl-version`.
-- `domainBlockList` / `domainAllowList` match by `hasSuffix`, so `example.com` also matches `badexample.com`.
+- `domainBlockList` / `domainAllowList` match the host and its subdomains, not `badexample.com` (`CYLCurlProtocol.swift` lines 91-92) (checked 2026-12-24 against `1dd48b1`); at `ab4ca52` they matched by `hasSuffix`.
 - `configure` sets the default configuration (copied) and replaces the `data(for:)` session.
 - Cronet defaults from `makeConfiguration()`: HTTP/2 (QUIC off), no connect timeout, no cache. Only `http3` turns QUIC on.
 
 ## 5. Leads
 
 Leads 12, 13 and 16 describe commit ab4ca52. During this run, uncommitted edits by others in the same working tree addressed them (mirror README tools line and products, README engine row, SKILL.md exception that pins a commit).
+**Points 1 and 3 changed (checked 2026-12-24 against `1dd48b1`):** `CYLCurlProtocol.swift` line 2191 and `CYLCurlTransport.swift` line 109 now call `removeConfiguration(forID:)`, for the `.libcurl` session of `CYLCURLNetworking`; each `CYLNetworkEngine.configure` still leaves one (Known limits). `CURLOPT_COOKIE` is no longer set once for a followed redirect (line 1446). Points 2, 4 to 9, 11 to 16 were not rechecked.
 1. checked-in-source: `removeConfiguration` / `removeAllConfigurations` (`CYLCurlConfigurationManager.swift` lines 42, 49) have no caller, so each `install` and each `configure` leaves a stored configuration (`CYLCurlProtocol.swift` line 1624).
 2. read-only: in an installed session, requests that `canInit` rejects are sent by `URLSession` with the `X-CYLCurl-Config-ID` header still in `httpAdditionalHeaders` (lines 1627-1629). Not observed on the wire.
 3. checked-in-source: `Set-Cookie` of every hop is stored under the original URL (line 1406), and `CURLOPT_COOKIE` is set once from the original URL (lines 1205-1207) while libcurl follows redirects. read-only: cookies may be attributed or sent to the wrong host after a cross-host redirect, depending on libcurl's redirect rules.
@@ -47,6 +48,7 @@ Leads 12, 13 and 16 describe commit ab4ca52. During this run, uncommitted edits 
 8. read-only: return codes of the `setopt` wrappers are ignored, so a setting the built libcurl refuses is dropped silently, against the wrapper's "never ignores a setting" comment (pinning on Secure Transport was not checked).
 9. read-only: the libcurl binary uses Secure Transport, which as far as known does not offer TLS 1.3 (not verified in this repository).
 10. read-only: the share handle shares the DNS cache, and `CURLOPT_RESOLVE` entries are added with `+`, so one session's resolver answer may be seen by another for a while.
+    **Stale (checked 2026-12-24 against `1dd48b1`):** a host mapping is now a `CURLOPT_CONNECT_TO` entry for the request's host and port (`CYLCurlProtocol.swift` line 1714), part of the connection key; only the generated name for several addresses gets a `CURLOPT_RESOLVE` entry (line 1709), without `+`. See `docs/Network-Engines.md`.
 11. checked-in-source: `cacert.pem` is used only when libcurl reports HTTP/3 (line 1156); the build script configures no HTTP/3, so system trust applies (read-only).
 12. checked-in-source: `scripts/spm-mirror-README.md` line 7 says Swift tools 5.6+ and lists only the Cronet products and the proxy; `Package.swift` is 6.1 and `docs/Release.md` asks to say so in the next notes.
 13. checked-in-source: `README.md` line 10 says the engine entry is "not yet run on a simulator"; `docs/Network-Engines.md` and `docs/Network-Engine-Protocols.md` record simulator runs on 2026-12-17.

@@ -1,11 +1,22 @@
 """Servers that stall, on loopback, for run.sh: <port> accepts and never answers; <port + 1> is HTTP.
 
-On the HTTP port `/conn` answers with the client's port (one per connection), `/host` with the Host header, `/stall` sends headers and 1 KB of a longer body and then
+On the HTTP port `/conn` answers with the client's port (one per connection), `/host` with the Host header, `/encoding`
+with the Accept-Encoding header, `/stall` sends headers and 1 KB of a longer body and then
 nothing, and every other request gets no answer. With a certificate and key as further arguments, <port + 2> is TLS:
 the first connection answers its first request and is closed at its second; later ones handshake 1.5 s late and
-answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
-answers its first request; to every further one <port + 3> says nothing and <port + 4> resets the stream.
+answer "replaced" if that second request had arrived. A path starting with `/probe` gets another answer:
+`probe:retried:<body length>:<SHA-256 of the body>` when the same request head had been dropped before (so it is the
+request sent again on a new connection), `probe:fresh:...` when not; a `/probe-late` request that is dropped is held for
+65 s first (longer than the 60 s of a DNS entry), so the retry on a new connection comes late. A dropped `/probe…` request
+is read to its end first, so the client has sent all of it when the connection closes; a dropped `/probe-cut…` request is
+closed after its head, while the client is still sending the body (a reset in the middle of the send). <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
+answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
+<port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR), a later connection with 200. On the HTTP port `/login`
+redirects to `/auth` on the same origin, which answers with the Authorization header; `/login-away` redirects to it on
+another origin (localhost), `/login-other` to it with the login x:y. `/gzip-cut` sends a gzip body without its trailer.
 """
+import gzip
+import hashlib
 import socket
 import ssl
 import sys
@@ -21,12 +32,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path in ("/host", "/conn"):
-            body = (self.headers.get("Host") if self.path == "/host" else str(self.client_address[1])).encode()
+        if self.path in ("/host", "/conn", "/encoding"):
+            if self.path == "/conn":
+                body = str(self.client_address[1]).encode()
+            else:
+                body = (self.headers.get("Host" if self.path == "/host" else "Accept-Encoding") or "").encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+        if self.path.startswith("/login"):
+            self.redirect_to_auth()
+            return
+        if self.path in ("/auth", "/gzip-cut"):
+            self.answer_auth_or_cut_gzip()
             return
         if self.path == "/stall":
             self.send_response(200)
@@ -37,6 +57,27 @@ class Handler(BaseHTTPRequestHandler):
         time.sleep(30)  # longer than every client waits
         self.close_connection = True
 
+    def answer_auth_or_cut_gzip(self):
+        """/auth sends the Authorization header back; /gzip-cut a gzip body without its trailer."""
+        body = (self.headers.get("Authorization") or "").encode()
+        self.send_response(200)
+        if self.path == "/gzip-cut":
+            body = gzip.compress(b"x" * 1000)[:-8]
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def redirect_to_auth(self):
+        """An absolute redirect to /auth on this origin, on another one, or with a login of its own."""
+        targets = {"/login": "http://127.0.0.1:%d/auth", "/login-away": "http://localhost:%d/auth",
+                   "/login-other": "http://x:y@127.0.0.1:%d/auth", "/login-one": "http:/x:y@127.0.0.1:%d/auth",
+                   "/login-three": "///x:y@127.0.0.1:%d/auth"}
+        self.send_response(302)
+        self.send_header("Location", targets[self.path] % (PORT + 1))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     do_GET = do_POST = reply
 
     def log_message(self, *args):
@@ -44,15 +85,47 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def read_request(connection):
+    """The request head, and the bytes of the body that came with it."""
     data = b""
     while b"\r\n\r\n" not in data:
         chunk = connection.recv(4096)
         if not chunk:
             raise OSError("closed")
         data += chunk
+    head, _, rest = data.partition(b"\r\n\r\n")
+    return head, rest
+
+
+def read_body(connection, head, rest):
+    """The body announced by Content-Length; None for a chunked one, which is not read (the answer says so)."""
+    lowered = head.lower()
+    if b"transfer-encoding: chunked" in lowered:
+        return None
+    if b"content-length:" not in lowered:
+        return b""
+    size = int(lowered.split(b"content-length:")[1].split(b"\r\n")[0])
+    while len(rest) < size:
+        chunk = connection.recv(65536)
+        if not chunk:
+            raise OSError("closed")
+        rest += chunk
+    return rest[:size]
 
 
 second_request = threading.Event()
+dropped_heads = set()  # SHA-256 of the head of every request that was dropped at a connection's second request
+LATE_SECONDS = 65
+
+
+def probe_answer(head, body):
+    """`probe:retried|fresh:<length>:<SHA-256>`: was a request with this head dropped before?"""
+    retried = hashlib.sha256(head).digest() in dropped_heads
+    digest = "chunked" if body is None else "%d:%s" % (len(body), hashlib.sha256(body).hexdigest())
+    return ("probe:%s:%s" % ("retried" if retried else "fresh", digest)).encode()
+
+
+def path_of(head):
+    return head.split(b" ")[1]
 
 
 def serve_dying(connection, number, context):
@@ -61,11 +134,19 @@ def serve_dying(connection, number, context):
         if number:
             time.sleep(1.5)  # longer than the client's read timeout
         with context.wrap_socket(connection, server_side=True) as secure:
-            read_request(secure)
-            body = b"replaced" if number and second_request.is_set() else b"ok"
+            head, rest = read_request(secure)
+            if path_of(head).startswith(b"/probe"):
+                body = probe_answer(head, read_body(secure, head, rest))
+            else:
+                body = b"replaced" if number and second_request.is_set() else b"ok"
             secure.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
-            read_request(secure)  # a second request on it: close without an answer
+            head, rest = read_request(secure)  # a second request on it: close without an answer
+            dropped_heads.add(hashlib.sha256(head).digest())
             second_request.set()
+            if path_of(head).startswith(b"/probe") and not path_of(head).startswith(b"/probe-cut"):
+                read_body(secure, head, rest)  # the body is read first: the client has sent all of it when the connection closes
+            if path_of(head).startswith(b"/probe-late"):
+                time.sleep(LATE_SECONDS)
     except OSError:
         connection.close()
 
@@ -82,7 +163,7 @@ def read_exactly(stream, size):
 
 
 def serve_http2(connection, reset, context):
-    """Just enough of RFC 9113 to answer one request; request headers are not decoded."""
+    """Just enough of RFC 9113 to answer one request (`reset` is None: GOAWAY instead); headers are not decoded."""
     try:
         connection.settimeout(30)
         with context.wrap_socket(connection, server_side=True) as secure, secure.makefile("rb") as stream:
@@ -97,6 +178,8 @@ def serve_http2(connection, reset, context):
                     secure.sendall(frame(4, 1, 0))  # SETTINGS ACK
                 elif kind == 6 and not flags & 1 and not answered:
                     secure.sendall(frame(6, 1, 0, payload))  # PING ACK, not from a connection gone silent
+                elif kind == 1 and reset is None:
+                    secure.sendall(frame(7, 0, 0, (0).to_bytes(4, "big") + (2).to_bytes(4, "big")))  # GOAWAY
                 elif kind == 1 and not answered:
                     # HEADERS, 0x88 is ":status: 200"; DATA with END_STREAM.
                     secure.sendall(frame(1, 4, number, b"\x88") + frame(0, 1, number, b"ok"))
@@ -107,11 +190,16 @@ def serve_http2(connection, reset, context):
         connection.close()
 
 
+def serve_goaway_once(connection, number, context):
+    """GOAWAY on the first connection; a later one is answered, so a request that is sent again would succeed."""
+    serve_http2(connection, None if number == 0 else False, context)
+
+
 def accept(listener, serve, *args):
     number = 0
     while True:
         connection, _ = listener.accept()
-        arguments = (connection, number, *args) if serve is serve_dying else (connection, *args)
+        arguments = (connection, number, *args) if serve in (serve_dying, serve_goaway_once) else (connection, *args)
         threading.Thread(target=serve, args=arguments, daemon=True).start()
         number += 1
 
@@ -132,6 +220,8 @@ if len(sys.argv) > 3:
     h2.set_alpn_protocols(["h2"])
     listen(PORT + 3, serve_http2, False, h2)
     listen(PORT + 4, serve_http2, True, h2)
+    listen(PORT + 5, serve_http2, False, h2)
+    listen(PORT + 6, serve_goaway_once, h2)
 
 # Never accepted: the kernel completes the TCP handshake and nothing ever answers.
 silent = socket.socket()

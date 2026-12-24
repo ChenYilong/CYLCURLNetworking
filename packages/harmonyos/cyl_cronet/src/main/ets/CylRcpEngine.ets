@@ -169,16 +169,28 @@ class RcpExchange implements CylExchange {
       });
     });
     let headers: CylHeaders = builder.build();
-    // UNVERIFIED ASSUMPTION: RCP returns a gzip body already decoded, so the headers must not describe the encoded
-    // form (as on Android). Test case 7 (`/gzip`) checks it. If RCP does not decode, turn decoding on in the request
+    // RCP returns a gzip body already decoded (test case 7, `/gzip`, on an x86_64 emulator, 2026-12-24), so the headers
+    // must not describe the encoded form (as on Android). If a system version stops decoding, turn decoding on in the request
     // configuration instead of removing this line: removing the header from a still-encoded body hides the problem.
     if (headers.get('Content-Encoding') !== undefined) {
       headers = headers.newBuilder().removeAll('Content-Encoding').removeAll('Content-Length').build();
     }
     const url = res.effectiveUrl === undefined ? this.request.url : res.effectiveUrl.toString();
     const body = new CylResponseBody(headers.get('Content-Type'), res.body ?? new ArrayBuffer(0));
-    // The reason phrase and the HTTP version are left empty unless the d.ts exposes them.
-    return new CylResponse(this.request, res.statusCode, '', headers, body, url, '', this.engine.name);
+    // HTTP/2 and HTTP/3 have no reason phrase, so the message is empty there.
+    return new CylResponse(this.request, res.statusCode, res.reasonPhrase ?? '', headers, body, url,
+      protocolName(res.httpVersion), this.engine.name);
+  }
+}
+
+/** The names `CylResponse.protocol` uses. */
+function protocolName(version: rcp.HttpVersion | undefined): string {
+  switch (version) {
+    case '1.0': return 'http/1.0';
+    case '1.1': return 'http/1.1';
+    case '2': return 'h2';
+    case '3': return 'h3';
+    default: return '';
   }
 }
 

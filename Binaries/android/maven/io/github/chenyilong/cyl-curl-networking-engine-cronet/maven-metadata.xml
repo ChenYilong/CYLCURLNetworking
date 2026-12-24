@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata>
+  <groupId>io.github.chenyilong</groupId>
+  <artifactId>cyl-curl-networking-engine-cronet</artifactId>
+  <versioning>
+    <latest>1.101.2</latest>
+    <release>1.101.2</release>
+    <versions>
+      <version>1.101.2</version>
+    </versions>
+    <lastUpdated>20261224091108</lastUpdated>
+  </versioning>
+</metadata>

@@ -1,4 +1,4 @@
-// Unverified: written from memory of @kit.RemoteCommunicationKit, only the members CylRcpEngine and CylCronet use.
+// Only the members CylRcpEngine and CylCronet use. The same sources compile against the real kit in DevEco (2026-12-24).
 // Checks the code's internal consistency, not the real SDK names (the owner's DevEco compile does that).
 declare module '@kit.RemoteCommunicationKit' {
   namespace rcp {
@@ -17,8 +17,11 @@ declare module '@kit.RemoteCommunicationKit' {
       constructor(url: string, method?: string, headers?: RequestHeaders, content?: ArrayBuffer | string);
       configuration?: Configuration;
     }
+    type HttpVersion = '1.0' | '1.1' | '2' | '3' | 'unknown';
     interface Response {
       statusCode: number;
+      httpVersion?: HttpVersion;
+      reasonPhrase?: string;
       headers?: ResponseHeaders;
       body?: ArrayBuffer;
       effectiveUrl?: { toString(): string };

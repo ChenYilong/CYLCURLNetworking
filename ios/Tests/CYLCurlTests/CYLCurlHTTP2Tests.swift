@@ -180,7 +180,10 @@ final class CYLCurlHTTP2Tests: XCTestCase {
     }
 
     /// REFUSED_STREAM and HTTP_1_1_REQUIRED, the codes of CVE-2026-92392: the refused upload is sent again and arrives
-    /// complete, the other uploads on the connection are unharmed.
+    /// complete, the other uploads on the connection are unharmed. These tests do not reproduce CVE-2026-92392: this one
+    /// passes on curl 8.17.0 too, and the same reset round run with the curl tool built with AddressSanitizer (about 20
+    /// runs per code) shows no memory error and the same answers on 8.17.0 and 8.24.0. They check the behaviour on
+    /// 8.24.0, not the fix.
     func testRefusedUploadsArriveCompleteAndTheOthersAreUnharmed() {
         // Its own origin: the HTTP/1.1 connection that HTTP_1_1_REQUIRED leaves in the pool must not serve other tests.
         host = "127.0.0.1"
@@ -263,6 +266,149 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         XCTAssertEqual(second.status, 200, "the next request, error \(second.error)")
         XCTAssertNotEqual(second.session, first.session, "it must have a new connection")
         wait(for: [other], timeout: 30)
+    }
+
+    /// The same when the connection dies in the middle of a body, in an app's own session.
+    func testAConnectionThatDiesInABodyIsNotReused() throws {
+        // Its own origin: without the fix the dead connection stays in the pool and must not serve other tests.
+        host = "127.0.0.1"
+        func answer(_ path: String, timeout: TimeInterval) -> Answer {
+            let box = Box()
+            let done = DispatchSemaphore(value: 0)
+            client.dataTask(with: URLRequest(url: URL(string: "https://\(host):19448/\(path)")!, timeoutInterval: timeout)) { _, response, error in
+                box[0] = Answer(status: (response as? HTTPURLResponse)?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0)
+                done.signal()
+            }.resume()
+            XCTAssertEqual(done.wait(timeout: .now() + 60), .success, path)
+            return box[0]
+        }
+        XCTAssertEqual(answer("half", timeout: 3).error, NSURLErrorTimedOut)
+        let next = answer("hello", timeout: 8)
+        XCTAssertEqual(next.status, 200, "the next request, error \(next.error)")
+    }
+
+    /// Two streams of one connection are reset one after the other: the second says nothing new, the connection that was
+    /// opened in between stays.
+    func testASecondResetOfOneConnectionLeavesTheNewOne() {
+        let first = load("hello").session
+        let answered = [expectation(description: "first reset"), expectation(description: "second reset")]
+        for (index, delay) in [1000, 6000].enumerated() {
+            client.dataTask(with: URL(string: "https://\(host):19448/later-reset?ms=\(delay)")!) { _, _, error in
+                XCTAssertNotNil(error)
+                answered[index].fulfill()
+            }.resume()
+        }
+        wait(for: [answered[0]], timeout: 30)
+        let between = blockingSession("hello")
+        XCTAssertNotEqual(between, first, "a reset connection is not used again")
+        wait(for: [answered[1]], timeout: 30)
+        XCTAssertEqual(blockingSession("hello"), between, "the new connection was dropped with the old one")
+    }
+
+    /// An owner's timeout mark counts only for a transfer that it cancels and that had started before it: not for one
+    /// that completes, nor when the time went by before the transfer began (the app's resolver).
+    func testAnOwnersTimeoutMarkThatSaysNothingAboutTheConnectionLeavesThePool() {
+        let session = load("hello").session
+        func start(_ path: String, _ done: XCTestExpectation) -> (mark: () -> Void, task: URLSessionDataTask) {
+            let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/\(path)")!)
+            let mark = CYLCurlProtocol.timeoutMarkFor(request)
+            return (mark, client.dataTask(with: request as URLRequest) { _, _, _ in done.fulfill() })
+        }
+        let completed = expectation(description: "completed")
+        let held = start("hold", completed)
+        held.task.resume()
+        pollHeld(1)
+        held.mark()
+        XCTAssertEqual(blockingSession("release"), session)
+        wait(for: [completed], timeout: 30)
+        XCTAssertEqual(blockingSession("hello"), session, "a completed transfer dropped the connection")
+
+        let cancelled = expectation(description: "cancelled")
+        let early = start("hold", cancelled)
+        early.mark()
+        early.task.resume()
+        pollHeld(1)
+        early.task.cancel()
+        wait(for: [cancelled], timeout: 30)
+        XCTAssertEqual(blockingSession("hello"), session, "a mark from before the transfer dropped the connection")
+    }
+
+    /// The upload is paused when a 303 moves the request on: the GET has no body, so its timeout counts against the
+    /// connection like any other.
+    func testAPauseOfTheBodyEndsWithTheRequestThatSentIt() {
+        let session = load("hello").session
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        defer { output!.close() }
+        let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/see-other")!)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        request.timeoutInterval = 60
+        CYLCurlProtocol.setIdleTimeout(2, for: request)
+        let done = expectation(description: "redirected")
+        client.dataTask(with: request as URLRequest) { _, _, error in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorTimedOut)
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertNotEqual(blockingSession("hello"), session, "the connection of the silent GET was kept")
+    }
+
+    /// The same pause ended by the URL loading system's timer says nothing about the connection either.
+    func testTheLoadersTimeoutOfAPausedUploadKeepsTheConnection() {
+        let session = load("hello").session
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        defer { output!.close() }
+        let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/upload")!)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        request.timeoutInterval = 3
+        CYLCurlProtocol.setIdleTimeout(60, for: request)
+        let done = expectation(description: "timed out")
+        client.dataTask(with: request as URLRequest) { _, _, error in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorTimedOut)
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(blockingSession("hello"), session, "the connection was dropped for the app's silence")
+    }
+
+    /// A pause after an answer has arrived is not the app's alone: its timeout counts against the connection.
+    func testAPausedUploadThatWasAnsweredLeavesItsConnectionOnTimeout() {
+        let session = load("hello").session
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        defer { output!.close() }
+        let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/refuse")!)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        request.timeoutInterval = 60
+        CYLCurlProtocol.setIdleTimeout(2, for: request)
+        let done = expectation(description: "timed out")
+        client.dataTask(with: request as URLRequest) { _, _, error in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorTimedOut)
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertNotEqual(blockingSession("hello"), session, "the connection of the unfinished answer was kept")
+    }
+
+    private func blockingSession(_ path: String) -> String {
+        let answered = DispatchSemaphore(value: 0)
+        let box = Box()
+        client.dataTask(with: URL(string: "https://\(host):19448/\(path)")!) { _, response, _ in
+            box[0] = Answer(session: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "x-session") ?? "")
+            answered.signal()
+        }.resume()
+        XCTAssertEqual(answered.wait(timeout: .now() + 60), .success, path)
+        return box[0].session
     }
 
     /// One stream is cancelled while others wait for their answers on the same connection.

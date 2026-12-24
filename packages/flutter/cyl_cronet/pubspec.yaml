@@ -1,6 +1,6 @@
 name: cyl_curl_networking
 description: "Cronet (Chromium's network stack) for Flutter on Android and iOS, with IP direct connection."
-version: 0.3.0
+version: 1.101.2
 homepage: https://github.com/ChenYilong/CYLCURLNetworking
 repository: https://github.com/ChenYilong/CYLCURLNetworking
 

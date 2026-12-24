@@ -151,6 +151,9 @@ public class Request {
         }
     }
 
+    /// The body of the last request that gave it as a stream.
+    private var streamedBody: (stream: InputStream, data: Result<Data, Error>)?
+
     private func send(_ urlRequest: URLRequest) {
         guard !finished else { return }
         request = urlRequest
@@ -159,8 +162,29 @@ public class Request {
         resetBody()
         downloadProgress.completedUnitCount = 0
         guard let url = urlRequest.url else { return complete(.invalidURL(url: "")) }
-        let headers = CYLHop.headers(of: urlRequest, cookies: cookieStorage)
+        var headers = CYLHop.headers(of: urlRequest, cookies: cookieStorage)
+        // A part of a compressed answer cannot be decoded: with `Range`, ask for what the app asked, or for no encoding
+        // (`CYLHop.headers` removes the app's value).
+        if urlRequest.value(forHTTPHeaderField: "Range") != nil, session.configuration.engine == .libcurl {
+            headers["Accept-Encoding"] = urlRequest.value(forHTTPHeaderField: "Accept-Encoding") ?? "identity"
+        }
+        // A line break in a name or value would be sent as a header line of its own.
+        let unsafeText: (String) -> Bool = { $0.unicodeScalars.contains { $0.value < 32 && $0 != "\t" || $0.value == 127 } }
+        if headers.contains(where: { unsafeText($0.key) || unsafeText($0.value) }) {
+            return complete(.sessionTaskFailed(error: URLError(.badURL, userInfo: [
+                NSLocalizedDescriptionKey: "A header name or value has a control character"])))
+        }
         do {
+            // A stream can be read once: its bytes are kept for the next hop and for a retry.
+            var urlRequest = urlRequest
+            if urlRequest.httpBody == nil, let stream = urlRequest.httpBodyStream {
+                if streamedBody?.stream !== stream {
+                    streamedBody = (stream, Result { try Request.body(of: urlRequest) ?? Data() })
+                }
+                urlRequest.httpBodyStream = nil
+                urlRequest.httpBody = try streamedBody?.data.get()
+                request = urlRequest
+            }
             switch session.configuration.engine {
             case .cronet:
                 let task = try CYLCronet.stream(url: url.absoluteString, method: urlRequest.httpMethod ?? "GET",

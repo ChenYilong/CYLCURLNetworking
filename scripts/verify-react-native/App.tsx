@@ -241,6 +241,26 @@ const cases: Array<[string, () => Promise<string>]> = [
       }
     },
   ],
+  [
+    // iOS keeps cookies in HTTPCookieStorage.shared on both engines: two clients and the app share them (documented in
+    // docs/Usage-ReactNative.md). Android keeps none. Last, because the cookie stays in the app.
+    'cookies-shared',
+    async () => {
+      const first = createClient({hostMappings: toA});
+      const second = createClient({hostMappings: toA});
+      try {
+        await first.newCall({url: `${base}/set-cookie`}).execute();
+        const own = await first.newCall({url: `${base}/get-cookie`}).execute();
+        const other = await second.newCall({url: `${base}/get-cookie`}).execute();
+        check(own.text().includes('session=cyl'), `the client that got the cookie: ${own.text()}`);
+        check(other.text().includes('session=cyl'), `another client: ${other.text()}`);
+        return 'shared_by_two_clients';
+      } finally {
+        await second.close();
+        await first.close();
+      }
+    },
+  ],
 ];
 
 function clean(text: string): string {

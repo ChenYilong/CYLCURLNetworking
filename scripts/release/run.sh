@@ -46,7 +46,7 @@ prepare)
     grep -q "android.permission.$permission" <<< "$manifest" || { echo "the AAR lacks $permission"; exit 1; }
   done
   rm -rf "$work"
-  echo "prepared $version: review, update CHANGELOG.md, run the verify scripts, merge to master"
+  echo "prepared $version: review, update CHANGELOG.md and the texts that call the bridge engines unreleased (docs/Release.md), run the verify scripts, merge to master"
   ;;
 publish)
   [[ "$(git branch --show-current)" = master ]] || { echo "publish from master"; exit 1; }
@@ -57,6 +57,20 @@ publish)
   grep -q "\"version\": \"$version\"" packages/react-native/package.json
   grep -q "\"version\": \"$version\"" .claude-plugin/plugin.json || { echo "plugin.json is not at $version"; exit 1; }
   grep -qF "This skill describes version $version" skills/cylcurlnetworking/SKILL.md || { echo "the skill is not at $version"; exit 1; }
+  if grep -rniE 'no release contains|unreleased|not released' skills README.md; then
+    echo "these texts still call released parts unreleased: update them (docs/Release.md)"; exit 1
+  fi
+  # The engines of the bridges come from this release alone: no pinned commit, no mavenLocal(), no text that says otherwise.
+  ios_manifests=(packages/react-native/ios/Package.swift packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift)
+  if grep -n 'revision: "' "${ios_manifests[@]}" || grep -n 'mavenLocal()' packages/react-native/android/build.gradle \
+      packages/flutter/cyl_cronet/android/build.gradle.kts; then
+    echo "the engines branch of a bridge still pins a commit or reads mavenLocal(): run prepare (docs/Release.md)"; exit 1
+  fi
+  if grep -niE 'not in release|pinned commit of master' docs/Usage-ReactNative.md docs/Usage-Flutter.md \
+      packages/flutter/cyl_cronet/README.md "${ios_manifests[@]}" skills/cylcurlnetworking/references/react-native.md \
+      skills/cylcurlnetworking/references/flutter.md; then
+    echo "these texts still say the bridge engines are not released: update them (docs/Release.md)"; exit 1
+  fi
   [[ -e "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" ]]
   notes=$(mktemp /tmp/cylrelease-notes.XXXXXX)
   awk -v v="## $version" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$notes"

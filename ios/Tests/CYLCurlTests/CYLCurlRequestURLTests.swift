@@ -112,7 +112,7 @@ final class CYLCurlRequestURLTests: XCTestCase {
         cylcurl_easy_setopt_string(easy, CURLOPT_URL, url)
         let done = expectation(description: "completion")
         nonisolated(unsafe) var named: String?
-        try XCTUnwrap(CYLCurlManager.shared).enqueue(easyHandle: easy, url: url, isCancelled: { false }) { _, _, metrics in
+        try XCTUnwrap(CYLCurlManager.shared).enqueue(easyHandle: easy, url: url, hooks: CYLCurlTransferHooks(isCancelled: { false })) { _, _, metrics in
             named = metrics?.effectiveURL
             done.fulfill()
         }

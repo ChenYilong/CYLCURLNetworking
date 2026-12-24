@@ -34,7 +34,10 @@ class CYLOkHttpEngine @JvmOverloads constructor(
 
     private inner class Exchange(private val call: Call, private val request: CYLRequest) : CYLExchange {
         override fun execute(): CYLResponse = call.execute().use { response ->
-            val headers = CYLHeaders.Builder().apply { response.headers.forEach { (name, value) -> add(name, value) } }.build()
+            // OkHttp keeps a header line with a name CYLHeaders refuses; it is skipped, not an exception from execute().
+            val headers = CYLHeaders.Builder().apply {
+                response.headers.forEach { (name, value) -> runCatching { add(name, value) } }
+            }.build()
             CYLResponse(
                 request = request,
                 code = response.code,

@@ -3,13 +3,14 @@
 # Compiles and packages the HarmonyOS HARs (cyl_cronet, and cyl_curl when Binaries/harmonyos/libcurl exists) in a throwaway
 # DevEco project. With an hdc target, also runs the shared engine tests (RCP, libcurl) on that emulator or device against
 # scripts/verify-ios/server.py on ports 18443 and 18444, httpbin.py (plain HTTP, the 303 case) on 18445 and stall.py (servers that
-# stall) on 18447 to 18451 (httpbin.py also takes 18446).
+# stall) on 18447 to 18453 (httpbin.py also takes 18446).
 # Usage: scripts/verify-harmonyos/run.sh [<hdc target>]   (needs DevEco Studio; DEVECO overrides its Contents folder)
 # Windows (Git Bash): the same file; DEVECO is the DevEco Studio folder (C:/Program Files/Huawei/DevEco Studio), python3 must be
 # a real Python (or PYTHON names one), and MSYS2_ARG_CONV_EXCL=/CN= keeps make-cert.sh's openssl subject. Needs an LF checkout.
 # Env: PYTHON (python3), TMPDIR (/tmp; keep it short on Windows).
 # Env: CYL_HARMONY_SIGNING=<file with one signingConfigs entry named "default"> if the install demands a signature;
-#      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`.
+#      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`;
+#      CYL_TEST_LIVE=1 also runs the libcurl case that asks a public HTTPS host with the system CA file.
 set -euo pipefail
 deveco=${DEVECO:-/Applications/DevEco-Studio.app/Contents}
 # macOS keeps Java in jbr/Contents/Home and Node in tools/node/bin; Windows has jbr and tools/node.
@@ -102,8 +103,8 @@ server_pids+=($!)
 # shellcheck disable=SC2329  # called by the EXIT trap
 cleanup() {
   kill "${server_pids[@]}" 2>/dev/null || true
-  for port in 18443 18444 18445 18447 18448 18449 18450 18451; do "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true; done
-  # Unverified whether `fport rm` also removes an `rport` mapping: anything left over is listed here.
+  for port in 18443 18444 18445 18447 18448 18449 18450 18451 18452 18453; do "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true; done
+  # On the emulator the list was [Empty] after `fport rm` (2026-12-24); anything left over is listed here.
   echo "-- hdc fport ls after cleanup --"; "$hdc" -t "$target" fport ls 2>/dev/null || true
   "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
 }
@@ -139,7 +140,9 @@ JSON
   sed -i.bak "s|from '$own';|from '../../../../Index';|" "$dir/ets/test/EngineTests.ets" "$dir/ets/test/Suite.ets"
   rm -f "$dir/ets/test/"*.bak
   printf "import suite from './Suite';\nexport default function testsuite(): void {\n  suite();\n}\n" > "$dir/ets/test/List.test.ets"
-  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\n" "$server_ip" "$ca_pem" \
+  live=false; [[ "${CYL_TEST_LIVE:-}" != 1 ]] || live=true
+  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\nexport const LIVE: boolean = %s;\n" \
+    "$server_ip" "$ca_pem" "$live" \
     > "$dir/ets/test/VerifyConfig.ets"
   cat > "$dir/ets/testability/TestAbility.ets" <<'ETS'
 import { UIAbility, Want, AbilityConstant } from '@kit.AbilityKit';
@@ -185,7 +188,7 @@ for m in "${modules[@]}"; do
   "$hdc" -t "$target" install -r "$hap" || { status=1; continue; }
   # Forward just before the tests: a forward set before the build did not serve them. Remove first: a second one resets connections.
   if [[ -z "${CYL_SERVER_IP:-}" ]]; then
-    for port in 18443 18444 18445 18447 18448 18449 18450 18451; do
+    for port in 18443 18444 18445 18447 18448 18449 18450 18451 18452 18453; do
       "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true
       "$hdc" -t "$target" rport "tcp:$port" "tcp:$port"
     done
@@ -193,12 +196,18 @@ for m in "${modules[@]}"; do
   "$hdc" -t "$target" shell aa test -b com.chenyilong.cylverify -m "${m}_test" -s unittest OpenHarmonyTestRunner \
     -s timeout 60000 | tee "$work/$m.test.log" || true
   grep -E '^OHOS_REPORT_(RESULT|CODE)' "$work/$m.test.log" || true
-  grep -q 'Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" || status=1
+  grep -q 'Tests run: [1-9][0-9]*, Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" \
+    || status=1
 done
 if [[ -n "${CYL_SERVER_IP:-}" ]]; then
   # httpbin.py and stall.py listen on loopback only; these tests return early, which hypium counts as passed.
   echo "-- NOT RUN with CYL_SERVER_IP (no assertion ran) --"
-  awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] } /SERVER_IP !== .127\.0\.0\.1./ { print name }' "$here/CurlList.test.ets"
+  # A case returns early on its own check or through failsOnceOnHttp2 (defined before the first case).
+  awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] }
+    name != "" && (/SERVER_IP !== .127\.0\.0\.1./ || /await failsOnceOnHttp2/) { print name }' "$here/CurlList.test.ets"
+fi
+if [[ "${CYL_TEST_LIVE:-}" != 1 ]]; then
+  echo "-- NOT RUN without CYL_TEST_LIVE=1 (no assertion ran): libcurl_public_host_is_trusted_through_the_system_ca_file"
 fi
 echo "-- server logs (count of each line) --"
 sort "$work"/server-*.log | uniq -c

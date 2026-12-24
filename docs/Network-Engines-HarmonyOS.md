@@ -2,7 +2,7 @@
 
 > **Status / 状态：tested on an x86_64 emulator; arm64-v8a and real devices never ran. / 在 x86_64 模拟器上测试通过；arm64-v8a 与真机从未运行。**
 > [EN] 2026-12-24, DevEco Studio on Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 28/28 and
-> libcurl 27/27 with libcurl 8.24.0. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 27/27（libcurl 8.24.0）。
+> libcurl 27/27 with libcurl 8.24.0; later the same day, with `CYL_TEST_LIVE=1`, libcurl 40/40. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 27/27（libcurl 8.24.0）；同日稍后带 `CYL_TEST_LIVE=1`：libcurl 40/40。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -19,7 +19,7 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 | Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
-| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
+| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (an HTTPS request with it succeeded on an x86_64 emulator, 2026-12-24); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | a pool of libcurl handles that keeps connections (below) | |
 | Read timeout / 读超时 | RCP's own | `CylCurlEngineOptions.readTimeoutMillis`, default 60 s, 0 off | |
 | Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
@@ -71,14 +71,24 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   `callTimeout`, `rcp error <code>: <message>`, `curl error <code>: <message>` (60: untrusted certificate). A second `execute`
   rejects with `Error('Already Executed')`. HTTP error statuses resolve, they do not reject.
   [CN] 错误为 `CylIOException`；HTTP 404、503 等正常 resolve，不 reject。
-- [EN] `response.message` and `response.protocol` are empty on RCP unless the RCP d.ts exposes them; libcurl gives `http/1.1`
-  or `h2` (the HarmonyOS libcurl is built without HTTP/3).
-  [CN] RCP 的 `message` 与 `protocol` 暂为空字符串。
+- [EN] `response.protocol` is `http/1.0`, `http/1.1`, `h2` (RCP also `h3`) or empty when the engine cannot tell; the
+  HarmonyOS libcurl is built without HTTP/3. `response.message` is the status line's reason phrase, empty over HTTP/2.
+  [CN] `response.protocol` 为 `http/1.0`、`http/1.1`、`h2`（RCP 另有 `h3`），引擎无法判断时为空；鸿蒙版 libcurl 不含 HTTP/3。
+  `response.message` 是状态行的原因短语，HTTP/2 下为空。
 - [EN] libcurl: Cancel and `callTimeout` take effect within about a second at any stage, DNS, connect and TLS handshake
   included: each transfer is driven by its own `curl_multi` loop, which `cancel` wakes.
   A request still queued for a thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its
   thread (`CURLMOPT_QUICK_EXIT`), so it cannot hold up cancel or a timeout.
   [CN] libcurl：取消与 `callTimeout` 在任何阶段（含 DNS、TCP 连接与 TLS 握手）约 1 秒内生效：每个请求由自己的 `curl_multi` 循环驱动，`cancel` 会唤醒它。仍在排队的请求立即移出队列。卡住的 DNS 查询会留在其线程中。
+- [EN] libcurl: a login in the request URL is sent, and is kept over redirects to the same origin (not to another one).
+  An `Authorization` header of the request wins, and so does a login that a `Location` names itself.
+  [CN] libcurl：请求 URL 里的账号密码会发送，并在同源重定向后保留（跨源不带）。请求自带的 `Authorization` 头优先，`Location`
+  里自带的账号密码也优先。
+- [EN] libcurl: a gzip answer that ends early and an HTTP/2 GOAWAY with an error code fail the request. The engine has no
+  proxy setting and does not read the system proxy; libcurl itself still reads the process's `http_proxy`,
+  `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
+  [CN] libcurl：不完整的 gzip 响应、带错误码的 HTTP/2 GOAWAY 都会使请求失败。引擎没有代理设置，也不读取系统代理；但如果进程里设置了
+  `http_proxy`、`https_proxy`、`all_proxy` 环境变量，libcurl 仍会读取；`CONNECT` 被拒绝的情况未测试。
 - [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
   `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
   It applies also when `callTimeout` is longer or 0.
@@ -87,10 +97,10 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   in the URL and in `hostMappings`, into punycode: NFKC, lower case and the ideographic full stop as a label separator,
   `ß` kept. This matches UTS #46 nontransitional (the Android engine) for the usual spellings, not the whole mapping table.
   [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode（NFKC、小写、句号 `。` 分隔标签、保留 `ß`），常见写法与 Android 引擎一致，并非完整映射表。
-- [EN] Refused with `invalid host`: a backslash in a URL's authority, an empty host (`http:///name`), and a host that
+- [EN] Refused with `invalid host`: a backslash in a URL's authority, an empty host (`http:///name`), a space or control character in the authority, and a host that
   the mapping (non-ASCII) or percent-decoding turns into an empty label or into something with a URL delimiter, a space
   or a control character (`U+FF0F` becomes `/`, `U+FF20` `@`, `%2F` `/`).
-  [CN] 以下情况报 `invalid host`：URL 权限部分含反斜杠；主机名为空（`http:///name`）；主机名经映射（非 ASCII）或百分号解码后出现空标签、
+  [CN] 以下情况报 `invalid host`：URL 权限部分含反斜杠；主机名为空（`http:///name`）；权限部分含空格或控制字符；主机名经映射（非 ASCII）或百分号解码后出现空标签、
   URL 分隔符、空格或控制字符（`U+FF0F` 变为 `/`，`U+FF20` 变为 `@`，`%2F` 变为 `/`）。
 - [EN] Connections: a pool of at most 8 idle handles with at most 5 open connections each, as on Android; one idle for
   more than 118 s is closed by the next request. A failed or cancelled request (also a failed DNS lookup) leaves its
@@ -106,9 +116,9 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 - [EN] RCP sends its own default `User-Agent`; `CylCronet` sets `options.userAgent`. Set a `User-Agent` header on the
   request if the server needs one value for both.
   [CN] RCP 引擎使用 RCP 默认 `User-Agent`；需要统一时在请求上设置该请求头。
-- [EN] Unverified assumption: RCP decodes gzip bodies itself (`CylRcpEngine` then removes `Content-Encoding`). Case 7
-  checks it; if it fails, turn on decoding in the RCP configuration rather than keeping an encoded body.
-  [CN] 未验证的假设：RCP 会自行解压 gzip；用例 7 检查。
+- [EN] RCP decodes gzip bodies itself (`CylRcpEngine` then removes `Content-Encoding`): case 7 passed on an x86_64 emulator
+  (2026-12-24). If a system version stops decoding, turn decoding on in the RCP configuration.
+  [CN] RCP 会自行解压 gzip：用例 7 于 2026-12-24 在 x86_64 模拟器通过；若某系统版本不再解压，应在 RCP 配置中打开解压。
 
 ## Installing the two HARs / 安装两个 HAR
 
@@ -129,9 +139,9 @@ point the engine's dependency at the local file in the project's `oh-package.jso
 "overrides": { "cyl-curl-networking": "file:./libs/cyl-curl-networking-<version>.har" }
 ```
 
-[EN] The engine needs the classes of this change; the released 0.3.0 core HAR does not have them. These two `file:` lines
+[EN] The engine needs the classes of release 1.101.2 or later; the 0.3.0 core HAR does not have them. These two `file:` lines
 have not been run against released files.
-[CN] 已发布的 0.3.0 核心 HAR 没有引擎所需的类；上述写法尚未用已发布文件验证。
+[CN] 引擎需要 1.101.2 及之后版本的类；0.3.0 的核心 HAR 没有。上述写法尚未用已发布文件验证。
 
 ## libcurl binary / libcurl 二进制
 
@@ -196,7 +206,7 @@ Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 - [x] `scripts/verify-harmonyos/run.sh` (package build) and `run.sh <target>` (RCP 28, libcurl 27): the committed file from an
   LF checkout, with `DEVECO`, `PYTHON`, `TMPDIR` and `MSYS2_ARG_CONV_EXCL=/CN=` set, and Python also on `PATH` as
   `python3` for `make-cert.sh`. Both modules `Failure: 0, Error: 0`, no `LEAK`. / 提交的脚本原样运行，只设置环境变量。
-- [ ] The same run on a Mac. / 在 Mac 上复跑。
+- The same run on a Mac is not planned (2026-12-24): HarmonyOS is tested on Windows, and the emulator cannot be started headless on the Mac. / 不计划在 Mac 上复跑（2026-12-24）：鸿蒙在 Windows 上测试，Mac 上无法无界面启动模拟器。
 - [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 27/27 against that `x86_64`
   binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 27/27。
 - [x] `host-check.sh` step 3 (`curl-addon-test.mjs`, with the queued cancel and read timeout cases) passed 14/14 in CI on

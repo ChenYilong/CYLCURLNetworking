@@ -10,6 +10,7 @@ const sessions = new WeakMap();
 let lastSession = 0;
 const held = [];   // answers that wait: for /release, for a full gate, or for a reset
 let resets = 0;
+const spoiled = new WeakMap();   // connection -> what /deaf or /sour did to its further streams
 const failedOnce = new Set();   // ids of /reset and /goaway requests that already failed once
 const seen = new Map();         // id -> how many /reset and /goaway requests arrived with it
 
@@ -67,6 +68,11 @@ server.on('stream', (stream, headers) => {
   const wanted = Number(url.searchParams.get('count') || 0);
   stream.on('error', () => {});   // a reset or cancelled stream is what some tests are about
   console.log(sessions.get(stream.session), headers[':method'], headers[':path']);
+  // A connection that died without a reset: its further streams get no answer. Or one whose further streams are all reset.
+  const spoil = spoiled.get(stream.session);
+  if (spoil === 'deaf') return;
+  if (spoil === 'sour') { stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); return; }
+  if (url.pathname === '/deaf' || url.pathname === '/sour') spoiled.set(stream.session, url.pathname.slice(1));
 
   const id = url.searchParams.get('id');
   const code = Number(url.searchParams.get('code') ?? http2.constants.NGHTTP2_INTERNAL_ERROR);
@@ -88,6 +94,27 @@ server.on('stream', (stream, headers) => {
     failedOnce.add(id);
     if (stream.id < 3) { answer(stream, Buffer.from('goaway needs an earlier stream')); return; }
     stream.session.goaway(code, stream.id - 2);
+    return;
+  }
+  if (url.pathname === '/half') {   // half a body, then the connection is as dead as after /deaf
+    spoiled.set(stream.session, 'deaf');
+    stream.respond({ ':status': 200, 'content-length': 100 });
+    stream.write(Buffer.alloc(50, 'x'));
+    return;
+  }
+  if (url.pathname === '/see-other') {   // 303 before the body has arrived, to a target that never answers
+    stream.respond({ ':status': 303, location: '/never', 'content-length': 0 });
+    stream.end();
+    return;
+  }
+  if (url.pathname === '/never') return;
+  if (url.pathname === '/refuse') {   // an early 403 whose body never ends, and the upload is never read
+    stream.respond({ ':status': 403, 'content-length': 100 });
+    stream.write('refused');
+    return;
+  }
+  if (url.pathname === '/later-reset') {   // no answer, then a reset after `ms`
+    setTimeout(() => { if (!stream.closed) stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); }, Number(url.searchParams.get('ms')));
     return;
   }
   const chunks = [];

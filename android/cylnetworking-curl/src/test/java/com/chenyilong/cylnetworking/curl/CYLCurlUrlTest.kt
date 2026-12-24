@@ -20,7 +20,10 @@ class CYLCurlUrlTest {
 
     @Test
     fun aBackslashInTheAuthorityIsRefused() {
-        for (url in listOf("http://trusted.test\\@attacker.test/", "http:///trusted.test\\@attacker.test/")) {
+        for (url in listOf(
+            "http://trusted.test\\@attacker.test/", "http:///trusted.test\\@attacker.test/",
+            "http://127.0.0.1:1\u0000@trusted.test:1/secret", "http://a b@trusted.test/",
+        )) {
             assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.encodeUrl(url) }
         }
     }

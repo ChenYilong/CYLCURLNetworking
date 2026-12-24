@@ -9,7 +9,7 @@ import {
 export interface CylCurlEngineOptions {
   /** Host name to IP address (HTTPDNS) for every port and every redirect (`CURLOPT_CONNECT_TO`). */
   hostMappings?: Record<string, string>;
-  /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (path unverified). */
+  /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (ran on an emulator). */
   caCertificatesPem?: string;
   /**
    * The read timeout: once connected, a transfer that sends and receives nothing for this long fails with
@@ -134,6 +134,10 @@ function curlHeaderLines(request: CylRequest): string[] {
   if (request.headers.get('Expect') === undefined) {
     lines.push('Expect:');
   }
+  // A server that compresses a range sends a piece of a gzip stream, which cannot be decoded.
+  if (request.headers.get('Range') !== undefined && request.headers.get('Accept-Encoding') === undefined) {
+    lines.push('Accept-Encoding: identity');
+  }
   return lines;
 }
 
@@ -171,7 +175,8 @@ function encodeUrl(url: string): string {
   }
   const authority = url.substring(schemeEnd, authorityEnd);
   // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
-  if (authority.indexOf('\\') >= 0) {
+  // A space or control character has no place there either: a NUL would end the URL in the native code.
+  if (/[\\\x00-\x20\x7f]/.test(authority)) {
     throw new CylIOException('invalid host: ' + authority);
   }
   const at = authority.lastIndexOf('@');

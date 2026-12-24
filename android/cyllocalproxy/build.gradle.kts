@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.chenyilong"
-version = "0.3.0"
+version = "1.101.2"
 
 android {
     namespace = "com.chenyilong.cyllocalproxy"
@@ -53,6 +53,14 @@ publishing {
     }
     repositories {
         maven { name = "repo"; url = uri("${rootDir}/../Binaries/android/maven") }
+    }
+}
+
+// The CI log names each test and prints the whole exception of a failed one: it is all that is kept of a run.
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
 

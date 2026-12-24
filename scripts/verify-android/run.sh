@@ -2,13 +2,18 @@
 # Verifies cylcronet, cyllocalproxy and the OkHttp, libcurl and Cronet engines on an Android emulator against a local TLS server.
 # Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
 # Env CYL_TEST_LIVE=1 also runs the tests that need a public host (HTTP/3).
-#        ... scripts/verify-android/run.sh --compile-only   (no emulator: builds the unit and instrumented tests only)
+#        ... scripts/verify-android/run.sh --compile-only   (no emulator: runs the unit tests, builds the instrumented tests)
+#        ... scripts/verify-android/run.sh --load-only      (no emulator, no test: compiles both kinds of tests and loads the libraries
+#             that the emulator run needs; used by load-dependencies.sh)
+# Env CYL_VERIFY_WORK=<folder> reuses that folder (and its build output) instead of a new one.
 set -euo pipefail
 compile_only=false
-if [[ "${1:-}" = --compile-only ]]; then compile_only=true; else export ANDROID_SERIAL=${1:?emulator serial}; fi
+load_only=false
+if [[ "${1:-}" = --load-only ]]; then compile_only=true; load_only=true
+elif [[ "${1:-}" = --compile-only ]]; then compile_only=true; else export ANDROID_SERIAL=${1:?emulator serial}; fi
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GRADLE:?}"
 here=$(cd "$(dirname "$0")" && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/cylverify.XXXXXX") # Windows: a path with a space loses libcylcurl.so from the APK
+if [[ -n "${CYL_VERIFY_WORK:-}" ]]; then work=$CYL_VERIFY_WORK; mkdir -p "$work"; else work=$(mktemp -d "${TMPDIR:-/tmp}/cylverify.XXXXXX"); fi # Windows: a path with a space loses libcylcurl.so from the APK
 rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here/../../android" "$here/../../Binaries" "$here/../../third-party-licenses" "$work/"
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
@@ -41,6 +46,10 @@ dependencies {
     "androidTestImplementation"("junit:junit:4.13.2")
 }
 configurations.configureEach { resolutionStrategy.deactivateDependencyLocking() }
+// A failed unit test prints its whole exception: the CI log is all that is kept of a run.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
 KTS
 done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
@@ -62,8 +71,16 @@ cp "$here/CronetEngineVerifyTest.kt" android/cylnetworking-cronet/src/androidTes
 
 if [[ "$compile_only" = true ]]; then
   status=0
-  (cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest assembleDebugAndroidTest) > "$work/test.log" 2>&1 || status=$?
+  tasks=(testDebugUnitTest assembleDebugAndroidTest)
+  init=()
+  if [[ "$load_only" = true ]]; then
+    tasks=(compileDebugUnitTestSources assembleDebugAndroidTest cylLoadUnifiedTestPlatform)
+    init=(-I "$here/load-utp.init.gradle")
+  fi
+  (cd android && "$GRADLE" --no-daemon --continue ${init[@]+"${init[@]}"} "${tasks[@]}") > "$work/test.log" 2>&1 || status=$?
   grep -E "FAILED|^e: |BUILD " "$work/test.log" || true
+  grep -A15 " FAILED$" "$work/test.log" || true   # the exception under each failed test
+  "$here/gradle-failure.sh" "$work/test.log" "$status"
   echo "work folder: $work (gradle exit $status, compile only: nothing ran on a device)"
   exit $status
 fi
@@ -77,6 +94,8 @@ status=0
   -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2 \
   -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}") > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
+grep -A15 " FAILED$" "$work/test.log" || true   # the exception under each failed test
+"$here/gradle-failure.sh" "$work/test.log" "$status"
 # Skipped tests do not show in Gradle's summary: print each module's counts, and the skipped test names.
 python3 -I - "$work/android" <<'PY'
 import glob, sys

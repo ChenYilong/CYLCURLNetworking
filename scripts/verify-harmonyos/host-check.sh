@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unverified: written without DevEco Studio (2026-12-18).
+# CI runs it on Linux (ci.yml); DevEco and the emulator are what run.sh needs.
 # Static checks of the HarmonyOS code on a computer without DevEco Studio (Linux or macOS): the ArkTS sources type-checked
 # as TypeScript against hand-written shims, an ArkTS rule grep, the Node-API bridge built against Node.js and this
 # computer's libcurl and run against server.py, JSON5 validity, shell syntax. Proves internal consistency only: the shims
@@ -24,7 +24,7 @@ cp -R "$repo/packages/harmonyos/cyl_curl/src/main/cpp/types" "$work/ts/native-ty
 cp "$here"/host/shims/*.d.ts "$work/ts/"
 # A default import of the real d.ts, as ArkTS does for `import curl from 'libcylcurlnapi.so'`.
 printf "import * as ns from './native-types/libcylcurlnapi/index';\nexport default ns;\nexport * from './native-types/libcylcurlnapi/index';\n" > "$work/ts/native-default.ts"
-printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
+printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\nexport const LIVE: boolean = false;\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
 cat > "$work/ts/tsconfig.json" <<'JSON'
 { "compilerOptions": { "strict": true, "noImplicitAny": true, "noEmit": true, "types": [], "target": "ES2020", "lib": ["ES2020"],
     "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": false, "noImplicitOverride": true,
@@ -52,6 +52,8 @@ linkflags=""; [[ "$(uname -s)" = Darwin ]] && linkflags="-undefined dynamic_look
 # shellcheck disable=SC2046,SC2086  # curl-config and linkflags print several flags
 # -Wno-deprecated-declarations: Node 22+ marks napi_module_register deprecated, but OpenHarmony's Node-API registers modules
 # that way (cyl_curl_napi.cpp), so the host build keeps it and still fails on every other warning.
+# Which libcurl this is; with CYL_HOST_CURL_DIR set (scripts/host-curl.sh) it must be the pinned build.
+"$here/../host-curl-check.sh" || fail "the host libcurl"
 # Apple's curl-config prints unexpanded @...@ placeholders for the flags.
 cflags=$(curl-config --cflags); libs=$(curl-config --libs)
 case "$cflags $libs" in
@@ -63,6 +65,7 @@ esac
 if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declarations -I"$here/host" -I"$node_include" \
     "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $cflags $libs $linkflags \
     -o "$work/cylcurlnapi.$ext"; then
+  "$here/../host-curl-check.sh" "$work/cylcurlnapi.$ext" || fail "the libcurl the Node-API bridge loads"
   mkdir -p "$work/certs" && (cd "$work/certs" && bash "$repo/scripts/verify-ios/make-cert.sh" \
     && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=other root" -keyout other.key -out other.pem 2>/dev/null)
   port=$((20000 + RANDOM % 20000))
