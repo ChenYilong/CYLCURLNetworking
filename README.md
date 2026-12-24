@@ -43,6 +43,9 @@ Integrating with a coding agent: install the skill as a Claude Code plugin (`cla
 Unreleased switchable engines (libcurl or Cronet; OkHttp on Android): pin a commit, see "Switchable engines" in [skills/README.md](skills/README.md). The `master` Swift package needs Swift tools 6.1.
 未发布的可切换引擎（libcurl / Cronet，Android 另有 OkHttp）需固定 commit 使用，见上述文档；`master` 的 Swift 包需要 Swift tools 6.1。
 
+OkHttp-style client (`createClient` in React Native, `CylHttpClient` in Flutter, the mini program and Android/HarmonyOS; [React Native](docs/Usage-ReactNative.md), [Flutter](docs/Usage-Flutter.md), [mini program](docs/Usage-MiniProgram.md)) is not in release 0.3.0. It needs the engines switched on: on Android the Gradle property `cylEnginesVersion` (the engine artifacts are published from `android/`), on iOS the environment variable `CYL_NETWORKING_ENGINES=libcurl` (or `cronet`) in the shell that builds the app. Without them its calls fail with `unsupported`.
+OkHttp 风格客户端（React Native 的 `createClient`，Flutter、小程序、Android、鸿蒙的 `CylHttpClient`）不在 0.3.0 发布版里；需要开启引擎：Android 用 Gradle 属性 `cylEnginesVersion`，iOS 在构建 App 的 shell 里设环境变量 `CYL_NETWORKING_ENGINES=libcurl`（或 `cronet`）。没开启时调用失败为 `unsupported`。
+
 Docs:
 
 - [docs/cross-platform-feasibility.md](docs/cross-platform-feasibility.md): feasibility on every platform, what was verified, risks

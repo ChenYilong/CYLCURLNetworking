@@ -20,7 +20,7 @@ export function request(
   init?: { method?: string; headers?: Record<string, string>; body?: string | ArrayBuffer | object },
 ): Promise<CylCronetResponse>;
 
-/** The OkHttp-style client (unverified: tested against a mocked `wx` only). Only the `wx.request` engine exists here. */
+/** The OkHttp-style client (tested against a mocked `wx`, and run in the WeChat DevTools simulator; not run on a phone). Only the `wx.request` engine exists here. */
 export interface CylClientOptions {
   /** 'default' or 'wx'. 'okhttp', 'libcurl' and 'cronet' throw `unsupported`. */
   engine?: 'default' | 'wx' | 'okhttp' | 'libcurl' | 'cronet';
