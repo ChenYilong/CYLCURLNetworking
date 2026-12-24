@@ -28,7 +28,7 @@ Releases up to 0.3.0 do not have these. They are on `master` only, so pin a comm
 
 1. Ask the agent: "Add CYLNetworkEngine from CYLCURLNetworking at commit `<sha>`, using the libcurl engine (or Cronet). Tell me what that engine does not support before you change code."
 2. Read its list of unsupported settings. Cronet throws `unsupported` for connect timeout, proxy, pinning, custom CA, cache, metrics and request interception.
-3. Limits: Android libcurl HTTPDNS (`hostMappings`) is on `master` only and not yet run on an emulator; libcurl on iOS has a 2.5 s default connect timeout; no real device has been tested. Tested on an iOS 26.1 simulator and an API 35 emulator.
+3. Limits: Android libcurl HTTPDNS (`hostMappings`) is on `master` only; it has run on the API 30, 34 and 35 emulators; libcurl on iOS has a 2.5 s default connect timeout; no real device has been tested. Tested on an iOS 26.1 simulator and an API 35 emulator.
 
 ## Step 0: what you need first
 

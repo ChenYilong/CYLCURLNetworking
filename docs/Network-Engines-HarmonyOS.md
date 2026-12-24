@@ -87,10 +87,10 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   in the URL and in `hostMappings`, into punycode: NFKC, lower case and the ideographic full stop as a label separator,
   `ß` kept. This matches UTS #46 nontransitional (the Android engine) for the usual spellings, not the whole mapping table.
   [CN] libcurl 引擎对 URL 中不允许的字符做百分号编码，URL 与 `hostMappings` 中的非 ASCII 域名转为 punycode（NFKC、小写、句号 `。` 分隔标签、保留 `ß`），常见写法与 Android 引擎一致，并非完整映射表。
-- [EN] Refused with `invalid host`: a backslash in a URL's authority, an empty host (`http:///name`), and a host that
+- [EN] Refused with `invalid host`: a backslash in a URL's authority, an empty host (`http:///name`), a space or control character in the authority, and a host that
   the mapping (non-ASCII) or percent-decoding turns into an empty label or into something with a URL delimiter, a space
   or a control character (`U+FF0F` becomes `/`, `U+FF20` `@`, `%2F` `/`).
-  [CN] 以下情况报 `invalid host`：URL 权限部分含反斜杠；主机名为空（`http:///name`）；主机名经映射（非 ASCII）或百分号解码后出现空标签、
+  [CN] 以下情况报 `invalid host`：URL 权限部分含反斜杠；主机名为空（`http:///name`）；权限部分含空格或控制字符；主机名经映射（非 ASCII）或百分号解码后出现空标签、
   URL 分隔符、空格或控制字符（`U+FF0F` 变为 `/`，`U+FF20` 变为 `@`，`%2F` 变为 `/`）。
 - [EN] Connections: a pool of at most 8 idle handles with at most 5 open connections each, as on Android; one idle for
   more than 118 s is closed by the next request. A failed or cancelled request (also a failed DNS lookup) leaves its

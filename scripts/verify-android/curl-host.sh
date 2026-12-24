@@ -43,11 +43,17 @@ status=0
 (cd "$android" && "$GRADLE" --no-daemon :cylnetworking-curl:testDebugUnitTest --rerun -PcylCurlHostLib="$out") \
   > "$out/test.log" 2>&1 || status=$?
 grep -E "FAILED|^e: |BUILD " "$out/test.log" || true
-python3 - "$android/cylnetworking-curl/build/test-results/testDebugUnitTest" <<'PY'
+python3 - "$android/cylnetworking-curl/build/test-results/testDebugUnitTest" <<'PY' || status=1
 import glob, re, sys
+engine_skipped = None
 for path in glob.glob(sys.argv[1] + "/*.xml"):
     suite = re.search(r'<testsuite name="([^"]+)" tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(path).read())
     print("%s: %s tests, %s skipped, %s failures, %s errors" % suite.groups())
+    if suite.group(1).endswith(".CYLCurlEngineTest"):
+        engine_skipped = int(suite.group(3))
+# The engine tests skip themselves when the library does not load, which Gradle reports as success.
+if engine_skipped != 0:
+    sys.exit("FAIL: CYLCurlEngineTest %s" % ("did not run" if engine_skipped is None else "skipped %d tests" % engine_skipped))
 PY
 echo "work folder: $out (gradle exit $status)"
 exit $status

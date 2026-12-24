@@ -137,7 +137,8 @@ class CYLCurlEngine @JvmOverloads constructor(
             val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
             val authority = url.substring(schemeEnd, authorityEnd)
             // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
-            require('\\' !in authority) { "invalid host: $authority" }
+            // A space or control character has no place there either: a NUL can end the URL for one reader and not another.
+            require(authority.none { it == '\\' || it <= ' ' || it == '\u007f' }) { "invalid host: $authority" }
             val at = authority.lastIndexOf('@')
             val hostPort = authority.substring(at + 1)
             val portAt = hostPort.lastIndexOf(':').takeIf { it > hostPort.lastIndexOf(']') } ?: -1
@@ -177,6 +178,8 @@ class CYLCurlEngine @JvmOverloads constructor(
             val removed = listOfNotNull(
                 "Content-Type:".takeIf { request.body != null && request.headers["Content-Type"] == null },
                 "Expect:".takeIf { request.headers["Expect"] == null },
+                // A server that compresses a range sends a piece of a gzip stream, which cannot be decoded.
+                "Accept-Encoding: identity".takeIf { request.headers["Range"] != null && request.headers["Accept-Encoding"] == null },
             )
             return (lines + removed).toTypedArray()
         }
@@ -196,7 +199,8 @@ class CYLCurlEngine @JvmOverloads constructor(
                         builder = CYLHeaders.Builder()
                     }
                     ':' in line && !line[0].isWhitespace() ->
-                        builder.add(line.substringBefore(':').trim(), line.substringAfter(':').trim())
+                        // A line the server sent with a name CYLHeaders refuses is skipped, not an exception from execute().
+                        runCatching { builder.add(line.substringBefore(':').trim(), line.substringAfter(':').trim()) }
                 }
             }
             val headers = builder.build()

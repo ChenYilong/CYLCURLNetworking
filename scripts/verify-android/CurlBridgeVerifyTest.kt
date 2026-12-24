@@ -261,6 +261,23 @@ class CurlBridgeVerifyTest {
         }
     }
 
+    @Test
+    fun aMalformedHeaderNameIsSkipped() {
+        answering { MockResponse.Builder().addHeaderLenient("Foo Bar", "x").addHeader("X-A", "1").body("ok").build() }.use {
+            val response = client(CYLCurlEngine()).get("http://127.0.0.1:${it.port}/")
+            assertEquals("1", response.headers["X-A"])
+            assertEquals("ok", response.body.string())
+        }
+    }
+
+    @Test
+    fun aRangeRequestAsksForNoCompression() {
+        answering { body(it.headers["Accept-Encoding"].orEmpty()) }.use {
+            val request = CYLRequest.Builder().url("http://127.0.0.1:${it.port}/").header("Range", "bytes=0-1").build()
+            assertEquals("identity", client(CYLCurlEngine()).newCall(request).execute().body.string())
+        }
+    }
+
     private fun threads() = File("/proc/self/task").list().orEmpty().size
 
     /** 100 calls to [url] that each fail with curl error [code] must not leave a thread each behind. */
@@ -393,7 +410,9 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun aBackslashInTheAuthorityIsRefused() {
-        for (url in listOf("http://trusted.test\\@127.0.0.1:1/", "http:///trusted.test\\@127.0.0.1:1/")) {
+        for (url in listOf(
+            "http://trusted.test\\@127.0.0.1:1/", "http:///trusted.test\\@127.0.0.1:1/", "http://127.0.0.1:1\u0000@trusted.test:1/",
+        )) {
             try {
                 client(CYLCurlEngine()).get(url)
                 fail("curl got a URL it reads differently")

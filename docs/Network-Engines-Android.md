@@ -100,9 +100,9 @@ cronet.newCall(request).enqueue(object : CYLCallback {
 - [EN] A non-ASCII host is encoded as OkHttp does (UTS #46 nontransitional: `ß` stays, so `faß.de` is `xn--fa-hia.de`), in URLs and in `hostMappings`.
   [CN] 非 ASCII 域名按 OkHttp 的规则（UTS #46 nontransitional，保留 `ß`）转为 punycode，URL 与 `hostMappings` 相同。
 - [EN] Refused with `IllegalArgumentException`: a backslash in a URL's authority (OkHttp ends the host there, curl does
-  not), an empty host (`http:///name`), and a host that the mapping (non-ASCII) or percent-decoding turns into something
+  not), an empty host (`http:///name`), a space or control character in the authority, and a host that the mapping (non-ASCII) or percent-decoding turns into something
   with a URL delimiter, such as `U+FF0F` or `%2F` into `/`.
-  [CN] 以下情况抛出 `IllegalArgumentException`：URL 权限部分含反斜杠（OkHttp 在此结束主机名，curl 不会）；主机名为空（`http:///name`）；主机名经映射（非 ASCII）或百分号解码后含 URL 分隔符，例如 `U+FF0F` 或 `%2F` 变为 `/`。
+  [CN] 以下情况抛出 `IllegalArgumentException`：URL 权限部分含反斜杠（OkHttp 在此结束主机名，curl 不会）；主机名为空（`http:///name`）；权限部分含空格或控制字符；主机名经映射（非 ASCII）或百分号解码后含 URL 分隔符，例如 `U+FF0F` 或 `%2F` 变为 `/`。
 - [EN] A response body or header block of 2 GiB or more fails the request.
   [CN] 响应体或响应头达到 2 GiB 时请求失败。
 
@@ -140,7 +140,7 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
   (`scripts/verify-android/curl-host.sh`): 11 pass, 14 since 2026-12-18 (the same cases, HTTPS over HTTP/2 with a given CA, an untrusted
   certificate, connection refused, cancel within the call timeout), 15 since 2026-12-21 (a 307 keeps the method and body of a PUT).
   [CN] libcurl 引擎在本机 libcurl 上 11 个测试通过，2026-12-18 起 14 个，2026-12-21 起 15 个（新增：307 跳转保留 PUT 的方法与请求体）；验证 JNI 桥与 Kotlin 引擎，不是 Android 二进制。
-- [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its three ABIs.
+- [x] [EN] All modules and the release AARs build; the curl AAR holds `libcylcurl.so` and `libcylcurljni.so` for its four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`).
   [CN] 所有模块与 release AAR 编译通过。
 - [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the build used NDK 28.2 in a scratch copy (the pinned 27.2 was not installed). The Android `libcylcurl.so` and the
   Cronet engine each got a response from a local TLS server, and libcurl refused a certificate no system CA signed.

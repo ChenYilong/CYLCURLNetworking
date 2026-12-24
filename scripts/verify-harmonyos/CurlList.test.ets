@@ -181,7 +181,7 @@ export default function curlListTest(): void {
       const urls: string[] = [
         'http://attacker.test\uff0f.trusted.test/', 'http://trusted.test\uff20attacker.test/',
         'http://x.test\u2100.trusted.test/', 'http://trusted.test\\@attacker.test/', 'http:///trusted.test\\@attacker.test/',
-        'http://a%2Fb.test/', 'http://a%40b.test/', 'http://a%5Cb.test/'
+        'http://a%2Fb.test/', 'http://a%40b.test/', 'http://a%5Cb.test/', 'http://127.0.0.1:18448\u0000@trusted.test:18448/secret'
       ];
       for (let i = 0; i < urls.length; i++) {
         const ended = await end(plainClient(5000).newCall(new CylRequestBuilder().url(urls[i]).build()));
@@ -196,6 +196,24 @@ export default function curlListTest(): void {
         message = (e as Error).message;
       }
       expect(message.startsWith('invalid host') ? '' : 'got: ' + message).assertEqual('');
+    });
+
+    // The bridge hands curl C strings, so a NUL in any of them fails the request instead of cutting the string.
+    it('libcurl_a_nul_in_a_header_value_fails_the_request', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/conn').addHeader('X-A', 'a\u0000b').build();
+      const ended = await end(plainClient(5000).newCall(request));
+      expect(ended.message).assertContain('invalid arguments');
+    });
+
+    it('libcurl_range_request_asks_for_no_compression', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/encoding').addHeader('Range', 'bytes=0-1').build();
+      expect((await plainClient(5000).newCall(request).execute()).body.string()).assertEqual('identity');
     });
 
     it('libcurl_mapping_key_with_a_capital_sigma_matches', 0, async (): Promise<void> => {

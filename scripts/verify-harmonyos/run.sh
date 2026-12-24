@@ -193,12 +193,15 @@ for m in "${modules[@]}"; do
   "$hdc" -t "$target" shell aa test -b com.chenyilong.cylverify -m "${m}_test" -s unittest OpenHarmonyTestRunner \
     -s timeout 60000 | tee "$work/$m.test.log" || true
   grep -E '^OHOS_REPORT_(RESULT|CODE)' "$work/$m.test.log" || true
-  grep -q 'Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" || status=1
+  grep -q 'Tests run: [1-9][0-9]*, Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" \
+    || status=1
 done
 if [[ -n "${CYL_SERVER_IP:-}" ]]; then
   # httpbin.py and stall.py listen on loopback only; these tests return early, which hypium counts as passed.
   echo "-- NOT RUN with CYL_SERVER_IP (no assertion ran) --"
-  awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] } /SERVER_IP !== .127\.0\.0\.1./ { print name }' "$here/CurlList.test.ets"
+  # A case returns early on its own check or through failsOnceOnHttp2 (defined before the first case).
+  awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] }
+    name != "" && (/SERVER_IP !== .127\.0\.0\.1./ || /await failsOnceOnHttp2/) { print name }' "$here/CurlList.test.ets"
 fi
 echo "-- server logs (count of each line) --"
 sort "$work"/server-*.log | uniq -c

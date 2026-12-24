@@ -1,6 +1,7 @@
 """Servers that stall, on loopback, for run.sh: <port> accepts and never answers; <port + 1> is HTTP.
 
-On the HTTP port `/conn` answers with the client's port (one per connection), `/host` with the Host header, `/stall` sends headers and 1 KB of a longer body and then
+On the HTTP port `/conn` answers with the client's port (one per connection), `/host` with the Host header, `/encoding`
+with the Accept-Encoding header, `/stall` sends headers and 1 KB of a longer body and then
 nothing, and every other request gets no answer. With a certificate and key as further arguments, <port + 2> is TLS:
 the first connection answers its first request and is closed at its second; later ones handshake 1.5 s late and
 answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
@@ -21,8 +22,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path in ("/host", "/conn"):
-            body = (self.headers.get("Host") if self.path == "/host" else str(self.client_address[1])).encode()
+        if self.path in ("/host", "/conn", "/encoding"):
+            if self.path == "/conn":
+                body = str(self.client_address[1]).encode()
+            else:
+                body = (self.headers.get("Host" if self.path == "/host" else "Accept-Encoding") or "").encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

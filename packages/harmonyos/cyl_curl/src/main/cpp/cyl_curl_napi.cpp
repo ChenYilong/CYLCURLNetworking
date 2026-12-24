@@ -436,6 +436,8 @@ bool ReadString(napi_env env, napi_value value, std::string *out) {
     size_t copied = 0;
     if (napi_get_value_string_utf8(env, value, &text[0], length + 1, &copied) != napi_ok) return false;
     text.resize(copied);
+    // curl reads C strings: what follows a NUL would be dropped without a word.
+    if (text.find('\0') != std::string::npos) return false;
     *out = text;
     return true;
 }
@@ -500,8 +502,15 @@ bool ReadRequest(napi_env env, napi_value args, Request *request) {
     return true;
 }
 
+// An exception that left a Node-API callback would end the app.
 void Execute(napi_env, void *data) {
-    Perform(static_cast<Call *>(data));
+    auto *call = static_cast<Call *>(data);
+    try {
+        Perform(call);
+    } catch (const std::bad_alloc &) {
+        call->response.ok = false;
+        call->response.error = "out of memory"; // short enough to need no allocation
+    }
 }
 
 void Reject(napi_env env, napi_deferred deferred, const char *text) {
@@ -559,9 +568,18 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
     std::array<napi_value, 2> argv{};
     napi_get_cb_info(env, info, &argc, argv.data(), nullptr, nullptr);
     int64_t id = 0;
-    auto call = std::make_unique<Call>();
     bool have_id = argc >= 1 && napi_get_value_int64(env, argv[0], &id) == napi_ok;
-    if (!have_id || argc < 2 || !ReadRequest(env, argv[1], &call->request)) {
+    std::unique_ptr<Call> call;
+    bool read = false;
+    try {
+        call = std::make_unique<Call>();
+        read = have_id && argc >= 2 && ReadRequest(env, argv[1], &call->request);
+    } catch (const std::bad_alloc &) {
+        if (have_id) Tasks().Forget(id);
+        napi_throw_error(env, nullptr, "out of memory");
+        return nullptr;
+    }
+    if (!read) {
         if (have_id) Tasks().Forget(id); // create() registered it; nothing will run for it now
         napi_throw_type_error(env, nullptr, "perform(id, args): invalid arguments");
         return nullptr;

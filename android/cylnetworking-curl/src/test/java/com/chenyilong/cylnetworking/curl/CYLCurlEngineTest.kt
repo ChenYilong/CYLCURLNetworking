@@ -77,6 +77,23 @@ class CYLCurlEngineTest {
     }
 
     @Test
+    fun aRangeRequestAsksForNoCompression() {
+        val range = CYLRequest.Builder().url("http://h/").header("Range", "bytes=0-1").build()
+        assertEquals(
+            listOf("Range: bytes=0-1", "Expect:", "Accept-Encoding: identity"), CYLCurlEngine.curlHeaderLines(range).toList(),
+        )
+        val own = CYLRequest.Builder().url("http://h/").header("Range", "bytes=0-1").header("Accept-Encoding", "br").build()
+        assertEquals(listOf("Range: bytes=0-1", "Accept-Encoding: br", "Expect:"), CYLCurlEngine.curlHeaderLines(own).toList())
+    }
+
+    @Test
+    fun aMalformedHeaderNameIsSkipped() {
+        val (_, headers) = CYLCurlEngine.parseHeaders("HTTP/1.1 200 OK\r\nFoo Bar: x\r\nX-A: 1\r\n\r\n".toByteArray())
+        assertEquals(1, headers.size)
+        assertEquals("1", headers["X-A"])
+    }
+
+    @Test
     fun parseKeepsTheLastResponse() {
         val raw = "HTTP/1.1 302 Found\r\nLocation: /b\r\nX-Old: 1\r\n\r\n" +
             "HTTP/1.1 100 Continue\r\n\r\n" +
