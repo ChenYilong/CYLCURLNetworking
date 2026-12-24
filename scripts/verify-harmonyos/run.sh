@@ -104,7 +104,7 @@ server_pids+=($!)
 cleanup() {
   kill "${server_pids[@]}" 2>/dev/null || true
   for port in 18443 18444 18445 18447 18448 18449 18450 18451 18452 18453; do "$hdc" -t "$target" fport rm "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true; done
-  # Unverified whether `fport rm` also removes an `rport` mapping: anything left over is listed here.
+  # On the emulator the list was [Empty] after `fport rm` (2026-12-24); anything left over is listed here.
   echo "-- hdc fport ls after cleanup --"; "$hdc" -t "$target" fport ls 2>/dev/null || true
   "$hdc" -t "$target" uninstall com.chenyilong.cylverify >/dev/null 2>&1 || true
 }

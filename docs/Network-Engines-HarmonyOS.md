@@ -19,7 +19,7 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 | Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
-| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (path unverified); user-installed CAs are never trusted, as on Android | |
+| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (found on an x86_64 emulator); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | a pool of libcurl handles that keeps connections (below) | |
 | Read timeout / 读超时 | RCP's own | `CylCurlEngineOptions.readTimeoutMillis`, default 60 s, 0 off | |
 | Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
@@ -116,9 +116,9 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 - [EN] RCP sends its own default `User-Agent`; `CylCronet` sets `options.userAgent`. Set a `User-Agent` header on the
   request if the server needs one value for both.
   [CN] RCP 引擎使用 RCP 默认 `User-Agent`；需要统一时在请求上设置该请求头。
-- [EN] Unverified assumption: RCP decodes gzip bodies itself (`CylRcpEngine` then removes `Content-Encoding`). Case 7
-  checks it; if it fails, turn on decoding in the RCP configuration rather than keeping an encoded body.
-  [CN] 未验证的假设：RCP 会自行解压 gzip；用例 7 检查。
+- [EN] RCP decodes gzip bodies itself (`CylRcpEngine` then removes `Content-Encoding`): case 7 passed on an x86_64 emulator
+  (2026-12-24). If a system version stops decoding, turn decoding on in the RCP configuration.
+  [CN] RCP 会自行解压 gzip：用例 7 于 2026-12-24 在 x86_64 模拟器通过；若某系统版本不再解压，应在 RCP 配置中打开解压。
 
 ## Installing the two HARs / 安装两个 HAR
 

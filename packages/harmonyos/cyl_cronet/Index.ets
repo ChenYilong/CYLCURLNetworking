@@ -1,4 +1,4 @@
-// Unverified (new exports): written without DevEco Studio (2026-12-18).
+// The client exported here ran on an x86_64 emulator (2026-12-24); no real device.
 export { CylCronet, CylCronetOptions, CylCronetRequest, CylCronetResponse } from './src/main/ets/CylCronet';
 export { CylHeaders, CylHeadersBuilder } from './src/main/ets/CylHeaders';
 export { CylRequest, CylRequestBody, CylRequestBuilder } from './src/main/ets/CylRequest';

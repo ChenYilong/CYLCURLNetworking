@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** HarmonyOS `CylRcpEngine`: responses carry `message` and `protocol` (both were empty).
+  **[CN]** 鸿蒙 `CylRcpEngine`：响应带上 `message` 与 `protocol`（此前为空）。
 - **[EN]** Android and HarmonyOS libcurl: a login in the request URL is no longer lost on an absolute redirect to the same origin (curl 8.24.0).
   **[CN]** Android、鸿蒙 libcurl：同源的绝对地址重定向不再丢失请求 URL 里的账号密码（curl 8.24.0 的行为变化）。
 - **[EN]** iOS `CYLCurl`: a `.libcurl` `Session` no longer keeps using an HTTP/2 connection that died (every request ended with a timeout); a connection that resets its streams (errors 16, 92) is not reused; a request body stream with no bytes yet pauses its upload instead of blocking all transfers.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unverified: written without DevEco Studio (2026-12-18).
+# CI runs it on Linux (ci.yml); DevEco and the emulator are what run.sh needs.
 # Static checks of the HarmonyOS code on a computer without DevEco Studio (Linux or macOS): the ArkTS sources type-checked
 # as TypeScript against hand-written shims, an ArkTS rule grep, the Node-API bridge built against Node.js and this
 # computer's libcurl and run against server.py, JSON5 validity, shell syntax. Proves internal consistency only: the shims

@@ -169,8 +169,8 @@ class RcpExchange implements CylExchange {
       });
     });
     let headers: CylHeaders = builder.build();
-    // UNVERIFIED ASSUMPTION: RCP returns a gzip body already decoded, so the headers must not describe the encoded
-    // form (as on Android). Test case 7 (`/gzip`) checks it. If RCP does not decode, turn decoding on in the request
+    // RCP returns a gzip body already decoded (test case 7, `/gzip`, on an x86_64 emulator, 2026-12-24), so the headers
+    // must not describe the encoded form (as on Android). If a system version stops decoding, turn decoding on in the request
     // configuration instead of removing this line: removing the header from a still-encoded body hides the problem.
     if (headers.get('Content-Encoding') !== undefined) {
       headers = headers.newBuilder().removeAll('Content-Encoding').removeAll('Content-Length').build();
