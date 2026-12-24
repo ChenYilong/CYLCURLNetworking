@@ -143,21 +143,28 @@ void Close(const Connection &connection) {
     if (connection.multi != nullptr) curl_multi_cleanup(connection.multi);
 }
 
-// The percent-decoded part, left null when the URL has none; false when it cannot be decoded.
-bool UrlPart(const CURLU *url, CURLUPart part, CURLUcode none, char **out) {
-    const CURLUcode code = curl_url_get(url, part, out, CURLU_URLDECODE);
-    return code == CURLUE_OK || code == none;
+// Puts the percent-decoded part into *out, which stays null when the URL has none. False when it cannot be passed on: an
+// option is a C string, so a NUL cannot. CURLU_URLDECODE would refuse every control character.
+bool UrlPart(CURL *curl, const CURLU *url, CURLUPart part, CURLUcode none, char **out) {
+    char *raw = nullptr;
+    const CURLUcode code = curl_url_get(url, part, &raw, 0);
+    if (code != CURLUE_OK) return code == none;
+    int length = 0;
+    *out = curl_easy_unescape(curl, raw, 0, &length);
+    curl_free(raw);
+    return *out != nullptr && std::char_traits<char>::length(*out) == static_cast<size_t>(length);
 }
 
 // libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would lose it.
-// Given as options it goes on to the same origin, and only there. A login that cannot be decoded is left to the URL.
+// Given as options it goes on to the same origin, and only there. A login with %00 is left to the URL.
 void SetLogin(const Connection &connection, const std::string &url) {
     const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parts(curl_url(), &curl_url_cleanup);
     if (parts == nullptr || curl_url_set(parts.get(), CURLUPART_URL, url.c_str(), 0) != CURLUE_OK) return;
     char *user = nullptr;
     char *password = nullptr;
-    if (UrlPart(parts.get(), CURLUPART_USER, CURLUE_NO_USER, &user) &&
-        UrlPart(parts.get(), CURLUPART_PASSWORD, CURLUE_NO_PASSWORD, &password) && (user != nullptr || password != nullptr)) {
+    if (UrlPart(connection.easy, parts.get(), CURLUPART_USER, CURLUE_NO_USER, &user) &&
+        UrlPart(connection.easy, parts.get(), CURLUPART_PASSWORD, CURLUE_NO_PASSWORD, &password) &&
+        (user != nullptr || password != nullptr)) {
         curl_easy_setopt(connection.easy, CURLOPT_USERNAME, user != nullptr ? user : "");
         curl_easy_setopt(connection.easy, CURLOPT_PASSWORD, password != nullptr ? password : "");
     }
@@ -176,11 +183,13 @@ bool LocationHasLogin(std::string_view line) {
     if (line.size() <= kName.size() || strncasecmp(line.data(), kName.data(), kName.size()) != 0) return false;
     line.remove_prefix(kName.size());
     line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
-    if (const size_t scheme = line.find_first_of(":/?#"); scheme != std::string_view::npos && line[scheme] == ':') {
-        line.remove_prefix(scheme + 1);
-    }
-    if (line.size() < 2 || line[0] != '/' || line[1] != '/') return false;
-    line.remove_prefix(2);
+    const size_t scheme = line.find_first_of(":/?#");
+    const bool has_scheme = scheme != std::string_view::npos && line[scheme] == ':';
+    if (has_scheme) line.remove_prefix(scheme + 1);
+    // libcurl reads an authority after one to three slashes; without a scheme a single slash starts a path.
+    const size_t slashes = std::min(line.find_first_not_of('/'), line.size());
+    if (slashes < (has_scheme ? 1U : 2U) || slashes > 3) return false;
+    line.remove_prefix(slashes);
     const size_t end = line.find_first_of("@/?#\r\n"); // '@' first: the authority names a login.
     return end != std::string_view::npos && line[end] == '@';
 }

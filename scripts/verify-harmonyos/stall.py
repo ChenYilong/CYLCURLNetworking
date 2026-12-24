@@ -11,7 +11,7 @@ request sent again on a new connection), `probe:fresh:...` when not; a `/probe-l
 is read to its end first, so the client has sent all of it when the connection closes; a dropped `/probe-cut…` request is
 closed after its head, while the client is still sending the body (a reset in the middle of the send). <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
 answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
-<port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR). On the HTTP port `/login`
+<port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR), a later connection with 200. On the HTTP port `/login`
 redirects to `/auth` on the same origin, which answers with the Authorization header; `/login-away` redirects to it on
 another origin (localhost), `/login-other` to it with the login x:y. `/gzip-cut` sends a gzip body without its trailer.
 """
@@ -42,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path in ("/login", "/login-away", "/login-other"):
+        if self.path.startswith("/login"):
             self.redirect_to_auth()
             return
         if self.path in ("/auth", "/gzip-cut"):
@@ -71,7 +71,8 @@ class Handler(BaseHTTPRequestHandler):
     def redirect_to_auth(self):
         """An absolute redirect to /auth on this origin, on another one, or with a login of its own."""
         targets = {"/login": "http://127.0.0.1:%d/auth", "/login-away": "http://localhost:%d/auth",
-                   "/login-other": "http://x:y@127.0.0.1:%d/auth"}
+                   "/login-other": "http://x:y@127.0.0.1:%d/auth", "/login-one": "http:/x:y@127.0.0.1:%d/auth",
+                   "/login-three": "///x:y@127.0.0.1:%d/auth"}
         self.send_response(302)
         self.send_header("Location", targets[self.path] % (PORT + 1))
         self.send_header("Content-Length", "0")
@@ -189,11 +190,16 @@ def serve_http2(connection, reset, context):
         connection.close()
 
 
+def serve_goaway_once(connection, number, context):
+    """GOAWAY on the first connection; a later one is answered, so a request that is sent again would succeed."""
+    serve_http2(connection, None if number == 0 else False, context)
+
+
 def accept(listener, serve, *args):
     number = 0
     while True:
         connection, _ = listener.accept()
-        arguments = (connection, number, *args) if serve is serve_dying else (connection, *args)
+        arguments = (connection, number, *args) if serve in (serve_dying, serve_goaway_once) else (connection, *args)
         threading.Thread(target=serve, args=arguments, daemon=True).start()
         number += 1
 
@@ -215,7 +221,7 @@ if len(sys.argv) > 3:
     listen(PORT + 3, serve_http2, False, h2)
     listen(PORT + 4, serve_http2, True, h2)
     listen(PORT + 5, serve_http2, False, h2)
-    listen(PORT + 6, serve_http2, None, h2)
+    listen(PORT + 6, serve_goaway_once, h2)
 
 # Never accepted: the kernel completes the TCP handshake and nothing ever answers.
 silent = socket.socket()

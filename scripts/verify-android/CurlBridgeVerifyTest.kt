@@ -295,6 +295,8 @@ class CurlBridgeVerifyTest {
                     "/from" -> "http://127.0.0.1:$port/to"
                     "/away" -> "http://127.0.0.1:$away/to"
                     "/other" -> "http://x:y@127.0.0.1:$port/to"
+                    "/one" -> "http:/x:y@127.0.0.1:$port/to"
+                    "/three" -> "///x:y@127.0.0.1:$port/to"
                     else -> null
                 }
                 if (target == null) body(it.headers["Authorization"].orEmpty())
@@ -308,6 +310,9 @@ class CurlBridgeVerifyTest {
                 assertEquals("Basic dUB4OnA6cQ==", sent("u%40x:p%3Aq", "from")) // u@x and p:q
                 assertEquals("", sent("u:p", "away"))
                 assertEquals("Basic eDp5", sent("u:p", "other"))
+                assertEquals("Basic eDp5", sent("u:p", "one"))
+                assertEquals("Basic eDp5", sent("u:p", "three"))
+                assertEquals("Basic YQliOnA=", sent("a%09b:p", "from")) // a tab in the user name
                 val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization", "Token t").build()
                 assertEquals("Token t", client.newCall(own).execute().body.string())
             }
@@ -333,7 +338,6 @@ class CurlBridgeVerifyTest {
         val certificate = certificate()
         val context = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslContext()
         (context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { server ->
-            server.sslParameters = server.sslParameters.apply { applicationProtocols = arrayOf("h2") }
             server.soTimeout = 10_000
             val connections = AtomicInteger()
             val writer = thread {
@@ -341,13 +345,15 @@ class CurlBridgeVerifyTest {
                     while (true) {
                         val socket = server.accept() as SSLSocket
                         connections.incrementAndGet()
+                        // On each socket: Android does not pass the protocols of the server socket on to it.
+                        socket.sslParameters = socket.sslParameters.apply { applicationProtocols = arrayOf("h2") }
                         thread { runCatching { socket.use(::goaway) } }
                     }
                 }
             }
             val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 3000))
             val error = runCatching { client.get("https://localhost:${server.localPort}/") }.exceptionOrNull()
-            assertTrue("got ${error?.message}", error?.message.orEmpty().startsWith("curl error"))
+            assertTrue("got ${error?.message}", error?.message.orEmpty().startsWith("curl error 92"))
             assertEquals("the request was sent again", 1, connections.get())
             server.close()
             writer.join(5_000)

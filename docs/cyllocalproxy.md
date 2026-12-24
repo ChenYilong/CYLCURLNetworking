@@ -76,6 +76,6 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 | Android：AAR 构建并发布到 `Binaries/android/maven` | ✅ |
 | Android：WebView + `ProxyController` | ✅ Android 15 模拟器（WebView 124），2026-12-15；真机未验证 |
 | iOS：请求解析与映射表（`CYLProxyRequestHead`、`CYLProxyHostTable`），8 个 XCTest | ✅ 在 Linux 的 Swift 6.1.2 上通过 |
-| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `WKWebView` 请求通过（`URLSession` 经代理的用例已删除，`verify-ios` 不再覆盖）。前后台重建、真机未验证 |
+| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `WKWebView` 请求通过（`URLSession` 经代理的用例已删除，`verify-ios` 不再覆盖）。前后台重建、真机未验证。iOS 17.5 与 26.5 模拟器上经代理的 `WKWebView` 页面也通过（26.5 上偶发 WebKit 页面不 finish，有无代理都一样，故 iOS 26 的两个 WebKit 用例跳过，公网用例 `CYL_TEST_LIVE=1` 在 iOS 26 运行）；**没有在真机上测试**。 / On iOS 17.5 and 26.5 simulators a `WKWebView` page through the proxy passes too (on 26.5 WebKit sometimes never finishes a page, with and without the proxy, so the two WebKit cases are skipped on iOS 26 and the public-host case with `CYL_TEST_LIVE=1` runs there); **no real iPhone was tested**. |
 
 复现：`scripts/verify-ios/run.sh <模拟器 UDID>`、`scripts/verify-android/run.sh <emulator serial>`。仍需真机：WebSocket、带 body 的 POST、Cookie、前后台切换、HTTPDNS 映射更新。

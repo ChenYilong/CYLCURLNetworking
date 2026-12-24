@@ -1,4 +1,4 @@
-// Unverified: written from memory of @ohos/hypium, only the members the tests use.
+// Only the members the tests use. The same tests compile and run against @ohos/hypium in DevEco (2026-12-24).
 declare module '@ohos/hypium' {
   interface Assertion {
     assertEqual(expected: string | number | boolean | object | undefined): void;
