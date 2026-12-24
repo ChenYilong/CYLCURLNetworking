@@ -229,7 +229,8 @@ export class CylCall {
     if (this.canceled) throw new CylIOException('canceled', 'canceled');
     const { transport, clientId, options } = this.client.internals();
     let timer: unknown;
-    // Rejects on its own: a native side that cannot abort (iOS) must not delay the timeout.
+    // Rejects on its own: the native cancel is asynchronous and can take a moment (a transfer in DNS or connect), and it must
+    // not delay the timeout.
     const expired = new Promise<never>((_, reject) => {
       if (options.callTimeoutMs > 0) {
         timer = setTimeout(() => {

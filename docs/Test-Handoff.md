@@ -33,8 +33,8 @@ scripts/verify-harmonyos/host-check.sh                   # no DevEco: static che
 | Flutter iOS | `scripts/verify-flutter/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 同上 / same: libcurl 13/13，Cronet 通过 / passed |
 | Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | ✔ 模拟器，对本地服务器（域名校验关闭）；**未在手机上运行** / simulator against a local server (domain check off); **not run on a phone** |
 
-iOS 结果由 iOS 侧在本地叠加 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的库后得到。清单固定的版本没有该修复（libcurl 仍用 `CURLOPT_RESOLVE`），预计 libcurl 的 mapping isolation 用例会失败；PR #29 合并后再做最终固定。未运行：React Native 真实 reload、Flutter hot restart、真机 iPhone。
-The iOS side ran these with the library of PR #29 laid over locally. The pinned revision lacks that fix (libcurl still uses `CURLOPT_RESOLVE`), so the libcurl mapping isolation case is expected to fail without it; the final pin follows the merge of PR #29. Not run: a real React Native reload, a Flutter hot restart, a real iPhone.
+iOS 结果由 iOS 侧在本地叠加 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的库（`5c2d1ef`）后得到。PR #29 已合并（master `a28e5bf`），两个 iOS 清单现在固定在含该修复的提交上（libcurl 用 `CURLOPT_CONNECT_TO`）；合并后的代码没有重跑模拟器用例。未运行：React Native 真实 reload、Flutter hot restart、真机 iPhone。
+The iOS side ran these with the library of PR #29 (`5c2d1ef`) laid over locally. PR #29 is merged (master `a28e5bf`), and both iOS manifests now pin a commit that has the fix (libcurl uses `CURLOPT_CONNECT_TO`); the simulator cases were not rerun on the merged code. Not run: a real React Native reload, a Flutter hot restart, a real iPhone.
 
 ### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
 

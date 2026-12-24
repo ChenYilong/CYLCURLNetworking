@@ -267,7 +267,8 @@ class CylCall {
     if (_canceled) throw const CylIOException('canceled', 'canceled');
     final transport = _client._transport;
     Timer? timer;
-    // Fails on its own: a native side that cannot abort (iOS) must not delay the timeout.
+    // Fails on its own: the native cancel is asynchronous and can take a moment (a transfer in DNS or connect), and it must
+    // not delay the timeout.
     final expired = Completer<Never>();
     final timeout = _client.options.callTimeout;
     if (timeout > Duration.zero) {

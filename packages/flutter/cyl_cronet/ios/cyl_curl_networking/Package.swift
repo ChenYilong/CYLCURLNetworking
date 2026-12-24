@@ -7,7 +7,8 @@ import PackageDescription
 // runs `flutter build` or `flutter run`; nothing in the pub cache changes, so `flutter pub get` keeps it.
 // CylCronetPlugin.register registers the channel when the target is present (`#if canImport`). SwiftPM caches the
 // evaluated manifest: after you change the variable, run `flutter clean`.
-// The engines are not in release 0.3.0, so with the variable set the package comes from a commit of master.
+// The engines are not in release 0.3.0, so with the variable set the package comes from a pinned commit of master
+// (it has the engines, CYLBridgeClient and the host-mapping fix of PR #29).
 let engines = Context.environment["CYL_NETWORKING_ENGINES"]?.lowercased() ?? ""
 if !["", "libcurl", "cronet"].contains(engines) {
     fatalError("CYL_NETWORKING_ENGINES must be libcurl or cronet, not \(engines)")
