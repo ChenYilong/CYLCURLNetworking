@@ -4,7 +4,7 @@ On the HTTP port `/conn` answers with the client's port (one per connection), `/
 nothing, and every other request gets no answer. With a certificate and key as further arguments, <port + 2> is TLS:
 the first connection answers its first request and is closed at its second; later ones handshake 1.5 s late and
 answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
-answers its first request; to every further one <port + 3> says nothing and <port + 4> resets the stream.
+answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
 """
 import socket
 import ssl
@@ -132,6 +132,7 @@ if len(sys.argv) > 3:
     h2.set_alpn_protocols(["h2"])
     listen(PORT + 3, serve_http2, False, h2)
     listen(PORT + 4, serve_http2, True, h2)
+    listen(PORT + 5, serve_http2, False, h2)
 
 # Never accepted: the kernel completes the TCP handshake and nothing ever answers.
 silent = socket.socket()

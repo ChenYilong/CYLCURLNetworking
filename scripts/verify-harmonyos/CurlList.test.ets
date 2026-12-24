@@ -238,13 +238,14 @@ export default function curlListTest(): void {
     });
 
     // stall.py, HTTP/2: each connection answers its first request; to every further one 18450 says nothing and 18451
-    // resets the stream. The second call shows the reuse, the third needs a new connection.
+    // resets the stream. The second call shows the reuse, the third needs a new connection. The pool outlives a test, so
+    // each test has its own port (18452 is a second silent one): another test's connection would fail its first call.
     it('libcurl_call_after_a_silent_http2_connection_succeeds', 0, async (): Promise<void> => {
       await failsOnceOnHttp2(18450, false, 'curl error 28');
     });
 
     it('libcurl_call_after_a_canceled_call_on_a_silent_http2_connection_succeeds', 0, async (): Promise<void> => {
-      await failsOnceOnHttp2(18450, true, 'Canceled');
+      await failsOnceOnHttp2(18452, true, 'Canceled');
     });
 
     it('libcurl_call_after_a_reset_http2_stream_succeeds', 0, async (): Promise<void> => {
