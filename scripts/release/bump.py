@@ -40,6 +40,14 @@ RULES = [
      rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("packages/react-native/ios/Package.swift", rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj/project.pbxproj", rf"(minimumVersion = ){ANY}(;)"),
+    # The lock files that record the version of our own package: `flutter pub get --enforce-lockfile` and npm ci fail or
+    # complain when they differ from the manifest.
+    ("packages/flutter/cyl_cronet/example/pubspec.lock",
+     rf'(  cyl_curl_networking:\n    dependency: "direct main"\n    description:\n      path: "\.\."\n      relative: true\n    source: path\n    version: "){ANY}(")'),
+    ("packages/react-native/package-lock.json", rf'(?m)^(  "version": "){ANY}(")'),
+    ("packages/react-native/package-lock.json", rf'("packages": \{{\n    "": \{{\n      "name": "[^"]+",\n      "version": "){ANY}(")'),
+    ("packages/miniprogram/package-lock.json", rf'(?m)^(  "version": "){ANY}(")'),
+    ("packages/miniprogram/package-lock.json", rf'("packages": \{{\n    "": \{{\n      "name": "[^"]+",\n      "version": "){ANY}(")'),
 ]
 # In the skill and the documents, every pinned form of the version.
 PINS = [
