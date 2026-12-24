@@ -46,6 +46,14 @@ environment); the Central upload is still published by hand on the portal.
 gh workflow run publish-registries.yml -f tag=X.Y.Z
 ```
 
+发布前在最终提交上手动运行一次 CI：只有手动运行会在 x86_64 模拟器上跑 Android 的联网 HTTP/3 测试；把提交与结果记在任务日志里。
+Before each release run CI by hand on the final commit: only a manual run does the live HTTP/3 test of Android, on the
+x86_64 emulator. Record the commit and the result in the task log.
+
+```sh
+gh workflow run ci.yml --ref <branch>
+```
+
 ## 包名 / Package names
 
 按仓库所有者 2026-12-08 的统一命名规则：以仓库名的 kebab / snake 形式为基名；改回短名需所有者说明。
