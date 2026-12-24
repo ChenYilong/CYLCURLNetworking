@@ -21,14 +21,14 @@ The version must be at least `s.version` of `CYLTabBarController.podspec` on tha
 代码库、镜像库、两处的 skills 与 `.claude-plugin/plugin.json` 使用同一个版本号，只由 `run.sh prepare` 写入；镜像标签必须与之相同。
 The code repository, the mirror, the skills in both and `.claude-plugin/plugin.json` share one version, written only by `run.sh prepare`; a mirror tag must equal it.
 
-标签不能移动：出错就发下一个版本。pub.dev 与 npm 已发布 0.3.0；Maven Central 已上传、待在网站点 Publish；ohpm 尚未发布。
-A tag never moves; release a newer version instead. pub.dev and npm have 0.3.0; Maven Central has the upload, waiting for Publish on the portal; ohpm has nothing yet.
+标签不能移动：出错就发下一个版本。pub.dev、npm 与 Maven Central 目前提供 0.3.0；ohpm 尚未发布。1.101.2 先发 GitHub 发布，其余等负责人通知。
+A tag never moves; release a newer version instead. pub.dev, npm and Maven Central serve 0.3.0; ohpm has nothing yet. 1.101.2 goes to the GitHub release first, the rest when the owner says.
 
 发布前查看 curl 安全公告（https://curl.se/docs/security.html）：iOS 上移植的 Secure Transport 后端（`scripts/libcurl-sectransp.patch`）得不到 curl 的修复，公告涉及该后端或已打补丁的文件时，先在本仓库修复或在发布说明中写明。
 Before each release read the curl advisories (https://curl.se/docs/security.html): the ported Secure Transport backend of iOS (`scripts/libcurl-sectransp.patch`) gets no fixes from curl, so when an advisory touches that backend or a patched file, fix it here or say so in the release notes.
 
-下一版发布说明需写明：Swift 包要求 Swift tools 6.1（旧版工具链的使用者会受影响）。
-The next release notes must say that the Swift package now needs Swift tools 6.1, which breaks consumers on older tools.
+Swift 包要求 Swift tools 6.1（旧版工具链的使用者会受影响）：1.101.2 的发布说明已写明，之后的版本不必重复。
+The Swift package needs Swift tools 6.1, which breaks consumers on older tools: the 1.101.2 notes say so, later versions need not repeat it.
 
 ## 桥接的引擎 / Engines of the bridges
 

@@ -22,8 +22,8 @@ Groovy `settings.gradle`: `maven { url "https://raw.githubusercontent.com/ChenYi
 
 ```kotlin
 dependencies {
-    implementation("io.github.chenyilong:cyl-curl-networking-cronet:0.3.0")     // native requests; minSdk 24
-    implementation("io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0") // WebView HTTPDNS, see webview-proxy.md; minSdk 21
+    implementation("io.github.chenyilong:cyl-curl-networking-cronet:1.101.2")     // native requests; minSdk 24
+    implementation("io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2") // WebView HTTPDNS, see webview-proxy.md; minSdk 21
 }
 ```
 
@@ -58,21 +58,33 @@ CYLCronet.setHostMappings(mapOf("api.example.com" to "203.0.113.11"))   // build
 
 Each ABI adds roughly 4 to 8 MB of native code. Suggest an App Bundle or ABI splits, and only change the build if the user agrees.
 
-## OkHttp-style client: OkHttp, libcurl or Cronet (master branch only)
+## OkHttp-style client: OkHttp, libcurl or Cronet (release 1.101.2 and later)
 
-`CYLHttpClient` has OkHttp-like names (`Builder`, `newCall`, `execute`, `enqueue`, `cancel`) and a switchable engine. It is **not in any release**: it exists only as source on the `master` branch, and the Maven directory above has no artifacts for it. This is an exception to "integrate by version number". Do not write Maven coordinates or a version for these modules, including the ones shown in [Network-Engines-Android.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Network-Engines-Android.md). Tell the user they would be building unreleased source, and get their agreement first.
+`CYLHttpClient` has OkHttp-like names (`Builder`, `newCall`, `execute`, `enqueue`, `cancel`) and a switchable engine. It is in release 1.101.2 and later (0.3.0 and older do not have it). Use the release number, as for every other module.
+
+### From the Maven repository (same repository as above)
+
+```kotlin
+dependencies {
+    implementation("io.github.chenyilong:cyl-curl-networking:1.101.2")               // the client with the OkHttp engine
+    implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:1.101.2")   // optional: libcurl; minSdk 24
+    implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:1.101.2") // optional: Cronet; brings cyl-curl-networking-cronet
+}
+```
+
+The three artifacts are in `Binaries/android/maven` of the release, next to `cyl-curl-networking-cronet`. CI builds the Flutter Android bridge against the artifacts in `Binaries/android/maven` and the React Native Android bridge against the same modules published to mavenLocal in the job; this snippet itself was not run in a separate app.
 
 | Engine | Gradle project | Set up | HTTPDNS | Trusted CAs |
 | --- | --- | --- | --- | --- |
-| `CYLOkHttpEngine` (default) | `:cylnetworking` | none | the `Dns` of your own `OkHttpClient`: `CYLOkHttpEngine(okHttpClient)` | platform default (the engine sets no trust option) |
-| `CYLCurlEngine` | `:cylnetworking-curl` | none | `CYLCurlEngine(hostMappings = ...)` (not in a release yet; needs a later commit than the pinned one) | Android system CAs, or the PEM you pass |
+| `CYLOkHttpEngine` (default) | `:cylnetworking` / `cyl-curl-networking` | none | the `Dns` of your own `OkHttpClient`: `CYLOkHttpEngine(okHttpClient)` | platform default (the engine sets no trust option) |
+| `CYLCurlEngine` | `:cylnetworking-curl` | none | `CYLCurlEngine(hostMappings = ...)` (release 1.101.2 and later) | Android system CAs, or the PEM you pass |
 | `CYLCronetEngine` | `:cylnetworking-cronet` and `:cylcronet` | `CYLCronet.start(context, options)` first | `CYLCronetOptions.hostMappings` | platform default (the engine sets no trust option) |
 
-### Include the modules as Gradle subprojects
+### Or include the modules as Gradle subprojects (to build from source)
 
 These steps were built once in a separate app (AGP 8.13.2, Kotlin 2.2.0, JDK 17, Gradle 8.14.3; NDK 28.2 in place of the pinned 27.2), 2026-12-17. The app was not run, and not run again on 2026-12-24: no emulator was started on the Mac that day (load above 250), so the Android example stays unrun.
 
-1. Get a **full** checkout of the repository, for example as a git submodule at `CYLCURLNetworking/` (ask before adding one), checked out at an exact `master` commit, never a moving branch. The commit checked for these steps is `4135ac90ac1588adfa9f76ff8c928808e69ba032`. Copying `android/` alone is not enough: the curl module reads `Binaries/android/libcurl`.
+1. Get a **full** checkout of the repository, for example as a git submodule at `CYLCURLNetworking/` (ask before adding one), checked out at the tag `1.101.2` (never a moving branch). These steps were checked on commit `4135ac90ac1588adfa9f76ff8c928808e69ba032`, an earlier commit of the same code. Copying `android/` alone is not enough: the curl module reads `Binaries/android/libcurl`.
 2. In the app's `settings.gradle.kts`, keep the project paths exactly as below, because the modules depend on each other with `project(":...")`. Leave out the engines the app does not use.
 
 ```kotlin
@@ -149,7 +161,7 @@ val text = response.body.string()   // also response.code, response.protocol, re
 
 - `minSdk` 24 for all three engines.
 - libcurl ABIs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`.
-- libcurl HTTPDNS is on `master` only (not in a release yet): `CYLCurlEngine(hostMappings = mapOf("api.example.com" to "203.0.113.7"))`. It applies to every port and redirect, and keeps the host name for `Host`, SNI and the certificate check. `hostMappings`, `http3`, `readTimeoutMillis`, the `x86` library and connection reuse need a later commit than the pinned `4135ac90…` above: check out a `master` commit that has them.
+- libcurl HTTPDNS (release 1.101.2 and later): `CYLCurlEngine(hostMappings = mapOf("api.example.com" to "203.0.113.7"))`. It applies to every port and redirect, and keeps the host name for `Host`, SNI and the certificate check.
 - libcurl ignores the app's network security config and user-added CAs. It trusts the system CAs, or only the PEM given to `CYLCurlEngine(pemBytes)`. The CA list is passed for `https` URLs and, when redirects are followed, for `http` URLs too (an http to https redirect is verified).
 - libcurl speaks HTTP/1.1 and HTTP/2 (HTTP/3 opt-in with `CYLCurlEngine(http3 = true)`, falling back to HTTP/2 or 1.1) and reuses connections across requests of the same configuration: a pool of at most 8 idle handles, one idle for about 2 minutes is closed by the next request; a different CA, certificate check or host mapping never shares a connection.
 - Once connected, libcurl fails a transfer that sends and receives nothing for 60 s with `curl error 28`; change it with `CYLCurlEngine(readTimeoutMillis = …)`, 0 turns it off. Cronet has no connect timeout and no read timeout. No engine sets an overall timeout: set `callTimeout` (default: none).

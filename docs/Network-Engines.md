@@ -5,8 +5,8 @@
 Android: [Network-Engines-Android.md](Network-Engines-Android.md); HarmonyOS: [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md).
 
 ```swift
-.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")                       // libcurl
-.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master", traits: ["Cronet"])   // Cronet
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "1.101.2")                       // libcurl
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "1.101.2", traits: ["Cronet"])   // Cronet
 ```
 
 ```swift

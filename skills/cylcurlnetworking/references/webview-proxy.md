@@ -6,7 +6,7 @@ Full document: [cyllocalproxy.md](https://github.com/ChenYilong/CYLCURLNetworkin
 
 ## iOS 17+ (SPM product `CYLLocalProxy`)
 
-The product has no engine dependency: the `libcurl` / `Cronet` trait on `master` does not change it, and it does not read a `CYLNetworkEngine` configuration ([ios.md](ios.md)). A dependency on a `master` commit needs Swift tools 6.1.
+The product has no engine dependency: the `libcurl` / `Cronet` trait does not change it, and it does not read a `CYLNetworkEngine` configuration ([ios.md](ios.md)). Version 1.101.2 and later need Swift tools 6.1.
 
 ```swift
 import CYLLocalProxy
@@ -32,7 +32,7 @@ proxy.portDidChange = { _ in
 - Other API: `setHostAddresses([host: [ip]])` (several addresses, tried in order), `fallbackToSystemDNS` (default true), `connectTimeout` (10 s per address), `start(preferredPort:completion:)` (a taken port falls back to a free one), `port` (0 when stopped), `remove(from:)`.
 - `apply(to:)` does nothing while the port is 0, so call it after `start` has reported a port. `stop()` closes the listener only: it does not clear any data store, so call `remove(from:)` first, or the web views keep pointing at a dead port. `apply`/`remove` are available on iOS 17 and macOS 14.
 
-## Android (`io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0`)
+## Android (`io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`)
 
 ```kotlin
 val proxy = CYLLocalProxy()            // one instance for the process, for example in Application

@@ -75,11 +75,15 @@ jobs:
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # Where the Android bridges find the engines: published below, with the version the android/ modules declare.
-      ENGINES_VERSION: '0.3.0'
     steps:
       - uses: actions/checkout@v5
+      # The version of the engines the Android bridges ask for (cylEnginesVersion): the one the android/ modules declare, which
+      # a later step publishes to mavenLocal. Read from the module, so a release (run.sh prepare) cannot leave a stale literal.
+      - name: Version of the engines
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' android/cylnetworking/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no version in android/cylnetworking/build.gradle.kts: '$version'"; exit 1; }
+          echo "ENGINES_VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -131,7 +135,9 @@ jobs:
           npm ci --ignore-scripts >> ../npm.log
           npm install --ignore-scripts --no-audit ../cyl-curl-networking-react-native-*.tgz >> ../npm.log
           printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
-          sed -i 's|mavenCentral()|mavenLocal()\n        mavenCentral()|' android/build.gradle || true
+          # The engines of this job are in mavenLocal (published above); the module no longer adds mavenLocal() itself (run.sh
+          # prepare removes it), and the other repositories only have a released version (raw master serves 404, jitpack 401).
+          printf '\nallprojects { repositories { mavenLocal() } }\n' >> android/build.gradle
           (cd android && "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- ./gradlew --no-daemon :app:assembleDebug)
 
   android:
