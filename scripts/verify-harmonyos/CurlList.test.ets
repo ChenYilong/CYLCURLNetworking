@@ -302,6 +302,13 @@ export default function curlListTest(): void {
         running.push(client.newCall(silent));
         pending.push(end(running[i]));
       }
+      const wait = (millis: number): Promise<void> => new Promise<void>((resolve: () => void): void => {
+        setTimeout((): void => {
+          resolve();
+        }, millis);
+      });
+      // The server accepts 64 new connections slowly; a later call would look held back only for that reason.
+      await wait(5000);
       const canceled = client.newCall(quick);
       const canceledEnd = end(canceled);
       const timedOutEnd = end(client.newBuilder().callTimeout(500).build().newCall(quick));
@@ -315,6 +322,7 @@ export default function curlListTest(): void {
       }, 300);
       const first = await canceledEnd;
       const second = await timedOutEnd;
+      await wait(3000); // Far longer than a call that runs needs for this answer.
       const answeredEarly = answered;
       running[0].cancel();
       const third = await waiting;
