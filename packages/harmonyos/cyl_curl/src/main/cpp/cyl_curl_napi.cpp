@@ -83,6 +83,7 @@ struct Request {
     long connect_timeout_ms = 0;
     long read_timeout_ms = 0; // 0: no limit.
     bool follow_redirects = false;
+    bool http3 = false;
 };
 
 // Output, written by the worker thread.
@@ -466,6 +467,8 @@ void Perform(Call *call) {
     if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
+    // HTTP/3 with curl's own fallback to HTTP/2 or 1.1; a libcurl built without HTTP/3 refuses the option, and HTTP/2 stays.
+    if (request.http3) curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_3));
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
     if (request.follow_redirects) {
@@ -592,6 +595,8 @@ bool ReadRequest(napi_env env, napi_value args, Request *request) {
     }
     value = Property(env, args, "followRedirects");
     if (value != nullptr && napi_get_value_bool(env, value, &request->follow_redirects) != napi_ok) return false;
+    value = Property(env, args, "http3");
+    if (value != nullptr && napi_get_value_bool(env, value, &request->http3) != napi_ok) return false;
     return true;
 }
 

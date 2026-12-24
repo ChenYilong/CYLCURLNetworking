@@ -219,7 +219,7 @@ if [[ "${CYL_TEST_SLOW:-}" != 1 ]]; then
   echo "-- NOT RUN without CYL_TEST_SLOW=1 (no assertion ran): libcurl_handle_idle_for_two_minutes_is_closed"
 fi
 if [[ "${CYL_TEST_LIVE:-}" != 1 ]]; then
-  echo "-- NOT RUN without CYL_TEST_LIVE=1 (no assertion ran): libcurl_public_host_is_trusted_through_the_system_ca_file"
+  echo "-- NOT RUN without CYL_TEST_LIVE=1 (no assertion ran): libcurl_public_host_is_trusted_through_the_system_ca_file libcurl_http3_to_a_public_host"
 fi
 echo "-- server logs (count of each line) --"
 sort "$work"/server-*.log | uniq -c

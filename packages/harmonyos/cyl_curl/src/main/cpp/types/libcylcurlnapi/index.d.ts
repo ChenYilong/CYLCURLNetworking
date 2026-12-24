@@ -12,6 +12,8 @@ export interface CurlArgs {
   caPem?: string;
   /** `host::address:` lines for CURLOPT_CONNECT_TO (the mapped host on every port, also after redirects). */
   connectTo: string[];
+  /** HTTP/3 first, with curl's own fallback. */
+  http3?: boolean;
 }
 
 export interface CurlResult {

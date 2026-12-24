@@ -243,6 +243,21 @@ export default function curlListTest(): void {
       expect((await client.newCall(request).execute()).code).assertEqual(200);
     });
 
+    // Opt-in (CYL_TEST_LIVE=1): there is no local HTTP/3 server, so this asks a public host that has one.
+    it('libcurl_http3_to_a_public_host', 0, async (): Promise<void> => {
+      if (!LIVE) {
+        return;
+      }
+      const client = new CylHttpClientBuilder().engine(new CylCurlEngine({ http3: true })).build();
+      const request = new CylRequestBuilder().url('https://www.cloudflare.com/cdn-cgi/trace').build();
+      // The second request takes the pooled handle.
+      for (let i = 0; i < 2; i++) {
+        const response = await client.newCall(request).execute();
+        expect(response.protocol).assertEqual('h3');
+        expect(response.body.string().indexOf('http=http/3') >= 0).assertTrue();
+      }
+    });
+
     // The behaviour changes of curl 8.24.0 that reach this engine (it has no proxy setting for the fourth).
     it('libcurl_login_in_the_url_is_kept_over_a_redirect_to_the_same_origin', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
