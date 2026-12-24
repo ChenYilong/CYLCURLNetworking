@@ -81,6 +81,32 @@ final class CYLCurlRetryTests: XCTestCase {
         XCTAssertEqual(second.body, "probe:retried:\(streamed.count):\(sha256(streamed))", "the stream upload did not arrive whole on the new connection")
     }
 
+    /// [EN] Opt-in (env CYL_TEST_KNOWN_DEFECTS=1): the server drops the reused connection while the client is still sending
+    /// the body (a reset in the middle of the send, `/probe-cut`). Every upload must still arrive whole on a new connection.
+    /// This FAILS today, one upload in about ten: `NSURLErrorNetworkConnectionLost` (-1005, "Failed sending data to the
+    /// peer", curl 55), and libcurl does not send it again. When the cut comes after the whole body was sent
+    /// (`testUploadsArriveWholeAfterAReusedConnectionIsDropped`) the retry always works.
+    /// [CN] 选择性运行（CYL_TEST_KNOWN_DEFECTS=1）：客户端仍在发送请求体时，服务器丢弃复用连接（发送中途被复位）。
+    /// 每次上传仍应在新连接上完整到达。目前会失败，约十次上传一次：-1005（"Failed sending data to the peer"，curl 55），
+    /// libcurl 不再重发；请求体已全部发出后才被切断（上一个用例）时，重试总是成功。
+    func testUploadsArriveWholeWhenTheConnectionIsCutWhileTheBodyIsSent() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CYL_TEST_KNOWN_DEFECTS"] == "1",
+                          "fails today (a reset in the middle of the send is not retried): set CYL_TEST_KNOWN_DEFECTS=1")
+        let client = session(try configuration(mapped: "127.0.0.1"))
+        let id = UUID().uuidString
+        XCTAssertEqual(answer(probe("probe-cut-warm-\(id)"), client).status, 200)
+        let data = uploadBody(300_000)
+        for round in 0..<40 {
+            var post = probe("probe-cut-\(id)-\(round)")
+            post.httpMethod = "POST"
+            post.httpBody = data
+            let result = answer(post, client)
+            XCTAssertEqual(result.status, 200, "upload \(round): \(result.body)")
+            XCTAssertEqual(result.body, "probe:retried:\(data.count):\(sha256(data))", "upload \(round)")
+            if result.status != 200 { break }
+        }
+    }
+
     /// [EN] Opt-in (env CYL_TEST_SLOW=1, `TEST_RUNNER_CYL_TEST_SLOW` with xcodebuild; it takes about 70 s): a mapping to
     /// several addresses, a reused connection that the server holds for 65 s and then drops. libcurl connects again
     /// after the 60 s of a temporary DNS entry: the generated name of the mapping must still resolve (a permanent entry).
