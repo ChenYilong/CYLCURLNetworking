@@ -686,3 +686,12 @@
 - **Context:** branch `mac/open-items-2026-12-24` from `ChenYilong/open-items-2026-12-24` (135db1d); Windows owns `android/`, `packages/harmonyos/`, `Binaries/`; another Mac worker owns `ios/Sources`, `scripts/verify-ios`, and `docs/Network-Engines.md` except one paragraph.
 - **Prompt (summary) / 摘要:** P31-1 (android job tests and lints `:cyllocalproxy`, prints tests per module), then IOS-SKILLPIN, SECTRANSP-UPKEEP, NOTES-STALE, LOG-TODO, REL-NAMES, SONAR-LOCK, REL-DRY, CI-TSAN, CI-ARM64, HOS-MAC, SKILL-EXAMPLES; evidence in one comment on pull request 32.
 - **Status / 状态:** pushed; not scored (the owner scores). Left open on purpose: SONAR-LOCK (waits for #28), CI-ARM64 and CI-TSAN (owner decisions), the publish half of REL-DRY, the Xcode-project trait and the Android example run of SKILL-EXAMPLES.
+
+
+## DONE (2026-12-25): SKILL-EXAMPLES, iOS part: the engine trait in an Xcode app project (Orca task `task_9fceb2e0e6fd`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (PR 33) at 49702f5; the Android example of SKILL-EXAMPLES belongs to Windows.
+- **Prompt (summary) / 摘要:** in a scratch `.xcodeproj` with the released 1.101.2, find how the trait is written into `project.pbxproj`, build with the default traits and without libcurl, show the link result, and correct `references/ios.md`. / 在临时 `.xcodeproj` 中确认 trait 如何写入 `project.pbxproj`，分别构建默认与不含 libcurl 的应用，用链接结果证明，并更正 `references/ios.md`。
+- **Rubric:** 100 = both builds succeed with libcurl symbols present and absent; `ios.md` states the run, its date and what was not tried.
+- **Result / 结果:** `traits = (Cronet, );` links Cronet and no libcurl; no key links libcurl; `()` links neither. The Xcode window was not tried. / `traits = (Cronet, );` 只链接 Cronet；不写该键链接 libcurl；`()` 两者都不链接。未在 Xcode 窗口中尝试。
+- **Status / 状态:** not scored (the owner scores).
