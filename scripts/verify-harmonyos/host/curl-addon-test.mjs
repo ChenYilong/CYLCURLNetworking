@@ -1,4 +1,4 @@
-// Unverified: written without DevEco Studio (2026-12-18).
+// Run by host-check.sh, in CI on Linux.
 // Loads cylcurlnapi.node (cyl_curl_napi.cpp built against Node-API and this computer's libcurl) and calls
 // create / perform / cancel against scripts/verify-ios/server.py on two ports.
 // Usage: node curl-addon-test.mjs <addon> <ca.pem> <other-ca.pem> <port> <second port>

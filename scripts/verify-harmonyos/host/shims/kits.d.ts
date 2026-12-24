@@ -1,4 +1,4 @@
-// Unverified: written from memory of @kit.ArkTS and @kit.BasicServicesKit, only the members the code uses.
+// Only the members the code and tests use. The same sources compile against the real kits in DevEco (2026-12-24).
 declare module '@kit.ArkTS' {
   namespace util {
     class TextEncoder {
