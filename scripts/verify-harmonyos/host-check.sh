@@ -52,6 +52,8 @@ linkflags=""; [[ "$(uname -s)" = Darwin ]] && linkflags="-undefined dynamic_look
 # shellcheck disable=SC2046,SC2086  # curl-config and linkflags print several flags
 # -Wno-deprecated-declarations: Node 22+ marks napi_module_register deprecated, but OpenHarmony's Node-API registers modules
 # that way (cyl_curl_napi.cpp), so the host build keeps it and still fails on every other warning.
+# Which libcurl this is; with CYL_HOST_CURL_DIR set (scripts/host-curl.sh) it must be the pinned build.
+"$here/../host-curl-check.sh" || fail "the host libcurl"
 # Apple's curl-config prints unexpanded @...@ placeholders for the flags.
 cflags=$(curl-config --cflags); libs=$(curl-config --libs)
 case "$cflags $libs" in
@@ -63,6 +65,7 @@ esac
 if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declarations -I"$here/host" -I"$node_include" \
     "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp" $cflags $libs $linkflags \
     -o "$work/cylcurlnapi.$ext"; then
+  "$here/../host-curl-check.sh" "$work/cylcurlnapi.$ext" || fail "the libcurl the Node-API bridge loads"
   mkdir -p "$work/certs" && (cd "$work/certs" && bash "$repo/scripts/verify-ios/make-cert.sh" \
     && openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=other root" -keyout other.key -out other.pem 2>/dev/null)
   port=$((20000 + RANDOM % 20000))

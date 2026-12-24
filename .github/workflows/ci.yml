@@ -52,9 +52,18 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: HarmonyOS static checks and Node-API bridge on the host's libcurl (host-check.sh)
+      - name: Cache of the pinned curl
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/curl
+          key: host-curl-${{ runner.os }}-${{ hashFiles('scripts/host-curl.sh', 'scripts/build-libcurl-android.sh') }}
+      - name: Build the pinned curl for the host tests (host-curl.sh)
         run: |
-          sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+          sudo apt-get update && sudo apt-get install -y libssl-dev libnghttp2-dev
+          scripts/host-curl.sh "$RUNNER_TEMP/curl"
+      - name: HarmonyOS static checks and Node-API bridge on the pinned libcurl (host-check.sh)
+        run: |
+          export CYL_HOST_CURL_DIR="$RUNNER_TEMP/curl" PATH="$RUNNER_TEMP/curl/prefix/bin:$PATH" LD_LIBRARY_PATH="$RUNNER_TEMP/curl/prefix/lib"
           npm install -g --ignore-scripts typescript@5.9.3
           scripts/verify-harmonyos/host-check.sh
 
@@ -130,15 +139,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
-      - name: libcurl headers
-        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
-      - name: Unit tests of the client, the local proxy and the libcurl engine (JNI on the host's libcurl)
+      - name: Cache of the pinned curl
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/curl
+          key: host-curl-${{ runner.os }}-${{ hashFiles('scripts/host-curl.sh', 'scripts/build-libcurl-android.sh') }}
+      - name: Build the pinned curl for the host tests (host-curl.sh)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libssl-dev libnghttp2-dev
+          scripts/host-curl.sh "$RUNNER_TEMP/curl"
+      - name: Unit tests of the client, the local proxy and the libcurl engine (JNI on the pinned libcurl)
         env:
           GRADLE: gradle
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           (cd android && gradle --no-daemon :cylnetworking:testDebugUnitTest \
             :cyllocalproxy:testDebugUnitTest :cyllocalproxy:assembleRelease :cyllocalproxy:lintRelease)
+          export CYL_HOST_CURL_DIR="$RUNNER_TEMP/curl" PATH="$RUNNER_TEMP/curl/prefix/bin:$PATH" LD_LIBRARY_PATH="$RUNNER_TEMP/curl/prefix/lib"
           scripts/verify-android/curl-host.sh
       - name: Load the libraries of the emulator tests (on master, fills the Gradle cache for pull requests)
         if: github.event_name == 'push'
