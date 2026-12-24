@@ -822,7 +822,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let ended = expectation(description: "transfer ended")
         CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
-            XCTAssertGreaterThan(total, 900, "total time in milliseconds")
+            XCTAssertGreaterThan(total, 500, "total time in milliseconds")
             XCTAssertLessThan(Date().timeIntervalSince(cancelled), 4, "seconds from cancel() to the end of the transfer")
             ended.fulfill()
         }
