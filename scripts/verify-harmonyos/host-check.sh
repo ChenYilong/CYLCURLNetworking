@@ -30,7 +30,7 @@ cp -R "$repo/packages/harmonyos/cyl_curl/src/main/cpp/types" "$work/ts/native-ty
 cp "$here"/host/shims/*.d.ts "$work/ts/"
 # A default import of the real d.ts, as ArkTS does for `import curl from 'libcylcurlnapi.so'`.
 printf "import * as ns from './native-types/libcylcurlnapi/index';\nexport default ns;\nexport * from './native-types/libcylcurlnapi/index';\n" > "$work/ts/native-default.ts"
-printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\nexport const LIVE: boolean = false;\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
+printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\nexport const LIVE: boolean = false;\nexport const SLOW: boolean = false;\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
 cat > "$work/ts/tsconfig.json" <<'JSON'
 { "compilerOptions": { "strict": true, "noImplicitAny": true, "noEmit": true, "types": [], "target": "ES2020", "lib": ["ES2020"],
     "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": false, "noImplicitOverride": true,

@@ -6,7 +6,7 @@ import {
 } from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
-import { CA_PEM, LIVE, SERVER_IP } from './VerifyConfig';
+import { CA_PEM, LIVE, SERVER_IP, SLOW } from './VerifyConfig';
 
 // The message of the failure, or '' for a response, and how long it took.
 class Ended {
@@ -375,6 +375,28 @@ export default function curlListTest(): void {
       if (SERVER_IP === '127.0.0.1') {
         await uploadsOverCutConnections('10.0.2.2', 'direct');
       }
+    });
+
+    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.
+    // Two handles are needed: with one, curl itself closes the old connection when the handle is used again.
+    it('libcurl_handle_idle_for_two_minutes_is_closed', 0, async (): Promise<void> => {
+      if (!SLOW || SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(60000);
+      const get = async (path: string): Promise<string> =>
+        (await client.newCall(new CylRequestBuilder().url('http://127.0.0.1:18448/' + path).build()).execute()).body.string();
+      const wait = (millis: number): Promise<void> => new Promise<void>((resolve: () => void): void => {
+        setTimeout((): void => {
+          resolve();
+        }, millis);
+      });
+      const later = get('idle-slow');
+      await wait(1000);
+      expect(await get('idle-watched')).assertEqual('ok');
+      expect(await later).assertEqual('ok');
+      await wait(121000);
+      expect(await get('idle-closed')).assertEqual('closed');
     });
 
     // stall.py, HTTP/2: each connection answers its first request; to every further one 18450 says nothing and 18451

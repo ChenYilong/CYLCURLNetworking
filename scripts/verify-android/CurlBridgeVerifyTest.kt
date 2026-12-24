@@ -367,31 +367,50 @@ class CurlBridgeVerifyTest {
         assertEquals("Canceled", failure?.message)
     }
 
-    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when the next request goes
-    // to another server. Without that rule its connection would stay open, as curl only looks at it when it is taken again.
+    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.
+    // Two handles are needed: with one, curl itself closes the old connection when the handle is used again. The call to
+    // `other` ends last, so its handle is taken first.
     @Test
     fun aHandleIdleForTwoMinutesIsClosed() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("slow") == "1")
         val address = InetAddress.getByName("127.0.0.1")
-        ServerSocket(0, 8, address).use { idle ->
+        ServerSocket(0, 8, address).use { watched ->
             ServerSocket(0, 8, address).use { other ->
                 val closed = CountDownLatch(1)
-                thread { runCatching { idle.accept().use { answerAndWait(it, closed) } } }
-                thread { runCatching { other.accept().use { answerAndWait(it, CountDownLatch(1)) } } }
+                val received = CountDownLatch(1)
+                val answer = CountDownLatch(1)
+                thread { runCatching { watched.accept().use { answerAndWait(it, CountDownLatch(0), CountDownLatch(0), closed) } } }
+                thread {
+                    runCatching {
+                        while (true) {
+                            val socket = other.accept()
+                            thread { runCatching { socket.use { answerAndWait(it, received, answer, CountDownLatch(1)) } } }
+                        }
+                    }
+                }
                 val client = client(CYLCurlEngine())
-                assertEquals("ok", client.get("http://127.0.0.1:${idle.localPort}/").body.string())
+                val otherUrl = "http://127.0.0.1:${other.localPort}/"
+                var first = ""
+                val call = thread { first = client.get(otherUrl).body.string() }
+                assertTrue(received.await(5, TimeUnit.SECONDS))
+                assertEquals("ok", client.get("http://127.0.0.1:${watched.localPort}/").body.string())
+                answer.countDown()
+                call.join(5_000)
+                assertEquals("ok", first)
                 assertTrue("closed too early", !closed.await(121, TimeUnit.SECONDS))
-                assertEquals("ok", client.get("http://127.0.0.1:${other.localPort}/").body.string())
+                assertEquals("ok", client.get(otherUrl).body.string())
                 assertTrue("the idle connection was not closed", closed.await(5, TimeUnit.SECONDS))
             }
         }
     }
 
-    /** Answers one request, then counts [closed] down when the client closes the connection. */
-    private fun answerAndWait(socket: Socket, closed: CountDownLatch) {
+    /** Reads one request, answers it when [answer] allows, and counts [closed] down when the client closes. */
+    private fun answerAndWait(socket: Socket, received: CountDownLatch, answer: CountDownLatch, closed: CountDownLatch) {
         socket.soTimeout = 180_000
         val input = DataInputStream(socket.getInputStream())
         while (!input.readLine().isNullOrEmpty()) Unit
+        received.countDown()
+        answer.await(10, TimeUnit.SECONDS)
         socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
         runCatching { while (input.read() != -1) Unit }
         closed.countDown()

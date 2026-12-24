@@ -115,9 +115,9 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   （重定向后同样）的 handle 会被关闭。每个 handle 最多 64 个解析线程。
 - [EN] A response body or header block of 2 GiB or more fails the request.
   [CN] 响应体或响应头达到 2 GiB 时请求失败。
-- [EN] Not tested: closing a handle after 118 s idle, a response of 2 GiB, a failed `ArrayBuffer`, a DNS lookup that hangs
+- [EN] Not tested: a response of 2 GiB, a failed `ArrayBuffer`, a DNS lookup that hangs
   (also a handle closed during one). That a failed lookup closes the pooled connections is tested.
-  [CN] 未测试：空闲 118 秒后关闭 handle、2 GiB 响应、`ArrayBuffer` 创建失败、卡住的 DNS 查询（含查询中关闭 handle）。查询失败后关闭池中连接已有测试。
+  [CN] 未测试：2 GiB 响应、`ArrayBuffer` 创建失败、卡住的 DNS 查询（含查询中关闭 handle）。查询失败后关闭池中连接已有测试。
 - [EN] Each libcurl request runs on a thread of its own, not on the runtime's shared async-work pool, so slow requests do
   not delay other modules' async work. The engine sets no limit on how many run at once.
   [CN] 每个 libcurl 请求在自己的线程上执行，不占用运行时共享的异步线程池，慢请求不会拖慢其他模块的异步任务；引擎不限制并发数量。
