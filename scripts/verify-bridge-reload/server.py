@@ -4,11 +4,15 @@ For each engine the app boots twice. Boot 1 starts a 15 s call and restarts. Boo
 call (so it has call number 1 again), then a fast one, cancels the 30 s call after the old one would have ended, and
 restarts for the next engine. The server logs whether each slow response was read to its end or the client left.
 
-With --flutter it also runs `flutter run --machine` in that app folder and sends the hot restarts.
+It exits 0 only when, on every engine, the old request and the cancelled one of the new run were both dropped by the
+client, the app saw that cancel, and the fast call answered 200.
+
+With --flutter it also sends the hot restarts: stdin is the output of `flutter run --machine` (run.sh starts it), and
+stdout carries the commands back to it. The log goes to stderr.
 """
 import argparse
 import json
-import subprocess
+import os
 import sys
 import threading
 import time
@@ -20,16 +24,20 @@ boots = 0
 lock = threading.Lock()
 done = threading.Event()
 restart = threading.Event()
+slow_ends = {}  # tag -> True when read to the end, False when the client left
+reports = set()
+# run.sh writes this line when `flutter run` ends.
+FLUTTER_EXITED = "CYL-FLUTTER-EXITED"
 started = time.time()
 
 
 def log(text):
-    print(f"{time.time() - started:7.1f} {text}", flush=True)
+    print(f"{time.time() - started:7.1f} {text}", file=sys.stderr, flush=True)
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
-        pass
+        """Silent: log() writes what matters, and stdout belongs to flutter."""
 
     def reply(self, body):
         data = body.encode()
@@ -59,6 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             self.slow(query["tag"], int(query["s"]))
         elif url.path == "/report":
             log(f"APP {query.get('m')}")
+            reports.add(query.get("m"))
             self.reply("ok")
             if query.get("m") == "restart":
                 restart.set()
@@ -76,70 +85,92 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(1)
                 self.wfile.write(b".")
                 self.wfile.flush()
+            slow_ends[tag] = True
             log(f"SLOW {tag} READ TO THE END")
         except OSError:
+            slow_ends[tag] = False
             log(f"SLOW {tag} CLIENT LEFT after {sent} s")
         self.close_connection = True
 
 
-def drive_flutter(command, app, serial):
-    run = subprocess.Popen([command, "run", "--machine", "-d", serial], cwd=app, stdin=subprocess.PIPE,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+def flutter_event(line, app_id):
+    """One line of `flutter run --machine`: keeps the app id, logs errors and the answers to the restarts."""
+    if not line.startswith("[{"):
+        if "rror" in line or "BUILD" in line:
+            log(f"FLUTTER {line}")
+        return
+    event = json.loads(line)[0]
+    params = event.get("params", {})
+    if event.get("event") == "app.start":
+        app_id.append(params["appId"])
+    elif event.get("event") == "app.log" and params.get("error"):
+        log(f"FLUTTER {params.get('log')}")
+    elif "result" in event or "error" in event:
+        log(f"FLUTTER restart answered: {json.dumps(event)[:200]}")
+
+
+def send(method, **params):
+    print(json.dumps([{"id": 1, "method": method, "params": params}]), flush=True)
+
+
+def drive_flutter():
     app_id = []
 
     def read():
-        for line in run.stdout:
-            line = line.strip()
-            if line.startswith("[{"):
-                event = json.loads(line)[0]
-                params = event.get("params", {})
-                if event.get("event") == "app.start":
-                    app_id.append(params["appId"])
-                elif event.get("event") == "app.log" and params.get("error"):
-                    log(f"FLUTTER {params.get('log')}")
-                elif "result" in event or "error" in event:
-                    log(f"FLUTTER restart answered: {json.dumps(event)[:200]}")
-            elif "rror" in line or "BUILD" in line:
-                log(f"FLUTTER {line}")
-
-    def send(method, **params):
-        run.stdin.write(json.dumps([{"id": 1, "method": method, "params": params}]) + "\n")
-        run.stdin.flush()
+        for line in sys.stdin:
+            if line.strip() == FLUTTER_EXITED:
+                break
+            flutter_event(line.strip(), app_id)
+        if not done.is_set():
+            log("flutter run ended early")
+            done.set()
 
     threading.Thread(target=read, daemon=True).start()
-    while not done.is_set() and run.poll() is None:
+    while not done.is_set():
         if restart.wait(1) and app_id:
             restart.clear()
             send("app.restart", appId=app_id[0], fullRestart=True)
-    if app_id and run.poll() is None:
+    if app_id:
         send("app.stop", appId=app_id[0])
-        time.sleep(3)
-    run.kill()
-    if not done.is_set():
-        log(f"flutter run ended early, exit {run.poll()}")
-        done.set()
+
+
+def problems():
+    """What the run did not show; empty when both bridges dropped their calls and the new run worked."""
+    found = []
+    for engine in ENGINES:
+        for tag in (f"old-{engine}", f"new-{engine}"):
+            if tag not in slow_ends:
+                found.append(f"{tag}: the slow request never started or never ended")
+            elif slow_ends[tag]:
+                found.append(f"{tag}: the slow request was read to its end")
+        # A request that is not cancelled can also end because the app stops, so the app has to see the cancel.
+        if f"new-{engine} failed canceled" not in reports:
+            found.append(f"new-{engine}: the app did not see its cancel")
+        if f"fast-{engine} 200 fast-{engine}" not in reports:
+            found.append(f"fast-{engine}: the fast call is missing or not 200")
+    return found
 
 
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--port", type=int, default=18555)
     args.add_argument("--timeout", type=int, default=600)
-    args.add_argument("--flutter", help="app folder: run it and hot restart it")
-    args.add_argument("--flutter-command", default="flutter")
-    args.add_argument("--serial")
+    args.add_argument("--flutter", action="store_true", help="hot restart the app of `flutter run --machine`")
     options = args.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Timer(options.timeout, lambda: (log("TIMEOUT"), done.set())).start()
     if options.flutter:
-        drive_flutter(options.flutter_command, options.flutter, options.serial)
+        drive_flutter()
     done.wait()
-    time.sleep(2)
-    log(f"END boots={boots}")
-    sys.stdout.flush()
-    import os
-    os._exit(0 if boots > 2 * len(ENGINES) else 1)
+    time.sleep(3)
+    found = problems()
+    for problem in found:
+        log(f"FAIL {problem}")
+    log(f"END boots={boots} problems={len(found)}")
+    sys.stderr.flush()
+    os._exit(1 if found or boots <= 2 * len(ENGINES) else 0)
 
 
 if __name__ == "__main__":

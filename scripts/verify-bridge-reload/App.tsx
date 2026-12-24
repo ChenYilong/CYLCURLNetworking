@@ -33,11 +33,11 @@ async function run(show: (s: string) => void) {
   const client = createClient({ engine: engine as 'okhttp' | 'libcurl' | 'cronet' });
   const get = (path: string) => client.newCall({ url: `${BASE}${path}` });
   if (boot === '1') {
-    outcome(`old-${engine}`, get(`/slow?tag=old-${engine}&s=15`).execute());
+    void outcome(`old-${engine}`, get(`/slow?tag=old-${engine}&s=15`).execute());
     await sleep(3000);
   } else {
     const second = get(`/slow?tag=new-${engine}&s=30`); // the first call of this run: call number 1 again
-    outcome(`new-${engine}`, second.execute());
+    void outcome(`new-${engine}`, second.execute());
     const fast = await get(`/fast?tag=${engine}`).execute();
     await report(`fast-${engine} ${fast.code} ${fast.text()}`);
     await sleep(16000);
