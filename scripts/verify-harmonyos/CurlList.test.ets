@@ -240,6 +240,10 @@ export default function curlListTest(): void {
       expect(await sent('http://u%40x:p%3Aq@127.0.0.1:18448/login')).assertEqual('Basic dUB4OnA6cQ==');
       expect(await sent('http://u:p@127.0.0.1:18448/login-away')).assertEqual('');
       expect(await sent('http://u:p@127.0.0.1:18448/login-other')).assertEqual('Basic eDp5');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-one')).assertEqual('Basic eDp5');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-three')).assertEqual('Basic eDp5');
+      // A tab in the user name.
+      expect(await sent('http://a%09b:p@127.0.0.1:18448/login')).assertEqual('Basic YQliOnA=');
       const own = new CylRequestBuilder().url('http://u:p@127.0.0.1:18448/login').addHeader('Authorization', 'Token t').build();
       expect((await client.newCall(own).execute()).body.string()).assertEqual('Token t');
     });
@@ -262,7 +266,7 @@ export default function curlListTest(): void {
       const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 3000 });
       const client = new CylHttpClientBuilder().engine(engine).build();
       const ended = await end(client.newCall(new CylRequestBuilder().url('https://api.cyl.test:18453/').build()));
-      expect(ended.message.startsWith('curl error') ? '' : 'got: ' + ended.message).assertEqual('');
+      expect(ended.message.startsWith('curl error 92') ? '' : 'got: ' + ended.message).assertEqual('');
     });
 
     it('libcurl_mapping_key_with_a_capital_sigma_matches', 0, async (): Promise<void> => {
