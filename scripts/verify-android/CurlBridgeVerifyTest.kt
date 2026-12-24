@@ -338,7 +338,6 @@ class CurlBridgeVerifyTest {
         val certificate = certificate()
         val context = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslContext()
         (context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { server ->
-            server.sslParameters = server.sslParameters.apply { applicationProtocols = arrayOf("h2") }
             server.soTimeout = 10_000
             val connections = AtomicInteger()
             val writer = thread {
@@ -346,6 +345,8 @@ class CurlBridgeVerifyTest {
                     while (true) {
                         val socket = server.accept() as SSLSocket
                         connections.incrementAndGet()
+                        // On each socket: Android does not pass the protocols of the server socket on to it.
+                        socket.sslParameters = socket.sslParameters.apply { applicationProtocols = arrayOf("h2") }
                         thread { runCatching { socket.use(::goaway) } }
                     }
                 }
