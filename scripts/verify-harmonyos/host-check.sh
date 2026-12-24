@@ -16,6 +16,12 @@ failed=0
 step() { echo "== $1"; }
 fail() { echo "FAIL: $1"; failed=1; }
 
+step "0. The rule for sending an upload again, the same header in both bridges"
+cmp "$repo/android/cylnetworking-curl/src/main/cpp/cyl_resend.h" "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_resend.h" ||
+  fail "cyl_resend.h differs between the bridges"
+{ cc -Wall -Werror -I "$repo/packages/harmonyos/cyl_curl/src/main/cpp" "$here/host/resend_test.c" -o "$work/resend_test" &&
+  "$work/resend_test"; } || fail "resend rule"
+
 step "1. TypeScript type check (ets copied as ts)"
 mkdir -p "$work/ts"
 (cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -name '._*' -not -path '*/node_modules/*' -print0) |

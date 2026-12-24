@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **[EN]** Android and HarmonyOS libcurl: an upload whose reused connection is reset while the body is being sent is sent once more on a new one, when no byte of an answer came, no redirect was followed and the body was not sent to its end.
-  **[CN]** Android、鸿蒙 libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体没有发完。
+- **[EN]** Android and HarmonyOS libcurl: an upload whose reused connection is reset while the body is being sent is sent once more on a new one, when no byte of an answer came, no redirect was followed and more than 64 KiB of the body had still to be sent.
+  **[CN]** Android、鸿蒙 libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体还有 64 KiB 以上没有发出。
 - **[EN]** HarmonyOS libcurl: a request no longer holds a thread of the shared async-work pool; slow requests no longer delay other async work of the app.
   **[CN]** 鸿蒙 libcurl：请求不再占用共享异步线程池的线程，慢请求不再拖慢应用的其他异步任务。
 - **[EN]** iOS `CYLCurl`: the request that observers get can be sent again and still goes through CYLCurl; a request of a removed configuration is not reported to the default configuration's observer; a log handler may call the engine on the line "Try to update proxy config.".

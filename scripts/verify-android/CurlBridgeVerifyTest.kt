@@ -22,6 +22,7 @@ import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.DataInputStream
+import java.util.concurrent.CountDownLatch
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -364,6 +365,36 @@ class CurlBridgeVerifyTest {
         worker.join(20_000)
         assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
         assertEquals("Canceled", failure?.message)
+    }
+
+    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when the next request goes
+    // to another server. Without that rule its connection would stay open, as curl only looks at it when it is taken again.
+    @Test
+    fun aHandleIdleForTwoMinutesIsClosed() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("slow") == "1")
+        val address = InetAddress.getByName("127.0.0.1")
+        ServerSocket(0, 8, address).use { idle ->
+            ServerSocket(0, 8, address).use { other ->
+                val closed = CountDownLatch(1)
+                thread { runCatching { idle.accept().use { answerAndWait(it, closed) } } }
+                thread { runCatching { other.accept().use { answerAndWait(it, CountDownLatch(1)) } } }
+                val client = client(CYLCurlEngine())
+                assertEquals("ok", client.get("http://127.0.0.1:${idle.localPort}/").body.string())
+                assertTrue("closed too early", !closed.await(121, TimeUnit.SECONDS))
+                assertEquals("ok", client.get("http://127.0.0.1:${other.localPort}/").body.string())
+                assertTrue("the idle connection was not closed", closed.await(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** Answers one request, then counts [closed] down when the client closes the connection. */
+    private fun answerAndWait(socket: Socket, closed: CountDownLatch) {
+        socket.soTimeout = 180_000
+        val input = DataInputStream(socket.getInputStream())
+        while (!input.readLine().isNullOrEmpty()) Unit
+        socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
+        runCatching { while (input.read() != -1) Unit }
+        closed.countDown()
     }
 
     @Test

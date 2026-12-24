@@ -99,10 +99,10 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   [CN] libcurl：请求 URL 里的账号密码会发送，并在同源重定向后保留（跨源不带）。请求自带的 `Authorization` 头优先，`Location`
   里自带的账号密码也优先。
 - [EN] libcurl: an upload whose reused connection is reset while the body is being sent is sent once more on a new one, when
-  no byte of an answer came, no redirect was followed and the body was not sent to its end. libcurl itself sends a request
+  no byte of an answer came, no redirect was followed and more than 64 KiB of the body had still to be sent. libcurl itself sends a request
   again, a POST too, when a reused connection closes before any byte of an answer, also after the whole body arrived.
   [CN] libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体
-  没有发完。libcurl 本身在复用连接于收到任何响应字节前关闭时会重发请求（POST 也会），即使请求体已完整到达。
+  还有 64 KiB 以上没有发出。libcurl 本身在复用连接于收到任何响应字节前关闭时会重发请求（POST 也会），即使请求体已完整到达。
 - [EN] libcurl: a gzip answer that ends early and an HTTP/2 GOAWAY with an error code fail the request. The engine has no
   proxy setting and does not read the system proxy; libcurl itself still reads the process's `http_proxy`,
   `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
@@ -190,6 +190,6 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
 - [x] [EN] 2026-12-24, API 34 emulator started with a resolver that never answers (`-dns-server 10.255.255.1`,
   `CYL_TEST_DNS_HANG=1`): a `callTimeout` of 500 ms and `cancel()` each ended a request in its DNS lookup within 1.5 s.
   [CN] 2026-12-24 在解析器永不应答的 API 34 模拟器上：500 ms 的 `callTimeout` 与 `cancel()` 都在 1.5 秒内结束了处于 DNS 查询中的请求。
-- [ ] [EN] Untested bridge rules: closing a handle after 118 s idle, a response of 2 GiB, a failed Java allocation.
-  [CN] 未测试的桥接规则：空闲 118 秒后关闭 handle、2 GiB 响应、Java 内存分配失败。
+- [ ] [EN] Untested bridge rules: a response of 2 GiB, a failed Java allocation.
+  [CN] 未测试的桥接规则：2 GiB 响应、Java 内存分配失败。
 - [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。

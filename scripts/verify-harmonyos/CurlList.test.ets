@@ -54,6 +54,22 @@ async function failsOnceOnHttp2(port: number, cancel: boolean, failure: string):
   expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
 }
 
+const uploadsOverCutConnections = async (address: string, route: string): Promise<void> => {
+  const mappings: Record<string, string> = {};
+  mappings['proxy.cyl.test'] = address;
+  const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 8000 });
+  const client = new CylHttpClientBuilder().engine(engine).build();
+  const base = 'https://proxy.cyl.test:18449/';
+  await client.newCall(new CylRequestBuilder().url(base + 'probe-' + route).build()).execute();
+  const data = 'x'.repeat(4000000);
+  for (let round = 0; round < 40; round++) {
+    const upload = new CylRequestBuilder().url(base + 'probe-cut-' + route + '-' + round)
+      .post(CylRequestBody.create(data, 'text/plain')).build();
+    const answer = (await client.newCall(upload).execute()).body.string();
+    expect(answer).assertEqual('probe:retried:4000000:b125c9a74229a20076e418798b2067389b2150e389e5738e07fbf05afb4deef6');
+  }
+};
+
 export default function curlListTest(): void {
   engineTests('libcurl', (hostMappings: Record<string, string>, caPem: string | undefined): CylNetworkEngine => {
     return new CylCurlEngine({ hostMappings: hostMappings, caCertificatesPem: caPem });
@@ -345,23 +361,19 @@ export default function curlListTest(): void {
       expect((await client.newCall(request).execute()).body.string()).assertEqual('replaced');
     });
 
-    // After the test above, which must be the first on 18449. Another host name, so it takes none of that test's
-    // connections. 18449 drops each connection's second request, `/probe-cut` while its body is still being sent. curl
-    // reports a send error only in some rounds, so there are many.
+    // After the test above, which must be the first on 18449. Another host name, so these take none of that test's
+    // connections. 18449 drops each connection's second request, `/probe-cut…` while its body is still being sent. curl
+    // reports a send error only in some rounds, so there are many. Through `hdc rport` the reset may not arrive as one,
+    // so the second case connects to the computer the way the emulator does.
     it('libcurl_upload_cut_on_a_reused_connection_is_sent_again', 0, async (): Promise<void> => {
-      if (SERVER_IP !== '127.0.0.1') {
-        return;
+      if (SERVER_IP === '127.0.0.1') {
+        await uploadsOverCutConnections(SERVER_IP, 'forwarded');
       }
-      const mappings: Record<string, string> = {};
-      mappings['proxy.cyl.test'] = SERVER_IP;
-      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 8000 });
-      const client = new CylHttpClientBuilder().engine(engine).build();
-      await client.newCall(new CylRequestBuilder().url('https://proxy.cyl.test:18449/probe').build()).execute();
-      const upload = new CylRequestBuilder().url('https://proxy.cyl.test:18449/probe-cut')
-        .post(CylRequestBody.create('x'.repeat(4194304), 'text/plain')).build();
-      for (let round = 0; round < 40; round++) {
-        const answer = (await client.newCall(upload).execute()).body.string();
-        expect(answer).assertEqual('probe:retried:4194304:baa7a6d36ffa957552df230235c2d51d735f28d49c58a5f3438a3a973a25a37d');
+    });
+
+    it('libcurl_upload_cut_without_port_forwarding_is_sent_again', 0, async (): Promise<void> => {
+      if (SERVER_IP === '127.0.0.1') {
+        await uploadsOverCutConnections('10.0.2.2', 'direct');
       }
     });
 
