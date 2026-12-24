@@ -7,12 +7,12 @@
 ```sh
 scripts/release/run.sh prepare X.Y.Z        # 写版本号、生成 Android AAR / bump manifests, build the AARs
 # 写 CHANGELOG 的 "## X.Y.Z"，跑 verify 脚本，合并到 master / changelog, verify, merge
-# 更新 skills/cylcurlnetworking：版本里已有的部分不再写作未发布 / update the skill: what the release holds is no longer unreleased
+# 更新 skills/ 与 README.md：版本里已有的部分不再写作未发布 / update skills/ and README.md: what the release holds is no longer unreleased
 scripts/release/run.sh publish X.Y.Z --yes  # 打 tag、建 GitHub Release / tag and release
 ```
 
-`publish` 在 `skills/cylcurlnetworking` 仍含 "no release contains" 或 "unreleased" 时停止：先把该版本包含的引擎改写为已发布，并更新固定的提交。
-`publish` stops while `skills/cylcurlnetworking` still contains "no release contains" or "unreleased": first describe the
+`publish` 在 `skills/` 或 `README.md` 仍含 "no release contains"、"unreleased" 或 "not released" 时停止：先把该版本包含的引擎改写为已发布，并更新固定的提交。
+`publish` stops while `skills/` or `README.md` still contains "no release contains", "unreleased" or "not released": first describe the
 engines that the version holds as released, and update the pinned commit.
 
 版本号必须不低于 CYLTabBarController `master` 分支 `CYLTabBarController.podspec` 的 `s.version`（目前 1.101.2）；`run.sh` 和工作流会检查。
