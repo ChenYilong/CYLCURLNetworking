@@ -1,7 +1,8 @@
 #!/bin/bash
 # Verifies cylcronet, cyllocalproxy and the OkHttp, libcurl and Cronet engines on an Android emulator against a local TLS server.
 # Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
-# Env CYL_TEST_LIVE=1 also runs the tests that need a public host (HTTP/3).
+# Env CYL_TEST_LIVE=1 also runs the tests that need a public host (HTTP/3). CYL_TEST_DNS_HANG=1 runs the test of a lookup
+# that hangs, on an emulator started with a resolver that does not answer (-dns-server 10.255.255.1).
 #        ... scripts/verify-android/run.sh --compile-only   (no emulator: runs the unit tests, builds the instrumented tests)
 #        ... scripts/verify-android/run.sh --load-only      (no emulator, no test: compiles both kinds of tests and loads the libraries
 #             that the emulator run needs; used by load-dependencies.sh)
@@ -92,7 +93,8 @@ trap 'kill $server' EXIT
 status=0
 (cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2 \
-  -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}") > "$work/test.log" 2>&1 || status=$?
+  -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}" \
+  -Pandroid.testInstrumentationRunnerArguments.dnsHang="${CYL_TEST_DNS_HANG:-0}") > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
 grep -A15 " FAILED$" "$work/test.log" || true   # the exception under each failed test
 "$here/gradle-failure.sh" "$work/test.log" "$status"

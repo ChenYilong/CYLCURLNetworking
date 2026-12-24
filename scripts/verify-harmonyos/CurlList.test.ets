@@ -248,6 +248,20 @@ export default function curlListTest(): void {
       expect((await client.newCall(own).execute()).body.string()).assertEqual('Token t');
     });
 
+    it('libcurl_failed_lookup_closes_the_pooled_connections', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(5000);
+      const port = async (): Promise<string> =>
+        (await client.newCall(new CylRequestBuilder().url('http://127.0.0.1:18448/conn').build()).execute()).body.string();
+      const first = await port();
+      expect(await port()).assertEqual(first);
+      const failed = await end(client.newCall(new CylRequestBuilder().url('http://nope.cyl.invalid/').build()));
+      expect(failed.message.startsWith('curl error') ? '' : 'got: ' + failed.message).assertEqual('');
+      expect(await port() === first).assertFalse();
+    });
+
     it('libcurl_gzip_answer_without_its_end_fails', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
         return;

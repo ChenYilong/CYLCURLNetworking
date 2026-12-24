@@ -1,5 +1,6 @@
 package com.chenyilong.cylnetworking.curl
 
+import androidx.test.platform.app.InstrumentationRegistry
 import com.chenyilong.cylnetworking.CYLHttpClient
 import com.chenyilong.cylnetworking.CYLRequest
 import com.chenyilong.cylnetworking.CYLRequestBody
@@ -18,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.DataInputStream
 import java.io.File
@@ -317,6 +319,51 @@ class CurlBridgeVerifyTest {
                 assertEquals("Token t", client.newCall(own).execute().body.string())
             }
         }
+    }
+
+    @Test
+    fun aFailedLookupClosesThePooledConnections() {
+        answering { body(it.connectionIndex.toString()) }.use {
+            val client = client(CYLCurlEngine())
+            val url = "http://127.0.0.1:${it.port}/"
+            val first = client.get(url).body.string()
+            assertEquals(first, client.get(url).body.string())
+            try {
+                client.get("http://nope.cyl.invalid/")
+                fail("the name was resolved")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+            }
+            assertNotEquals(first, client.get(url).body.string())
+        }
+    }
+
+    /** Opt-in (CYL_TEST_DNS_HANG=1): needs a resolver that does not answer, `emulator -dns-server 10.255.255.1`. */
+    @Test
+    fun cancelAndCallTimeoutEndAHangingLookup() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dnsHang") == "1")
+        val control = thread(isDaemon = true) { runCatching { InetAddress.getByName("control.cyl.example") } }
+        control.join(3000)
+        assertTrue("the resolver answers, so this shows nothing", control.isAlive)
+        val timed = client(CYLCurlEngine()).newBuilder().callTimeout(500, TimeUnit.MILLISECONDS).build()
+        var started = System.nanoTime()
+        try {
+            timed.get("http://timeout.cyl.example/")
+            fail("the call timeout did not fire")
+        } catch (e: InterruptedIOException) {
+            assertEquals("timeout", e.message)
+        }
+        assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+        val call = client(CYLCurlEngine()).newCall(CYLRequest.Builder().url("http://cancel.cyl.example/").build())
+        var failure: Throwable? = null
+        val worker = thread { failure = runCatching { call.execute() }.exceptionOrNull() }
+        Thread.sleep(500) // the lookup is under way
+        assertTrue("the call ended before cancel: $failure", worker.isAlive)
+        started = System.nanoTime()
+        call.cancel()
+        worker.join(20_000)
+        assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+        assertEquals("Canceled", failure?.message)
     }
 
     @Test
