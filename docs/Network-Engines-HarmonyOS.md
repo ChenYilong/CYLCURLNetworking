@@ -16,8 +16,8 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 |:---|:---|:---|:---|
 | HAR / package | `cyl_cronet` / `cyl-curl-networking` | `cyl_curl` / `cyl-curl-networking-engine-curl` | not available / 不可用 |
 | Engine class / 引擎类 | `CylRcpEngine` | `CylCurlEngine` | none: there is no Cronet build for HarmonyOS ([cross-platform-feasibility.md](cross-platform-feasibility.md)) |
-| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0 through a Node-API module | |
-| Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
+| Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3, ngtcp2 through a Node-API module | |
+| Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2; HTTP/3 with `new CylCurlEngine({ http3: true })` | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
 | Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (an HTTPS request with it succeeded on an x86_64 emulator, 2026-12-24); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | a pool of libcurl handles that keeps connections (below) | |
@@ -156,7 +156,7 @@ have not been run against released files.
 ## libcurl binary / libcurl 二进制
 
 [EN] `scripts/build-libcurl-harmonyos.sh` builds `Binaries/harmonyos/libcurl/<abi>/libcylcurl.so` (`arm64-v8a`, `x86_64`)
-and the headers from the same curl, nghttp2 and OpenSSL as Android (curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0; only `http` and `https`), with the OpenHarmony NDK (zlib from its sysroot).
+and the headers from the same curl and libraries as Android (curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3 1.20.0, ngtcp2 1.27.0; only `http` and `https`), with the OpenHarmony NDK (zlib from its sysroot).
 OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in 3.5.11, which had no tag on 2026-12-24.
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
 committed binaries were built on Windows from a clean work dir (2026-12-24), with no local path recorded; licence texts are in
