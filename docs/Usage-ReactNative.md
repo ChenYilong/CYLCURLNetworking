@@ -28,8 +28,8 @@ console.log(r.status, r.bodyBase64);
 
 ## OkHttp 风格客户端 / OkHttp-style client
 
-与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。17 个 JS 测试通过，Android 和 iOS 均已在模拟器上跑通（iOS 的结果叠加了 PR #29 的库，见 [Test-Handoff.md](Test-Handoff.md)）；**未在真机 iPhone 上运行**。
-Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. 17 JS tests pass; Android ran on an emulator and iOS on a simulator (the iOS runs had the library of PR #29 laid over it, see [Test-Handoff.md](Test-Handoff.md)); **not run on a real iPhone.**
+与 Android `CYLHttpClient`、HarmonyOS `CylHttpClient` 同形，新增、不改 `CylCronet`。17 个 JS 测试通过，Android 和 iOS 均已在模拟器上跑通（iOS 的提交与数量见 [Test-Handoff.md](Test-Handoff.md)）；**未在真机 iPhone 上运行**。
+Same shape as Android `CYLHttpClient` and HarmonyOS `CylHttpClient`; additive, `CylCronet` is unchanged. 17 JS tests pass; Android ran on an emulator and iOS on a simulator (commit and counts of the iOS runs in [Test-Handoff.md](Test-Handoff.md)); **not run on a real iPhone.**
 
 ```ts
 import { createClient } from 'cyl-curl-networking-react-native';
@@ -51,4 +51,5 @@ await client.close();
 - iOS 客户端 / iOS clients: 每个客户端有自己的设置。响应带响应头、最终 URL 和原因短语；`protocol` 只有 libcurl 填写（`followRedirects=false` 返回的 3xx 也为空，且无 body）。`cancel()` 和 `callTimeoutMs` 会停止请求。 / Each client has its own settings. Responses carry the headers, the final URL and the reason phrase; `protocol` is filled on libcurl only (empty, like the body, on a 3xx returned with `followRedirects=false`). `cancel()` and `callTimeoutMs` stop the request.
 - iOS Cronet: 应用先调用 `CylCronet.start()`，否则 `not_started`；`followRedirects=false` 报 `unsupported`；`protocol` 为空；没有连接超时；`hostMappings` 按客户端生效。 / The app calls `CylCronet.start()` first (`not_started` otherwise); `followRedirects=false` fails with `unsupported`; `protocol` is empty; there is no connect timeout; `hostMappings` apply per client.
 - iOS libcurl: 客户端之间的主机映射互不影响，靠 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的修复（`CURLOPT_CONNECT_TO`），清单固定的版本已包含。 / Host mappings of one client do not reach another: the fix of PR #29 (`CURLOPT_CONNECT_TO`) does it, and the pinned revision has it.
+- iOS Cookie: 两个引擎都把 Cookie 存在 `HTTPCookieStorage.shared`，所以客户端之间、客户端与应用共用 Cookie（同 `CylCronet`）；Android 不保存。要隔离就自己在 `headers` 里发 `Cookie`。 / Both engines keep cookies in `HTTPCookieStorage.shared`, so clients and the app share them (as `CylCronet` does); Android keeps none. To keep them apart, send your own `Cookie` header. The verify scripts check the sharing (`cookies-shared`).
 - 主机映射规则与 Android、鸿蒙一致 / host-mapping rules equal Android and HarmonyOS (`checkHostMappings`).

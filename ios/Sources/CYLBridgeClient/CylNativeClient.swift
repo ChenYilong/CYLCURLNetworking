@@ -1,7 +1,8 @@
 // The native side of one CylHttpClient on iOS, shared by the React Native and Flutter bridges (packages/). It is not
 // library API: everything public here is `@_spi(CylBridge)`, so only `@_spi(CylBridge) import CYLBridgeClient` sees it.
 //
-// One client holds its own settings and nothing global changes:
+// One client holds its own settings and nothing global changes, except cookies: both engines keep them in
+// `HTTPCookieStorage.shared`, so clients and the app share them (as `CylCronet` does; Android keeps none).
 //  - libcurl: its own `URLSession`, made with `CYLNetworkEngine.current.install(into:configuration:)`. The host mappings,
 //    the redirect setting and the connect timeout belong to that session, so clients and the host app do not meet.
 //  - Cronet: `CYLCronet.request`. Cronet itself is started by the app (`CylCronet.start`), as on Android; a client never
