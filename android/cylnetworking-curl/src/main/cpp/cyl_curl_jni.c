@@ -475,6 +475,14 @@ static size_t cyl_header(const char *line, size_t size, size_t count, void *user
     return cyl_append(line, size, count, sink->headers);
 }
 
+// A server that resets a reused connection while the body is being sent ends libcurl 8.24.0 with CURLE_SEND_ERROR, which
+// it does not retry (only CURLE_RECV_ERROR). No byte of an answer and the body still in memory: it can be sent once more.
+static int cyl_upload_was_cut(CURL *curl, CURLcode code, size_t answered) {
+    long new_connections = 0;
+    return code == CURLE_SEND_ERROR && answered == 0 &&
+           curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0;
+}
+
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
@@ -595,6 +603,11 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_header);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
     CURLcode code = cyl_run(connection, handle, &received_headers, error, &keep);
+    if (cyl_upload_was_cut(curl, code, received_headers.size + received_body.size)) {
+        curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
+        error[0] = '\0';
+        code = cyl_run(connection, handle, &received_headers, error, &keep);
+    }
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");
     } else if (received_body.failed || received_headers.failed) {

@@ -405,6 +405,14 @@ CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, con
     return result;
 }
 
+// A server that resets a reused connection while the body is being sent ends libcurl 8.24.0 with CURLE_SEND_ERROR, which
+// it does not retry (only CURLE_RECV_ERROR). No byte of an answer and the body still in memory: it can be sent once more.
+bool UploadWasCut(CURL *curl, CURLcode code, size_t answered) {
+    long new_connections = 0;
+    return code == CURLE_SEND_ERROR && answered == 0 &&
+           curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0;
+}
+
 void Perform(Call *call) {
     const Request &request = call->request;
     Response &response = call->response;
@@ -474,9 +482,13 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
 
     bool keep = true;
-    if (const CURLcode code =
-            Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
-        code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
+    CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
+    if (UploadWasCut(curl, code, response.headers.size() + response.body.size())) {
+        curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
+        error.front() = '\0';
+        code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
+    }
+    if (        code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
         response.error = "curl error " + std::to_string(static_cast<int>(code)) + ": " +

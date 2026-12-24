@@ -367,6 +367,53 @@ class CurlBridgeVerifyTest {
     }
 
     @Test
+    fun anUploadCutOnAReusedConnectionIsSentAgain() {
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+            val connections = AtomicInteger()
+            val writer = thread {
+                runCatching {
+                    while (true) {
+                        val socket = server.accept()
+                        val first = connections.incrementAndGet() == 1
+                        thread { runCatching { socket.use { cutSecondUpload(it, first) } } }
+                    }
+                }
+            }
+            val client = client(CYLCurlEngine())
+            val url = "http://127.0.0.1:${server.localPort}/"
+            assertEquals("0", client.get(url).body.string())
+            val body = CYLRequestBody("text/plain", "x".repeat(8 shl 20).toByteArray())
+            val answer = client.newCall(CYLRequest.Builder().url(url).post(body).build()).execute().body.string()
+            assertEquals((8 shl 20).toString(), answer)
+            assertEquals(2, connections.get())
+            server.close()
+            writer.join(5_000)
+        }
+    }
+
+    /** Answers each request with the length of its body; the [first] connection is reset at its second request. */
+    private fun cutSecondUpload(socket: Socket, first: Boolean) {
+        socket.soTimeout = 10_000
+        val input = DataInputStream(socket.getInputStream().buffered())
+        var number = 0
+        while (true) {
+            var length = 0
+            while (true) {
+                val line = input.readLine() ?: return
+                if (line.isEmpty()) break
+                if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
+            }
+            if (first && ++number == 2) {
+                socket.setSoLinger(true, 0) // close sends a reset, with the body still on its way
+                return
+            }
+            input.readFully(ByteArray(length))
+            val answer = length.toString()
+            socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
+        }
+    }
+
+    @Test
     fun aGzipAnswerWithoutItsEndFails() {
         val whole = Buffer().also { sink -> GzipSink(sink).buffer().use { it.writeUtf8("x".repeat(1000)) } }.readByteArray()
         val cut = Buffer().write(whole, 0, whole.size - 8) // without the CRC and length trailer
