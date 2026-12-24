@@ -288,13 +288,30 @@ class CurlBridgeVerifyTest {
     @Test
     fun aLoginInTheUrlIsKeptOverARedirectToTheSameOrigin() {
         var port = 0
-        answering {
-            if (it.url.encodedPath == "/from") {
-                MockResponse.Builder().code(302).addHeader("Location", "http://127.0.0.1:$port/to").build()
-            } else body(it.headers["Authorization"].orEmpty())
-        }.use {
-            port = it.port
-            assertEquals("Basic dTpw", client(CYLCurlEngine()).get("http://u:p@127.0.0.1:$port/from").body.string())
+        var away = 0
+        answering { body(it.headers["Authorization"].orEmpty()) }.use { other ->
+            away = other.port
+            answering {
+                val target = when (it.url.encodedPath) {
+                    "/from" -> "http://127.0.0.1:$port/to"
+                    "/away" -> "http://127.0.0.1:$away/to"
+                    "/other" -> "http://x:y@127.0.0.1:$port/to"
+                    else -> null
+                }
+                if (target == null) body(it.headers["Authorization"].orEmpty())
+                else MockResponse.Builder().code(302).addHeader("Location", target).build()
+            }.use {
+                port = it.port
+                val client = client(CYLCurlEngine())
+                fun sent(login: String, path: String) = client.get("http://$login@127.0.0.1:$port/$path").body.string()
+                assertEquals("Basic dTpw", sent("u:p", "to"))
+                assertEquals("Basic dTpw", sent("u:p", "from"))
+                assertEquals("Basic dUB4OnA6cQ==", sent("u%40x:p%3Aq", "from")) // u@x and p:q
+                assertEquals("", sent("u:p", "away"))
+                assertEquals("Basic eDp5", sent("u:p", "other"))
+                val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization", "Token t").build()
+                assertEquals("Token t", client.newCall(own).execute().body.string())
+            }
         }
     }
 
