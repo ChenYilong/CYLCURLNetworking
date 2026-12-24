@@ -2,7 +2,7 @@
 
 > **Status / 状态：tested on an x86_64 emulator; arm64-v8a and real devices never ran. / 在 x86_64 模拟器上测试通过；arm64-v8a 与真机从未运行。**
 > [EN] 2026-12-24, DevEco Studio on Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 28/28 and
-> libcurl 27/27 with libcurl 8.24.0. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 27/27（libcurl 8.24.0）。
+> libcurl 27/27 with libcurl 8.24.0; later the same day, with `CYL_TEST_LIVE=1`, libcurl 40/40. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 27/27（libcurl 8.24.0）；同日稍后带 `CYL_TEST_LIVE=1`：libcurl 40/40。
 
 [EN] `CylHttpClient` is an OkHttp-style client (`CylHttpClientBuilder`, `newCall`, `execute`, `enqueue`, `cancel`) whose
 network engine can be switched: RCP (default) or libcurl. It matches the Android `CYLHttpClient`
@@ -19,7 +19,7 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 | Stack / 网络栈 | system Remote Communication Kit (`@kit.RemoteCommunicationKit`) | curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0 through a Node-API module | |
 | Protocols / 协议 | decided by RCP | HTTP/1.1, HTTP/2 | |
 | HTTPDNS | `CylRcpEngineOptions.hostMappings`: ports 443, 80 and the URL's port (a redirect to another explicit port uses system DNS) | `CylCurlEngineOptions.hostMappings`: every port and every redirect (`CURLOPT_CONNECT_TO`, as on Android) | |
-| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (found on an x86_64 emulator); user-installed CAs are never trusted, as on Android | |
+| Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (an HTTPS request with it succeeded on an x86_64 emulator, 2026-12-24); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | a pool of libcurl handles that keeps connections (below) | |
 | Read timeout / 读超时 | RCP's own | `CylCurlEngineOptions.readTimeoutMillis`, default 60 s, 0 off | |
 | Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |

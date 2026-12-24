@@ -9,7 +9,7 @@ import {
 export interface CylCurlEngineOptions {
   /** Host name to IP address (HTTPDNS) for every port and every redirect (`CURLOPT_CONNECT_TO`). */
   hostMappings?: Record<string, string>;
-  /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (found on an emulator). */
+  /** CA certificates to trust, in PEM (`CURLOPT_CAINFO_BLOB`). Absent: the system's CA file (ran on an emulator). */
   caCertificatesPem?: string;
   /**
    * The read timeout: once connected, a transfer that sends and receives nothing for this long fails with

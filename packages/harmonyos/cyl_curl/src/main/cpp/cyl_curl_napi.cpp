@@ -24,7 +24,7 @@
 
 namespace {
 
-// Used when the caller passes no CA certificates. The file was found on an x86_64 emulator (2026-12-24).
+// Used when the caller passes no CA certificates. A request with it succeeded on an x86_64 emulator (2026-12-24).
 const char *const kSystemCaFile = "/etc/ssl/certs/cacert.pem";
 
 struct Task {
