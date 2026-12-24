@@ -216,6 +216,36 @@ export default function curlListTest(): void {
       expect((await plainClient(5000).newCall(request).execute()).body.string()).assertEqual('identity');
     });
 
+    // The behaviour changes of curl 8.24.0 that reach this engine (it has no proxy setting for the fourth).
+    it('libcurl_login_in_the_url_is_kept_over_a_redirect_to_the_same_origin', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://u:p@127.0.0.1:18448/login').build();
+      expect((await plainClient(5000).newCall(request).execute()).body.string()).assertEqual('Basic dTpw');
+    });
+
+    it('libcurl_gzip_answer_without_its_end_fails', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/gzip-cut').build();
+      const ended = await end(plainClient(5000).newCall(request));
+      expect(ended.message.startsWith('curl error') ? '' : 'got: ' + ended.message).assertEqual('');
+    });
+
+    it('libcurl_goaway_with_an_error_fails_the_request', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const mappings: Record<string, string> = {};
+      mappings['api.cyl.test'] = SERVER_IP;
+      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 3000 });
+      const client = new CylHttpClientBuilder().engine(engine).build();
+      const ended = await end(client.newCall(new CylRequestBuilder().url('https://api.cyl.test:18453/').build()));
+      expect(ended.message.startsWith('curl error') ? '' : 'got: ' + ended.message).assertEqual('');
+    });
+
     it('libcurl_mapping_key_with_a_capital_sigma_matches', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
         return;

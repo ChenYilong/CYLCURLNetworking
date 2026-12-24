@@ -9,6 +9,9 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
+import okio.Buffer
+import okio.GzipSink
+import okio.buffer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
@@ -16,6 +19,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -24,6 +28,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 
@@ -276,6 +282,78 @@ class CurlBridgeVerifyTest {
             val request = CYLRequest.Builder().url("http://127.0.0.1:${it.port}/").header("Range", "bytes=0-1").build()
             assertEquals("identity", client(CYLCurlEngine()).newCall(request).execute().body.string())
         }
+    }
+
+    // The three behaviour changes of curl 8.24.0 that reach these engines (there is no proxy setting for the fourth).
+    @Test
+    fun aLoginInTheUrlIsKeptOverARedirectToTheSameOrigin() {
+        var port = 0
+        answering {
+            if (it.url.encodedPath == "/from") {
+                MockResponse.Builder().code(302).addHeader("Location", "http://127.0.0.1:$port/to").build()
+            } else body(it.headers["Authorization"].orEmpty())
+        }.use {
+            port = it.port
+            assertEquals("Basic dTpw", client(CYLCurlEngine()).get("http://u:p@127.0.0.1:$port/from").body.string())
+        }
+    }
+
+    @Test
+    fun aGzipAnswerWithoutItsEndFails() {
+        val whole = Buffer().also { sink -> GzipSink(sink).buffer().use { it.writeUtf8("x".repeat(1000)) } }.readByteArray()
+        val cut = Buffer().write(whole, 0, whole.size - 8) // without the CRC and length trailer
+        answering { MockResponse.Builder().addHeader("Content-Encoding", "gzip").body(cut.clone()).build() }.use {
+            try {
+                val text = client(CYLCurlEngine()).get("http://127.0.0.1:${it.port}/").body.string()
+                fail("a cut gzip answer gave ${text.length} characters")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+            }
+        }
+    }
+
+    @Test
+    fun aGoawayWithAnErrorFailsTheRequest() {
+        val certificate = certificate()
+        val context = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslContext()
+        (context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { server ->
+            server.sslParameters = server.sslParameters.apply { applicationProtocols = arrayOf("h2") }
+            server.soTimeout = 10_000
+            val connections = AtomicInteger()
+            val writer = thread {
+                runCatching {
+                    while (true) {
+                        val socket = server.accept() as SSLSocket
+                        connections.incrementAndGet()
+                        thread { runCatching { socket.use(::goaway) } }
+                    }
+                }
+            }
+            val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 3000))
+            val error = runCatching { client.get("https://localhost:${server.localPort}/") }.exceptionOrNull()
+            assertTrue("got ${error?.message}", error?.message.orEmpty().startsWith("curl error"))
+            assertEquals("the request was sent again", 1, connections.get())
+            server.close()
+            writer.join(5_000)
+        }
+    }
+
+    /** Reads up to the first HEADERS frame and answers with GOAWAY (last stream 0, INTERNAL_ERROR). */
+    private fun goaway(socket: SSLSocket) {
+        socket.soTimeout = 10_000
+        val input = DataInputStream(socket.inputStream)
+        val out = socket.outputStream
+        input.readFully(ByteArray(24)) // the client's preface
+        out.write(byteArrayOf(0, 0, 0, 4, 0, 0, 0, 0, 0)) // SETTINGS
+        while (true) {
+            val head = ByteArray(9).also(input::readFully)
+            val size = (head[0].toInt() and 0xff shl 16) or (head[1].toInt() and 0xff shl 8) or (head[2].toInt() and 0xff)
+            input.readFully(ByteArray(size))
+            if (head[3].toInt() == 1) break
+        }
+        out.write(byteArrayOf(0, 0, 8, 7, 0, 0, 0, 0, 0) + byteArrayOf(0, 0, 0, 0, 0, 0, 0, 2))
+        out.flush()
+        while (input.read() >= 0) Unit // until the client closes
     }
 
     private fun threads() = File("/proc/self/task").list().orEmpty().size

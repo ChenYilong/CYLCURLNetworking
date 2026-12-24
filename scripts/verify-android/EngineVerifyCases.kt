@@ -39,6 +39,10 @@ object EngineVerifyCases {
         assertEquals("hello gzip", gzip.body.string())
         assertNull(gzip.header("Content-Encoding"))
 
+        // A header line with an invalid name is skipped by every engine (the timeout ends a call that never completes).
+        val odd = get("/bad-header", client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()).execute()
+        assertEquals("1", odd.header("X-A"))
+
         val missing = get("/status404").execute()
         assertEquals(404, missing.code)
         assertFalse(missing.isSuccessful)
