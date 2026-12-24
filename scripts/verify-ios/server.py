@@ -1,6 +1,7 @@
 """Local TLS server for run.sh: answers `A:<request body length>` on 127.0.0.1, `B:...` on ::1, and logs SNIs."""
 import gzip
 import hashlib
+import select
 import socket
 import ssl
 import sys
@@ -14,6 +15,7 @@ BIND = sys.argv[5] if len(sys.argv) > 5 else "127.0.0.1"  # IPv4 address of serv
 
 
 COOKIE_PAGE = "/get-cookie"
+FIRST_ANSWERS = set()  # paths that answered `first` once; the reload checks ask for `/once` twice
 # Path prefix: status, headers and body of the answers that do not depend on the request.
 FIXED = {
     "/redirect": (302, [("Location", "/after-redirect-close")], b""),
@@ -66,9 +68,31 @@ class Handler(BaseHTTPRequestHandler):
         for prefix, (status, headers, body) in FIXED.items():
             if self.path.startswith(prefix):
                 return status, headers, default if body is None else body
+        if self.path.startswith("/once"):  # `first` for the first request of this path, `again` for every later one
+            seen = self.path in FIRST_ANSWERS
+            FIRST_ANSWERS.add(self.path)
+            return 200, [], (b"again" if seen else b"first")
+        if self.path.startswith("/slow-watch"):  # like /slow, and the log says whether the client hung up meanwhile
+            return 200, [], self.wait_for_hang_up()
         if self.path.startswith("/slow"):
             time.sleep(5)
         return 200, [], self.page(received) or default
+
+    def wait_for_hang_up(self):
+        """Waits up to 5 s for the client to close the connection; logs `slow-watch-gone` or `slow-watch-finished`."""
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if select.select([self.connection], [], [], 0.1)[0]:
+                try:
+                    gone = self.connection.recv(1) == b""
+                except OSError:
+                    gone = True
+                if gone:
+                    log(f"{self.name} slow-watch-gone")
+                    self.close_connection = True
+                    return b"gone"
+        log(f"{self.name} slow-watch-finished")
+        return b"finished"
 
     def page(self, received):
         """Bodies that depend on the request; None for every other path."""

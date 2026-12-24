@@ -254,6 +254,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private let shouldCancel = CYLCurlAtomicFlag(false)
     private var uploadProgressUpdateBlock: CYLCurlUploadProgressUpdateBlock?
     private var bodyPaused = false  // network thread only
+    private var idleLimit = 0                      // seconds, as given to libcurl
+    private var lastMoved = DispatchTime.now()     // network thread only: when body or answer bytes last moved
     private var timeoutMark: CYLCurlAtomicFlag?
     private var metricsObserverBlock: CYLCurlMetricsObserverBlock?
     private var resolveDomainTimeInterval: Double = -1
@@ -777,7 +779,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested },
                                          ownerTimedOut: { self.timeoutMark?.value == true },
-                                         pausedBody: { self.takePausedBody() }) { succeed, error, metrics in
+                                         bodyState: { self.bodyState }, resumeBody: { self.bodyPaused = false }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -1521,6 +1523,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 设置请求超时时间（空闲超时模式）：使用 LOW_SPEED_LIMIT + LOW_SPEED_TIME 模拟空闲超时
         let idleTimeout = idleTimeoutSeconds(for: (URLProtocol.property(forKey: kCYLCurlIdleTimeoutKey, in: frozenRequest) as? NSNumber)?.doubleValue
                                              ?? frozenRequest.timeoutInterval)
+        idleLimit = Int(idleTimeout)
         if idleTimeout > 0 {
             cylcurl_easy_setopt_long(easyHandle, CURLOPT_LOW_SPEED_LIMIT, 1)
             cylcurl_easy_setopt_long(easyHandle, CURLOPT_LOW_SPEED_TIME, idleTimeout)
@@ -1813,6 +1816,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // MARK: - libcurl callbacks
 
     fileprivate func didReceiveHeader(_ data: Data) {
+        lastMoved = .now()
         // Header bytes are mostly ASCII; a server that sends other bytes is read as Latin-1 instead of losing the line.
         guard var headerLine = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return }
         headerLine = headerLine.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2001,6 +2005,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     fileprivate func didReceiveBody(_ data: Data) {
+        lastMoved = .now()
         // 收集响应数据用于缓存（带内存上限保护）
         if shouldBufferBodyForCache {
             let count = UInt(data.count)
@@ -2068,6 +2073,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // `read` would block the network thread, and with it every transfer, until the stream has something.
         if !Self.canRead(inputStream) {
             bodyPaused = true
+            lastMoved = .now()
             return Int(CURL_READFUNC_PAUSE)
         }
 
@@ -2105,13 +2111,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         stream.hasBytesAvailable || [.atEnd, .closed, .error].contains(stream.streamStatus)
     }
 
-    /// For the network thread: see `CYLCurlRequest.pausedBody`.
-    private func takePausedBody() -> Bool? {
-        guard bodyPaused, let inputStream else { return nil }
+    /// For the network thread.
+    private var bodyState: CYLCurlBodyState {
+        guard bodyPaused, let inputStream else { return .flowing }
         // After a rewind the bytes of the copy can be sent whatever the stream has.
-        guard bodyPosition < bodyReplay.count || Self.canRead(inputStream) else { return false }
-        bodyPaused = false
-        return true
+        if bodyPosition < bodyReplay.count || Self.canRead(inputStream) { return .ready }
+        let silent = Double(DispatchTime.now().uptimeNanoseconds - lastMoved.uptimeNanoseconds) / 1e9
+        return idleLimit > 0 && silent >= Double(idleLimit) ? .expired : .waiting
     }
 
     /// [EN] libcurl rewinds the body (307/308 redirect, retry on a new connection): possible as far as it was kept.

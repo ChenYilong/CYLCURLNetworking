@@ -1,5 +1,6 @@
 // Behavior that changed with curl 8.24.0. Needs the servers of scripts/verify-ios/unit.sh.
 #if libcurl && !Cronet
+import CYLNetworkEngine
 import XCTest
 @testable import CYLCurl
 
@@ -142,6 +143,61 @@ final class CYLCurlUpgradeTests: XCTestCase {
         wait(for: [uploaded], timeout: 20)
         XCTAssertEqual(answer.0, 200)
         XCTAssertTrue(answer.1.contains("first-second"), answer.1)
+    }
+
+    /// A producer that writes without a break: the pause must never be forgotten.
+    func testAFastProducerNeverLeavesTheUploadPaused() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.httpVersion = .HTTP1 }
+        let block = [UInt8](repeating: 0x61, count: 4096)
+        let blocks = 256
+        for round in 1...12 {
+            var input: InputStream?
+            var output: OutputStream?
+            Stream.getBoundStreams(withBufferSize: 512, inputStream: &input, outputStream: &output)
+            let body = output!
+            body.open()
+            var request = URLRequest(url: Fixtures.httpbin("count"), timeoutInterval: 20)
+            request.httpMethod = "POST"
+            request.httpBodyStream = input
+            let done = expectation(description: "upload \(round)")
+            nonisolated(unsafe) var answer = (0, "")
+            let task = load(client, request, done) { answer = ($0, $1) }
+            Thread.detachNewThread {
+                for _ in 0..<blocks {
+                    var sent = 0
+                    while sent < block.count {
+                        let count = block.withUnsafeBytes { body.write($0.baseAddress!.assumingMemoryBound(to: UInt8.self) + sent, maxLength: block.count - sent) }
+                        if count <= 0 { return }
+                        sent += count
+                    }
+                }
+                body.close()
+            }
+            wait(for: [done], timeout: 30)
+            XCTAssertEqual(answer.1, String(blocks * block.count), "round \(round), status \(answer.0)")
+            if answer.0 != 200 {
+                task.cancel()
+                return
+            }
+        }
+    }
+
+    /// `data(for:)` times the request itself, and libcurl does not check the low speed while the upload is paused.
+    func testAPausedUploadStillHasAnIdleTimeout() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let upload = streamedUpload(to: Fixtures.httpbin("post"))
+        var request = upload.request
+        request.timeoutInterval = 3
+        let done = expectation(description: "data(for:)")
+        nonisolated(unsafe) var code = 0
+        CYLNetworkEngine.data(for: request) { _, _, error in
+            code = (error as NSError?)?.code ?? 0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+        XCTAssertEqual(code, NSURLErrorTimedOut)
+        upload.body.close()
     }
 
     func testACancelEndsAnUploadWhoseStreamHasNothing() throws {
