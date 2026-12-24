@@ -177,7 +177,8 @@ import UIKit
         } catch {
             if allowFallback && preferredPort != 0 {
                 startListener(preferredPort: 0, allowFallback: false)
-            } else {
+            } else if !pendingStarts.isEmpty {
+                // A failed restart keeps the old port, so the next one still reports a change.
                 currentPort = 0
                 finishStarts(0, error)
             }
