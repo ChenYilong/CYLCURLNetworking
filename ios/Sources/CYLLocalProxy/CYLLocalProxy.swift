@@ -63,7 +63,8 @@ import UIKit
     /// Called on the proxy's queue for each tunnel or request: host, port, the address used (nil on failure), error.
     public var connectionLogger: ((String, UInt16, String?, Error?) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.chenyilong.cyllocalproxy")
+    /// Internal so that a test can suspend it and order the calls made meanwhile.
+    let queue = DispatchQueue(label: "com.chenyilong.cyllocalproxy")
     private var listener: NWListener?
     private let portLock = NSLock()
     private var portValue: UInt16 = 0
@@ -73,6 +74,14 @@ import UIKit
         set { portLock.lock(); portValue = newValue; portLock.unlock() }
     }
     private var wantsRunning = false
+    // Everything below is used on `queue` only.
+    /// Cancelled listeners that have not reported `.cancelled` yet: until then their port is still taken.
+    private var retiring: [NWListener] = []
+    private var waitingForRelease: [() -> Void] = []
+    private static let releaseLimit: TimeInterval = 1
+    private var startScheduled = false
+    private var stopCount = 0
+    private var pendingStarts: [(UInt16, Error?) -> Void] = []
     private var foregroundObserver: NSObjectProtocol?
 
     /// The listening port, or 0 when stopped. Safe to read from any thread.
@@ -89,7 +98,9 @@ import UIKit
     }
 
     /// Starts listening on 127.0.0.1 and calls `completion` on the main queue with the port, or with an error.
-    /// `preferredPort` 0 lets the system choose; a taken preferred port falls back to a free one.
+    /// `preferredPort` 0 lets the system choose; a taken preferred port falls back to a free one. Right after `stop()`
+    /// the listener starts once the old one has released its port (at most 1 s later), so the same port can be taken
+    /// again. A `stop()` before the port is reported ends this start with `completion(0, NWError.posix(.ECANCELED))`.
     @objc public func start(preferredPort: UInt16 = 0, completion: @escaping (UInt16, Error?) -> Void) {
         queue.async {
             self.wantsRunning = true
@@ -99,7 +110,9 @@ import UIKit
                 DispatchQueue.main.async { completion(p, nil) }
                 return
             }
-            self.startListener(preferredPort: preferredPort, allowFallback: true, completion: completion)
+            // While a start is under way, a second call only waits for its result.
+            self.pendingStarts.append(completion)
+            if self.listener == nil, !self.startScheduled { self.scheduleStart(preferredPort: preferredPort) }
         }
     }
 
@@ -107,15 +120,54 @@ import UIKit
     @objc public func stop() {
         queue.async {
             self.wantsRunning = false
-            self.listener?.cancel()
-            self.listener = nil
+            self.stopCount += 1
+            self.startScheduled = false
+            self.retireListener()
             self.currentPort = 0
+            self.finishStarts(0, NWError.posix(.ECANCELED))
         }
     }
 
     // MARK: Listener
 
-    private func startListener(preferredPort: UInt16, allowFallback: Bool, completion: ((UInt16, Error?) -> Void)?) {
+    private func finishStarts(_ port: UInt16, _ error: Error?) {
+        let completions = pendingStarts
+        pendingStarts = []
+        guard !completions.isEmpty else { return }
+        DispatchQueue.main.async { completions.forEach { $0(port, error) } }
+    }
+
+    private func retireListener() {
+        guard let old = listener else { return }
+        listener = nil
+        retiring.append(old)
+        old.cancel()
+        queue.asyncAfter(deadline: .now() + Self.releaseLimit) { [weak self, weak old] in
+            if let old = old { self?.released(old) }
+        }
+    }
+
+    private func released(_ old: NWListener) {
+        retiring.removeAll { $0 === old }
+        guard retiring.isEmpty else { return }
+        let work = waitingForRelease
+        waitingForRelease = []
+        work.forEach { $0() }
+    }
+
+    /// Starts a listener once the cancelled ones have released their ports, unless `stop()` is called first.
+    private func scheduleStart(preferredPort: UInt16) {
+        startScheduled = true
+        let stops = stopCount
+        let start = { [weak self] in
+            guard let self = self, self.stopCount == stops else { return }
+            self.startScheduled = false
+            self.startListener(preferredPort: preferredPort, allowFallback: true)
+        }
+        if retiring.isEmpty { start() } else { waitingForRelease.append(start) }
+    }
+
+    private func startListener(preferredPort: UInt16, allowFallback: Bool) {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: preferredPort) ?? .any)
         parameters.allowLocalEndpointReuse = true
@@ -124,40 +176,38 @@ import UIKit
             listener = try NWListener(using: parameters)
         } catch {
             if allowFallback && preferredPort != 0 {
-                startListener(preferredPort: 0, allowFallback: false, completion: completion)
-            } else if let completion = completion {
-                DispatchQueue.main.async { completion(0, error) }
+                startListener(preferredPort: 0, allowFallback: false)
+            } else {
+                currentPort = 0
+                finishStarts(0, error)
             }
             return
         }
-        var reported = false
+        var wasReady = false
         listener.stateUpdateHandler = { [weak self, weak listener] state in
-            guard let self = self, let listener = listener, self.listener === listener else { return }
+            guard let self = self, let listener = listener else { return }
+            if case .cancelled = state { self.released(listener); return }
+            guard self.listener === listener else { return }
             switch state {
             case .ready:
+                wasReady = true
                 let old = self.currentPort
                 let p = listener.port?.rawValue ?? 0
                 self.currentPort = p
-                if !reported, let completion = completion {
-                    reported = true
-                    DispatchQueue.main.async { completion(p, nil) }
-                }
+                self.finishStarts(p, nil)
                 if old != 0, old != p, let change = self.portDidChange {
                     DispatchQueue.main.async { change(p) }
                 }
             case .failed(let error):
-                listener.cancel()
-                self.listener = nil
-                let previous = self.currentPort != 0 ? self.currentPort : preferredPort
-                if !reported, allowFallback, preferredPort != 0 {
-                    reported = true
-                    self.startListener(preferredPort: 0, allowFallback: false, completion: completion)
-                } else if !reported, let completion = completion {
-                    reported = true
-                    DispatchQueue.main.async { completion(0, error) }
+                self.retireListener()
+                if !wasReady, allowFallback, preferredPort != 0 {
+                    self.startListener(preferredPort: 0, allowFallback: false)
+                } else if !wasReady, !self.pendingStarts.isEmpty {
+                    self.currentPort = 0
+                    self.finishStarts(0, error)
                 } else if self.wantsRunning {
                     // Torn down while running (for example after a suspension): listen again, on the same port if possible.
-                    self.startListener(preferredPort: previous, allowFallback: true, completion: nil)
+                    self.scheduleStart(preferredPort: self.currentPort)
                 }
             default:
                 break
@@ -180,9 +230,10 @@ import UIKit
             self.queue.async {
                 guard self.wantsRunning else { return }
                 if let listener = self.listener, case .ready = listener.state { return }
-                self.listener?.cancel()
-                self.listener = nil
-                self.startListener(preferredPort: self.currentPort, allowFallback: true, completion: nil)
+                // A first start or a restart that is still under way reports its own port.
+                if self.startScheduled || (self.listener != nil && self.currentPort == 0) { return }
+                self.retireListener()
+                self.scheduleStart(preferredPort: self.currentPort)
             }
         }
         #endif
