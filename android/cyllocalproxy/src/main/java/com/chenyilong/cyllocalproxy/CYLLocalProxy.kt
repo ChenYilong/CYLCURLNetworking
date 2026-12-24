@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -129,8 +130,9 @@ class CYLLocalProxy {
     }
 
     /**
-     * Stops listening, and returns once the port is free again. Tunnels already open keep running until either side
-     * closes.
+     * Stops listening. Waits up to one second for the accept thread to release the port, so this call, also from the
+     * main thread, can block that long; after that a warning is logged and the port may still be taken. Tunnels already
+     * open keep running until either side closes.
      */
     @Synchronized
     fun stop() {
@@ -147,7 +149,9 @@ class CYLLocalProxy {
      */
     private fun awaitAcceptEnd() {
         try {
-            acceptEnded?.await(ACCEPT_END_MILLIS, TimeUnit.MILLISECONDS)
+            if (acceptEnded?.await(ACCEPT_END_MILLIS, TimeUnit.MILLISECONDS) == false) {
+                logWarning("the port may still be taken", TimeoutException("accept thread still running"))
+            }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         }
