@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS `CYLCurl`: a `.libcurl` `Session` no longer keeps using an HTTP/2 connection that died (every request ended with a timeout); a connection that resets its streams (errors 16, 92) is not reused; a request body stream with no bytes yet pauses its upload instead of blocking all transfers.
+  **[CN]** iOS `CYLCurl`：`.libcurl` `Session` 不再持续使用已经失效的 HTTP/2 连接（此前每个请求都超时）；重置流的连接（错误 16、92）不再复用；暂时没有数据的请求体流只暂停自己的上传，不再阻塞所有传输。
 - **[EN]** Android `CYLLocalProxy`: an exception or error on one connection closes that connection only. A socket closed before the second relay direction started crashed the app (`SocketException: Socket is closed`), and an exception from `resolver` or `listener` could too. A resolver that throws now counts as a failed lookup, and a listener that throws is logged while the connection goes on. A failed `accept()` is retried instead of leaving a proxy that hangs its clients, and after one direction of a tunnel ends the other is closed after 60 to 120 s of silence. 0.3.0 and earlier have these bugs.
   **[CN]** Android `CYLLocalProxy`：单个连接上的异常或错误只关闭该连接。此前若套接字在第二个转发方向启动前已关闭，应用会崩溃（`SocketException: Socket is closed`），`resolver`、`listener` 抛出异常也可能导致崩溃。现在 `resolver` 抛出异常按解析失败处理，`listener` 抛出异常只记日志、连接继续。`accept()` 失败会重试，不再留下让客户端挂起的代理；隧道一个方向结束后，另一方向静默 60 到 120 秒即关闭。0.3.0 及更早版本存在这些问题。
 - **[EN]** iOS `CYLLocalProxy`: an address with a non-ASCII digit (for example a full-width 4) from the app's resolver no longer ends the app; it is not taken as an IP address (also in 0.3.0).

@@ -45,6 +45,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         var task: URLSessionTask?          // under `lock`; nil again when the request has ended
         var timer: DispatchWorkItem?       // under `lock`; the one timer of the request
         var lastActivity = DispatchTime.now()  // under `lock`
+        var markTimedOut: (@Sendable () -> Void)?  // tells CYLCurl that the cancel to come is a timeout
         init(_ events: CYLExchangeEvents, idle: TimeInterval) {
             self.events = events
             self.idle = idle
@@ -124,6 +125,7 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
                 events.sent(totalSent, totalExpected)
                 if let state { self?.noteActivity(state) }
             }
+            state.markTimedOut = CYLCurlProtocol.timeoutMarkFor(mutable)
             mutable.timeoutInterval = 7 * 24 * 3600
             request = mutable as URLRequest
         }
@@ -186,8 +188,10 @@ final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Senda
         }
         removeLocked(task)
         lock.unlock()
-        state.events.finish(URLError(.timedOut))
+        // Cancelled before the caller hears of the timeout: the transfer is then ended before the next request starts.
+        state.markTimedOut?()
         task.cancel()
+        state.events.finish(URLError(.timedOut))
     }
 
     /// Takes the request out: nothing of it stays behind (the task, the timer). Call with `lock` held.

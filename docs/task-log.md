@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2026-12-24): iOS points of pull request 32
+
+- **Context:** branch `ChenYilong/open-items-2026-12-24` (draft pull request 32), Orca task `task_870977050293`. The points, with "to do" and "done when", are its description.
+- **Prompt (verbatim) / 原文:** "start now with the iOS points" (batch 1 IOS-DEADH2-SESSION, IOS-RESET, IOS-BODYSTREAM; batches 2 and 3 as listed there, then R32-RUN). "Each needs a test that is red without the fix."
+- **Prompt (中文):** 现在开始做 iOS 各点；每点需要一个不修复就失败的测试；分三批推送。
+- **Rubric:** 100 = every iOS point fixed with a failing and passing test, or left open with the reason, and R32-RUN on the final commit. 60 = batch 1.
+- **Status:** TODO. Batch 1 done: 157 tests, 156 passed, 1 skipped, 0 failed, also under Thread Sanitizer.
+
 ## TODO (2026-12-24): Android CYLLocalProxy crashes the app on a closed socket
 
 - **Context:** branch `ChenYilong/localproxy-socket-crash` from `master` (d614282). Orca task `task_b2719e709147`. Reported by a consumer of the proxy 0.1.0: `FATAL EXCEPTION` on thread `CYLLocalProxy-18`, `java.net.SocketException: Socket is closed`.
