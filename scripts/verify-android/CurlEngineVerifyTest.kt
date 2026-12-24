@@ -7,8 +7,11 @@ import com.chenyilong.cylnetworking.EngineVerifyCases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
 
 /** Run only through run.sh: the host runs the server on port 18443; the emulator reaches it at 10.0.2.2. */
 class CurlEngineVerifyTest {
@@ -30,6 +33,21 @@ class CurlEngineVerifyTest {
         val engine = CYLCurlEngine(testCa(), mapOf("api.cyl.test" to host))
         val response = client(engine).newCall(CYLRequest.Builder().url("https://api.cyl.test:18443/close").build()).execute()
         assertEquals("A:0", response.body.string())
+    }
+
+    /** Opt-in (CYL_TEST_LIVE=1): there is no local HTTP/3 server, so this asks a public host that has one. */
+    @Test
+    fun http3ToAPublicHost() {
+        assumeTrue("live hosts only with CYL_TEST_LIVE=1", InstrumentationRegistry.getArguments().getString("live") == "1")
+        val request = CYLRequest.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").build()
+        // IPv4 only: with an IPv6 address that leads nowhere (the emulator's) libcurl 8.24.0 settles on HTTP/2.
+        val host = "www.cloudflare.com"
+        val address = requireNotNull(InetAddress.getAllByName(host).first { it is Inet4Address }.hostAddress)
+        val client = client(CYLCurlEngine(hostMappings = mapOf(host to address), http3 = true))
+        // The second request takes the pooled handle. Both protocols are in the message of a failure.
+        val answers = List(2) { client.newCall(request).execute() }
+        assertEquals(listOf("h3", "h3"), answers.map { it.protocol })
+        answers.forEach { assertTrue(it.body.string().contains("http=http/3")) }
     }
 
     @Test

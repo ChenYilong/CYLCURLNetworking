@@ -31,6 +31,10 @@ object EngineVerifyCases {
         assertEquals(302, notFollowed.code)
         assertEquals("/after-redirect-close", notFollowed.header("Location"))
 
+        // A 307 keeps the method: /method answers with the one the server received.
+        val put = CYLRequest.Builder().url("$base/goto307?url=/method").put(CYLRequestBody(null, "abc".toByteArray())).build()
+        assertEquals("PUT", client.newCall(put).execute().body.string())
+
         val gzip = get("/gzip").execute()
         assertEquals("hello gzip", gzip.body.string())
         assertNull(gzip.header("Content-Encoding"))

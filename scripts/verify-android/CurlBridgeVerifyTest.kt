@@ -1,0 +1,468 @@
+package com.chenyilong.cylnetworking.curl
+
+import com.chenyilong.cylnetworking.CYLHttpClient
+import com.chenyilong.cylnetworking.CYLRequest
+import com.chenyilong.cylnetworking.CYLRequestBody
+import com.chenyilong.cylnetworking.CYLResponse
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLSocket
+import kotlin.concurrent.thread
+
+/**
+ * The shipped libcurl and the JNI bridge against servers inside the test process (loopback of the device):
+ * redirects, the pool of idle handles (connection reuse, another CA, another mapping) and the HTTP/3 fallback.
+ */
+class CurlBridgeVerifyTest {
+    private fun client(engine: CYLCurlEngine) = CYLHttpClient.Builder().engine(engine).build()
+
+    private fun CYLHttpClient.get(url: String): CYLResponse = newCall(CYLRequest.Builder().url(url).build()).execute()
+
+    private fun answering(address: String = "127.0.0.1", port: Int = 0, answer: (RecordedRequest) -> MockResponse) =
+        MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = answer(request)
+            }
+            start(InetAddress.getByName(address), port)
+        }
+
+    private fun body(text: String) = MockResponse.Builder().body(text).build()
+
+    private fun certificate() = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+
+    private fun https(certificate: HeldCertificate, server: MockWebServer) = server.apply {
+        useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
+    }
+
+    private fun pem(certificate: HeldCertificate) = certificate.certificatePem().toByteArray()
+
+    /** The method the redirect target receives. */
+    private fun methodAfter(status: Int, request: CYLRequest.Builder): String {
+        val server = answering { received ->
+            if (received.url.encodedPath == "/target") body(received.method)
+            else MockResponse.Builder().code(status).addHeader("Location", "/target").build()
+        }
+        server.use {
+            val url = "http://127.0.0.1:${it.port}/from"
+            return client(CYLCurlEngine()).newCall(request.url(url).build()).execute().body.string()
+        }
+    }
+
+    @Test
+    fun aDeleteWithoutABodyBecomesGetAfter303() = assertEquals("GET", methodAfter(303, CYLRequest.Builder().delete()))
+
+    @Test
+    fun aCustomMethodWithoutABodyBecomesGetAfter303() =
+        assertEquals("GET", methodAfter(303, CYLRequest.Builder().method("PURGE", null)))
+
+    @Test
+    fun aPutBecomesGetAfter303() =
+        assertEquals("GET", methodAfter(303, CYLRequest.Builder().put(CYLRequestBody(null, "abc".toByteArray()))))
+
+    @Test
+    fun aDeleteStaysDeleteAfter307() = assertEquals("DELETE", methodAfter(307, CYLRequest.Builder().delete()))
+
+    @Test
+    fun aNonAsciiHostMappingApplies() {
+        answering { body(it.headers["Host"].orEmpty()) }.use { server ->
+            val engine = CYLCurlEngine(hostMappings = mapOf("bücher.cyl.test" to "127.0.0.1"))
+            val answer = client(engine).get("http://bücher.cyl.test:${server.port}/").body.string()
+            assertEquals("xn--bcher-kva.cyl.test:${server.port}", answer)
+        }
+    }
+
+    @Test
+    fun twoRequestsUseOneConnection() {
+        val certificate = certificate()
+        https(certificate, answering { body("ok") }).use { server ->
+            val client = client(CYLCurlEngine(pem(certificate)))
+            val url = "https://localhost:${server.port}/"
+            assertEquals("ok", client.get(url).body.string())
+            assertEquals("ok", client.get(url).body.string())
+            val first = server.takeRequest()
+            val second = server.takeRequest()
+            assertEquals("the second request opened a new connection", first.connectionIndex, second.connectionIndex)
+            assertEquals(1, second.exchangeIndex)
+        }
+    }
+
+    @Test
+    fun anotherCaDoesNotReuseTheConnection() {
+        val certificate = certificate()
+        https(certificate, answering { body("ok") }).use { server ->
+            val url = "https://localhost:${server.port}/"
+            assertEquals("ok", client(CYLCurlEngine(pem(certificate))).get(url).body.string())
+            try {
+                client(CYLCurlEngine(pem(certificate()))).get(url)
+                fail("a connection made with another CA was reused")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 60"))
+            }
+        }
+    }
+
+    @Test
+    fun anotherMappingOfTheSameHostReachesItsOwnServer() {
+        answering("127.0.0.1") { body("one") }.use { one ->
+            answering("127.0.0.2", one.port) { body("two") }.use { _ ->
+                val url = "http://api.cyl.test:${one.port}/"
+                for ((address, expected) in listOf("127.0.0.1" to "one", "127.0.0.2" to "two", "127.0.0.1" to "one")) {
+                    val engine = CYLCurlEngine(hostMappings = mapOf("api.cyl.test" to address))
+                    assertEquals(expected, client(engine).get(url).body.string())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aSilentServerHitsTheReadTimeout() {
+        answering { MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).body("late").build() }.use { server ->
+            val started = System.nanoTime()
+            try {
+                client(CYLCurlEngine(readTimeoutMillis = 1000)).get("http://127.0.0.1:${server.port}/")
+                fail("the read timeout did not fire")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
+            }
+            assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 4)
+        }
+    }
+
+    // A listening socket that never answers: TCP connects, the TLS handshake never ends.
+    private fun silentServer() =
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 } // bounds accept()
+
+    private fun millisSince(started: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+
+    @Test
+    fun callTimeoutEndsAStalledTlsHandshake() {
+        silentServer().use { server ->
+            val certificate = certificate()
+            val client = client(CYLCurlEngine(pem(certificate))).newBuilder().callTimeout(300, TimeUnit.MILLISECONDS).build()
+            val started = System.nanoTime()
+            try {
+                client.get("https://127.0.0.1:${server.localPort}/")
+                fail("the call timeout did not fire")
+            } catch (e: InterruptedIOException) {
+                assertEquals("timeout", e.message)
+            }
+            assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+        }
+    }
+
+    @Test
+    fun cancelEndsAStalledTlsHandshake() {
+        silentServer().use { server ->
+            val certificate = certificate()
+            val call = client(CYLCurlEngine(pem(certificate)))
+                .newCall(CYLRequest.Builder().url("https://127.0.0.1:${server.localPort}/").build())
+            var failure: Throwable? = null
+            val worker = thread { failure = runCatching { call.execute() }.exceptionOrNull() }
+            server.accept().use { socket ->
+                socket.soTimeout = 10_000
+                socket.getInputStream().read() // the ClientHello: the handshake is under way
+                val started = System.nanoTime()
+                call.cancel()
+                worker.join(20_000)
+                assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+            }
+            assertEquals("Canceled", failure?.message)
+        }
+    }
+
+    /** Answers one request with [answer] and then stays silent, the connection open. */
+    private fun stallingServer(answer: String, test: (port: Int) -> Unit) {
+        silentServer().use { server ->
+            var accepted: Socket? = null
+            val writer = thread {
+                runCatching {
+                    accepted = server.accept().also {
+                        it.soTimeout = 10_000
+                        it.getInputStream().read(ByteArray(4096))
+                        it.getOutputStream().write(answer.toByteArray(Charsets.ISO_8859_1))
+                    }
+                }
+            }
+            try {
+                test(server.localPort)
+            } finally {
+                writer.join(5_000)
+                accepted?.close()
+            }
+        }
+    }
+
+    private fun assertReadTimeout(request: CYLRequest.Builder, port: Int) {
+        val started = System.nanoTime()
+        try {
+            client(CYLCurlEngine(readTimeoutMillis = 1000)).newCall(request.url("http://127.0.0.1:$port/").build()).execute()
+            fail("the read timeout did not fire")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
+        }
+        assertTrue("took ${millisSince(started)} ms", millisSince(started) < 2500)
+    }
+
+    @Test
+    fun readTimeoutAfterBodyDataIsOnTime() = stallingServer(
+        "HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n" + "x".repeat(1024),
+    ) { assertReadTimeout(CYLRequest.Builder(), it) }
+
+    @Test
+    fun readTimeoutOfAPostToASilentServerIsOnTime() = stallingServer("") {
+        assertReadTimeout(CYLRequest.Builder().post(CYLRequestBody(null, ByteArray(2048))), it)
+    }
+
+    @Test
+    fun nonAsciiHostsFollowOkHttp() {
+        answering { body(it.headers["Host"].orEmpty()) }.use { server ->
+            val engine = CYLCurlEngine(hostMappings = mapOf("fa\u00df.test" to "127.0.0.1"))
+            val answer = client(engine).get("http://\uff26\uff21\u00df\u3002TEST:${server.port}/").body.string()
+            assertEquals("xn--fa-hia.test:${server.port}", answer)
+        }
+    }
+
+    @Test
+    fun threeHostsInTurnKeepTheirConnections() {
+        val servers = List(3) { answering { body("ok") } }
+        try {
+            val client = client(CYLCurlEngine())
+            fun round() = servers.forEach {
+                assertEquals("ok", client.get("http://127.0.0.1:${it.port}/").body.string())
+                Thread.sleep(1_200) // curl's own limit of 2 connections spares those younger than 1 s
+            }
+            round()
+            round()
+            for (server in servers) {
+                val first = server.takeRequest()
+                val second = server.takeRequest()
+                assertEquals("a host lost its connection", first.connectionIndex, second.connectionIndex)
+            }
+        } finally {
+            servers.forEach { it.close() }
+        }
+    }
+
+    private fun threads() = File("/proc/self/task").list().orEmpty().size
+
+    /** 100 calls to [url] that each fail with curl error [code] must not leave a thread each behind. */
+    private fun assertNoThreadsLeft(url: String, code: Int) {
+        val client = client(CYLCurlEngine())
+        val before = threads()
+        repeat(100) {
+            try {
+                client.get(url)
+                fail("$url answered")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error $code"))
+            }
+        }
+        val after = threads()
+        assertTrue("$before threads before, $after after", after - before < 20)
+    }
+
+    @Test
+    fun refusedCallsLeaveNoThreads() {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        // curl answers "localhost" itself; this name it resolves on a thread.
+        assertNoThreadsLeft("http://ip6-localhost:$port/", 7)
+    }
+
+    @Test
+    fun failedLookupsLeaveNoThreads() = assertNoThreadsLeft("http://nowhere.cyl.invalid/", 6)
+
+    /**
+     * An HTTP/2 server whose connections each answer their first request and give [later] to every further one.
+     * The second call shows the reuse (it fails), the third succeeds on a new connection.
+     */
+    private fun failsOnceOnHttp2(later: MockResponse, failure: String, cancel: Boolean = false) {
+        val certificate = certificate()
+        val server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = if (request.exchangeIndex == 0) body("ok") else later
+            }
+            useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
+            start(InetAddress.getByName("127.0.0.1"), 0)
+        }
+        server.use {
+            val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 1000))
+            val request = CYLRequest.Builder().url("https://localhost:${it.port}/").build()
+            val first = client.newCall(request).execute()
+            assertEquals("h2", first.protocol)
+            assertEquals("ok", first.body.string())
+            val call = client.newCall(request)
+            val canceler = if (cancel) thread { Thread.sleep(300); call.cancel() } else null
+            val error = runCatching { call.execute() }.exceptionOrNull()
+            canceler?.join()
+            assertTrue("got ${error?.message}", error?.message.orEmpty().startsWith(failure))
+            assertEquals("ok", client.newCall(request).execute().body.string())
+        }
+    }
+
+    private fun silent() = MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).body("late").build()
+
+    @Test
+    fun aCallAfterASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "curl error 28")
+
+    @Test
+    fun aCallAfterACanceledCallOnASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "Canceled", cancel = true)
+
+    @Test
+    fun aCallAfterAResetHttp2StreamSucceeds() = failsOnceOnHttp2(
+        // While the body is written: over HTTP/2 the server takes the two "start" effects from Dispatcher.peek() only.
+        MockResponse.Builder().body("cut").onResponseBody(SocketEffect.CloseStream(2)).build(), // 2: INTERNAL_ERROR
+        "curl error 92",
+    )
+
+    @Test
+    fun theReadTimeoutStopsWhileADeadConnectionIsReplaced() {
+        val certificate = certificate()
+        val factory = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory()
+        silentServer().use { server ->
+            fun tls(socket: Socket) = (factory.createSocket(socket, "localhost", socket.port, true) as SSLSocket)
+                .apply { useClientMode = false }
+            fun readRequest(socket: Socket) {
+                val input = socket.getInputStream()
+                var end = 0
+                while (end < 4) {
+                    val byte = input.read()
+                    if (byte < 0) throw IOException("closed")
+                    end = if (byte.toChar() == "\r\n\r\n"[end]) end + 1 else if (byte == '\r'.code) 1 else 0
+                }
+            }
+            fun answer(socket: Socket) = socket.getOutputStream().run {
+                write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
+                flush()
+            }
+            val writer = thread {
+                runCatching {
+                    server.accept().use { plain ->
+                        plain.soTimeout = 10_000
+                        val first = tls(plain)
+                        readRequest(first)
+                        answer(first)
+                        readRequest(first) // the second request arrives on it, and the connection dies
+                    }
+                    server.accept().use { plain ->
+                        plain.soTimeout = 10_000
+                        Thread.sleep(1_500) // longer than the read timeout, before the TLS handshake
+                        val second = tls(plain)
+                        readRequest(second)
+                        answer(second)
+                    }
+                }
+            }
+            val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 1000))
+            val url = "https://localhost:${server.localPort}/"
+            assertEquals("ok", client.get(url).body.string())
+            assertEquals("ok", client.get(url).body.string())
+            writer.join(5_000)
+        }
+    }
+
+    @Test
+    fun rawBytesInARedirectEndAsAnIOException() = stallingServer(
+        "HTTP/1.1 302 Found\r\nLocation: http://\u00f0\u009f\u0098\u0080.test/\r\nContent-Length: 0\r\n\r\n",
+    ) { port ->
+        try {
+            client(CYLCurlEngine()).get("http://127.0.0.1:$port/")
+            fail("the redirect host does not exist")
+        } catch (e: IOException) {
+            assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+            assertTrue(e.message, e.message.orEmpty().all { it.code < 128 })
+        }
+    }
+
+    @Test
+    fun aBackslashInTheAuthorityIsRefused() {
+        for (url in listOf("http://trusted.test\\@127.0.0.1:1/", "http:///trusted.test\\@127.0.0.1:1/")) {
+            try {
+                client(CYLCurlEngine()).get(url)
+                fail("curl got a URL it reads differently")
+            } catch (e: IllegalArgumentException) {
+                assertNotEquals(-1, e.message.orEmpty().indexOf("invalid host"))
+            }
+        }
+    }
+
+    /** A body larger than the Java heap must end as OutOfMemoryError, not as an aborted process. */
+    @Test
+    fun aBodyLargerThanTheHeapThrows() {
+        val size = Runtime.getRuntime().maxMemory() + 16 * 1024 * 1024
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 10_000
+            val writer = thread {
+                runCatching {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 10_000
+                        socket.getInputStream().read(ByteArray(4096))
+                        val out = socket.getOutputStream()
+                        out.write("HTTP/1.1 200 OK\r\nContent-Length: $size\r\nConnection: close\r\n\r\n".toByteArray())
+                        val chunk = ByteArray(64 * 1024)
+                        var left = size
+                        while (left > 0) {
+                            val count = minOf(left, chunk.size.toLong()).toInt()
+                            out.write(chunk, 0, count)
+                            left -= count
+                        }
+                    }
+                }
+            }
+            try {
+                client(CYLCurlEngine()).get("http://127.0.0.1:${server.localPort}/")
+                fail("a body of $size bytes fitted into the heap")
+            } catch (e: OutOfMemoryError) {
+                // expected
+            }
+            writer.join(30_000)
+        }
+    }
+
+    @Test
+    fun http3FallsBackToHttp2() {
+        val certificate = certificate()
+        https(certificate, answering { body("ok") }).use { server ->
+            val client = client(CYLCurlEngine(pem(certificate), http3 = true))
+            repeat(2) {
+                val response = client.get("https://localhost:${server.port}/")
+                assertEquals("h2", response.protocol)
+                assertEquals("ok", response.body.string())
+            }
+        }
+    }
+
+    @Test
+    fun concurrentCallsGetTheirOwnAnswers() {
+        val certificate = certificate()
+        https(certificate, answering { body(it.url.encodedPath) }).use { server ->
+            val client = client(CYLCurlEngine(pem(certificate)))
+            val pool = Executors.newFixedThreadPool(16)
+            try {
+                val answers = (0 until 64).map { i ->
+                    pool.submit<String> { client.get("https://localhost:${server.port}/$i").body.string() }
+                }
+                answers.forEachIndexed { i, answer -> assertEquals("/$i", answer.get(60, TimeUnit.SECONDS)) }
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+    }
+}

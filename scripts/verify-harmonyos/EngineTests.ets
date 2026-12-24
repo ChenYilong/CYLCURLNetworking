@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 // Shared by RcpList.test.ets and CurlList.test.ets. The server is scripts/verify-ios/server.py on port 18443;
 // run.sh writes VerifyConfig.ets (SERVER_IP, CA_PEM) next to this file. No live third-party host, no fixed sleep:
 // the timing checks use the server's own /slow (5 s) and elapsed-time bounds.
@@ -30,7 +29,8 @@ class ResultCallback implements CylCallback {
 
   onFailure(call: CylCall, e: CylIOException): void {
     const outcome = new Outcome();
-    outcome.error = e;
+    // Only the message is read; assigning the subclass itself breaks arkts-no-structural-typing.
+    outcome.error = new Error(e.message);
     this.done(outcome);
   }
 
@@ -174,6 +174,28 @@ export function engineTests(engineName: string,
       expect(Date.now() - started < 4000).assertTrue();
     });
 
+    // More slow calls than the async-work pool runs at once: the last one is still queued when its timeout fires.
+    it(engineName + '_11b_call_timeout_of_a_queued_call', 0, async (): Promise<void> => {
+      const slow: CylCall[] = [];
+      const pending: Promise<Outcome>[] = [];
+      for (let i = 0; i < 100; i++) {
+        const call = client.newCall(get('/slow'));
+        slow.push(call);
+        pending.push(run(call));
+      }
+      const started = Date.now();
+      const outcome = await run(client.newBuilder().callTimeout(300).build().newCall(get('/slow')));
+      const waited = Date.now() - started;
+      slow.forEach((call: CylCall) => {
+        call.cancel();
+      });
+      for (let i = 0; i < pending.length; i++) {
+        await pending[i];
+      }
+      expect((outcome.error as Error).message).assertEqual('timeout');
+      expect(waited < 4000 ? 0 : waited).assertEqual(0);
+    });
+
     it(engineName + '_12_execute_twice', 0, async (): Promise<void> => {
       const call = client.newCall(get('/json'));
       await run(call);
@@ -199,9 +221,8 @@ export function engineTests(engineName: string,
       const outcome = await run(untrusted.newCall(get('/json')));
       expect(outcome.error === undefined).assertFalse();
       const message = (outcome.error as Error).message;
-      // curl error 60: the CA is not trusted. curl error 77: the system CA file (unverified path) does not exist.
-      expect(message.startsWith('rcp error') || message.startsWith('curl error 60') ||
-        message.startsWith('curl error 77')).assertTrue();
+      // curl error 60: the CA is not trusted. curl error 77 (no system CA file) is a failure: nothing was verified.
+      expect(message.startsWith('rcp error') || message.startsWith('curl error 60') ? '' : message).assertEqual('');
     });
 
     it(engineName + '_15_port_1_rejected', 0, async (): Promise<void> => {
@@ -269,6 +290,28 @@ export function requestBuilderTests(): void {
       expect(added.header('content-type')).assertEqual('text/plain');
       const own = new CylRequestBuilder().url(BASE).header('Content-Type', 'application/json').post(body).build();
       expect(own.header('Content-Type')).assertEqual('application/json');
+    });
+
+    it('new_builder_takes_the_content_type_of_the_new_body', 0, (): void => {
+      const first = new CylRequestBuilder().url(BASE).post(CylRequestBody.create('a', 'text/plain')).build();
+      expect(first.header('Content-Type')).assertEqual('text/plain');
+      const second = first.newBuilder().post(CylRequestBody.create('{}', 'application/json')).build();
+      expect(second.header('Content-Type')).assertEqual('application/json');
+      // a Content-Type the request set itself stays
+      const own = new CylRequestBuilder().url(BASE).header('Content-Type', 'text/csv')
+        .post(CylRequestBody.create('a', 'text/plain')).build();
+      const rebuilt = own.newBuilder().post(CylRequestBody.create('b', 'application/json')).build();
+      expect(rebuilt.header('Content-Type')).assertEqual('text/csv');
+      // and no body means no type from the old one
+      expect(first.newBuilder().get().build().header('Content-Type') === undefined).assertTrue();
+    });
+
+    it('start_rejects_a_bad_host_mapping', 0, (): void => {
+      const mappings: Record<string, string> = {};
+      mappings['a.test'] = '1.2.3.4:8443';
+      expect(throws((): void => {
+        CylCronet.start({ hostMappings: mappings });
+      })).assertTrue();
     });
 
     it('headers_are_case_insensitive_and_keep_repeats', 0, (): void => {

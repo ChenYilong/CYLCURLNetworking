@@ -1,56 +1,79 @@
 #!/usr/bin/env bash
-# Unverified: written without DevEco Studio (2026-12-18); never run (no OpenHarmony NDK on the machine that wrote it).
+# Builds with the DevEco NDK on macOS (2026-12-21, both ABIs); the library has not run on a device yet.
 # Build Binaries/harmonyos/libcurl (libcylcurl.so per ABI: curl with OpenSSL, nghttp2 and the OHOS sysroot's zlib, plus headers).
 # Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). Same curl, nghttp2 and OpenSSL as build-libcurl-android.sh.
 # Usage: OHOS_NDK_HOME=<.../sdk/default/openharmony/native> scripts/build-libcurl-harmonyos.sh <work dir>
 #        (needs cmake, make, perl; the work dir is emptied)
 set -euo pipefail
+# OpenSSL records the compiler flags it is given, with any path in them.
+unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS
 
-CURL_REF=400fffa90f30c7a2dc762fa33009d24851bd2016     # curl 8.17.0
-NGHTTP2_REF=526ff38e0249acbcc4d0e8958c12cdeae9960cfe
-OPENSSL_REF=45e844fa2a14ec92d146bd8f5778ac130b6625fb  # openssl-3.5.9 (LTS)
+CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe     # curl 8.24.0 (tag curl-8_24_0)
+NGHTTP2_REF=80dcb8140af050fac91a7e6af4fc6dd013404bd1  # nghttp2 1.71.0
+OPENSSL_REF=938b2b47eb2a7c2d12fd0f23aa14b560249883ca  # openssl-3.5.10 (LTS)
 ABIS="arm64-v8a x86_64"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -eq 1 ] || { echo "usage: $0 <work dir>" >&2; exit 2; }
+[[ $# -eq 1 ]] || { echo "usage: $0 <work dir>" >&2; exit 2; }
 ndk="${OHOS_NDK_HOME:?set OHOS_NDK_HOME}"
-[ -f "$ndk/build/cmake/ohos.toolchain.cmake" ] || { echo "no ohos.toolchain.cmake in $ndk/build/cmake" >&2; exit 2; }
+[[ -f "$ndk/build/cmake/ohos.toolchain.cmake" ]] || { echo "no ohos.toolchain.cmake in $ndk/build/cmake" >&2; exit 2; }
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
+work_logical="$(cd "$1" && pwd)" # the same folder through a symlink, for example /tmp for /private/tmp on macOS
 rm -rf "$work/curl" "$work/nghttp2" "$work/openssl" "$work"/openssl-* "$work/out"
 llvm="$ndk/llvm/bin"
-jobs=$(getconf _NPROCESSORS_ONLN)
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
+# The compiler records paths as it is given them: on Windows (Git Bash) that is C:/..., not /c/...
+work_native=$work ndk_native=$ndk
+if command -v cygpath > /dev/null; then work_native=$(cygpath -m "$work") ndk_native=$(cygpath -m "$ndk"); fi
 
-[ -f "$ndk/sysroot/usr/include/zlib.h" ] || { echo "zlib.h is missing from the OHOS sysroot ($ndk/sysroot)" >&2; exit 1; }
+[[ -f "$ndk/sysroot/usr/include/zlib.h" ]] || { echo "zlib.h is missing from the OHOS sysroot ($ndk/sysroot)" >&2; exit 1; }
 
 fetch() { # <name> <url> <commit>
-    git init -q "$work/$1"
-    git -C "$work/$1" fetch -q --depth 1 "$2" "$3"
-    git -C "$work/$1" checkout -q FETCH_HEAD
+    local name=$1 url=$2 commit=$3
+    git init -q "$work/$name"
+    git -C "$work/$name" fetch -q --depth 1 "$url" "$commit"
+    git -C "$work/$name" checkout -q FETCH_HEAD
 }
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 fetch openssl https://github.com/openssl/openssl.git "$OPENSSL_REF"
 
+# Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR=;-DCMAKE_C_FLAGS="
+
+# HTTP and HTTPS only: curl 8.24.0 has no HTTP_ONLY, so each other protocol is turned off.
+only_http=()
+for protocol in DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMTP TELNET TFTP WEBSOCKETS; do
+    only_http+=("-DCURL_DISABLE_$protocol=ON")
+done
+
 for abi in $ABIS; do
     case $abi in
         arm64-v8a) ossl=linux-aarch64; triple=aarch64-linux-ohos ;;
         x86_64) ossl=linux-x86_64; triple=x86_64-linux-ohos ;;
+        *) echo "unknown ABI $abi" >&2; exit 2 ;;
     esac
     out="$work/out/$abi"
     log="$work/build-$abi.log"
-    flags="-ffile-prefix-map=$work=. -ffile-prefix-map=$ndk=ndk -ffunction-sections -fdata-sections"
+    flags="-ffile-prefix-map=$work=. -ffile-prefix-map=$work_logical=. -ffile-prefix-map=$work_native=."
+    flags+=" -ffile-prefix-map=$ndk=ndk -ffile-prefix-map=$ndk_native=ndk -ffunction-sections -fdata-sections"
 
     # OpenSSL builds in its source folder: copy it per ABI. Its install folders are compiled in, so it is configured
     # for a neutral /cyl-openssl and installed through DESTDIR; it compiles relative paths, so no prefix map.
     rm -rf "$work/openssl-$abi" && cp -R "$work/openssl" "$work/openssl-$abi"
+    # OpenSSL records its compiler command in the library: a wrapper found on PATH keeps the SDK's path out of it.
+    mkdir -p "$work/bin"
+    printf '#!/bin/sh\nexec "%s" --target=%s --sysroot="%s" "$@"\n' "$llvm/clang" "$triple" "$ndk/sysroot" \
+        > "$work/bin/$triple-clang"
+    chmod +x "$work/bin/$triple-clang"
     (cd "$work/openssl-$abi" \
-        && CC="$llvm/clang --target=$triple --sysroot=$ndk/sysroot" AR="$llvm/llvm-ar" RANLIB="$llvm/llvm-ranlib" \
+        && PATH="$work/bin:$llvm:$PATH" CC="$triple-clang" AR=llvm-ar RANLIB=llvm-ranlib \
         ./Configure "$ossl" no-shared no-tests no-docs no-apps no-module no-engine \
         no-legacy no-comp no-dso no-ssl3 no-dtls no-srp no-quic no-cms no-ts -Os -ffunction-sections -fdata-sections \
         --prefix=/cyl-openssl --openssldir=/cyl-openssl/ssl --libdir=lib > "$log" \
-        && make -j"$jobs" build_libs >> "$log" \
-        && make install_dev DESTDIR="$work/openssl-install-$abi" >> "$log")
+        && PATH="$work/bin:$llvm:$PATH" make -j"$jobs" build_libs >> "$log" \
+        && PATH="$work/bin:$llvm:$PATH" make install_dev DESTDIR="$work/openssl-install-$abi" >> "$log")
     ssl="$work/openssl-install-$abi/cyl-openssl"
 
     common=(-DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/ohos.toolchain.cmake" -DOHOS_ARCH="$abi" -DOHOS_PLATFORM=OHOS
@@ -65,20 +88,31 @@ for abi in $ABIS; do
     # OpenSSL and nghttp2 are linked in and hidden, unused sections dropped.
     cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" \
         -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcylcurl -DCURL_LIBCURL_SOVERSION=OFF \
-        -DHTTP_ONLY=ON -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
-        -DENABLE_CURL_MANUAL=OFF -DCURL_DISABLE_LDAP=ON -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
+        "${only_http[@]}" -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
+        -DENABLE_CURL_MANUAL=OFF -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
         -DCURL_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF \
         -DCURL_USE_OPENSSL=ON -DOPENSSL_INCLUDE_DIR="$ssl/include" \
         -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.a" \
         -DUSE_NGHTTP2=ON -DNGHTTP2_INCLUDE_DIR="$out/include" -DNGHTTP2_LIBRARY="$out/lib/libnghttp2.a" \
         -DCURL_CA_BUNDLE=none -DCURL_CA_PATH=none \
         -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--exclude-libs,ALL -Wl,--gc-sections" >> "$log"
-    grep -q 'Protocols:.*https' "$log" || { echo "curl configured without TLS ($abi)" >&2; exit 1; }
+    grep -Eq $'^-- Protocols: http https\r?$' "$log" || { echo "curl configured with other protocols than http and https, or without TLS ($abi)" >&2; exit 1; }
     grep -q 'Features:.*HTTP2' "$log" || { echo "curl configured without HTTP/2 ($abi)" >&2; exit 1; }
     cmake --build "$out/build-curl" --target install -j"$jobs" >> "$log"
     "$llvm/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
-    if strings "$out/lib/libcylcurl.so" | grep -E "$work|$ndk|/Users/|/home/"; then
+    # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
+    printable=$("$llvm/llvm-strings" "$out/lib/libcylcurl.so")
+    paths="$work|$work_logical|$work_native|$ndk|$ndk_native|/Users/|/home/|/tmp/|/private/"
+    paths+="|/Applications/|/opt/|/Volumes/"
+    paths+="|[A-Za-z]:[\\/](Users|Program Files)|[A-Za-z]:[\\/][^\"]*cyl-openssl"
+    if grep -E "$paths" <<< "$printable"; then
         echo "local paths are left in libcylcurl.so ($abi)" >&2
+        exit 1
+    fi
+    # Messages that exist only in the code of the protocols turned off above.
+    if grep -E 'EPSV reply|TFTP filename|MQTT topic|MAIL FROM|telnet TTYPE|RTSP SETUP|DICT request|gopher selector|pop3-server response|APPEND without a mailbox|\[WS\] ' \
+        <<< "$printable"; then
+        echo "libcylcurl.so holds code of another protocol than http and https ($abi)" >&2
         exit 1
     fi
     dynamic=$("$llvm/llvm-readelf" -d "$out/lib/libcylcurl.so")
@@ -94,5 +128,17 @@ cp -R "$work/out/$first/include/curl" "$dest/include/"
 for abi in $ABIS; do
     mkdir -p "$dest/$abi"
     cp "$work/out/$abi/lib/libcylcurl.so" "$dest/$abi/"
+done
+# The licence texts of what is linked into the library, from the sources just built: next to the binaries and in the HAR.
+for licences in "$dest/licenses" "$repo/packages/harmonyos/cyl_curl/third-party-licenses"; do
+    mkdir -p "$licences"
+    cp "$work/curl/COPYING" "$licences/curl-COPYING"
+    cp "$work/nghttp2/COPYING" "$licences/nghttp2-COPYING"
+    cp "$work/openssl/LICENSE.txt" "$licences/openssl-LICENSE.txt"
+done
+# Notices that the sources' COPYING files do not hold are kept in the repository: curl's own inet_pton and inet_ntop
+# (ISC) and nghttp2's lib/sfparse.c.
+for notice in curl-ISC.txt nghttp2-sfparse.txt; do
+    cp "$repo/packages/harmonyos/cyl_curl/third-party-licenses/$notice" "$dest/licenses/"
 done
 echo "written: Binaries/harmonyos/libcurl"

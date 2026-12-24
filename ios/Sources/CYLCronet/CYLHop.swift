@@ -46,10 +46,27 @@ import Foundation
             next.httpBodyStream = nil
             next.setValue(nil, forHTTPHeaderField: "Content-Type")
         }
-        if target.host != response.url?.host {
+        // Credentials stay behind unless the redirect keeps host, port and scheme (an upgrade from http to https on the
+        // default ports is allowed); a Host header of the caller is for the first host only.
+        if !keepsCredentials(from: response.url, to: target) {
             next.setValue(nil, forHTTPHeaderField: "Authorization")
             next.setValue(nil, forHTTPHeaderField: "Cookie")
         }
+        if target.host?.lowercased() != response.url?.host?.lowercased() {
+            next.setValue(nil, forHTTPHeaderField: "Host")
+        }
         return next
+    }
+
+    /// Whether Authorization and Cookie of the caller may go to `target`: same host, same effective port, same scheme.
+    /// The one exception is http to https on the default ports.
+    static func keepsCredentials(from source: URL?, to target: URL) -> Bool {
+        guard let source, let sourceHost = source.host?.lowercased(), let targetHost = target.host?.lowercased(),
+              sourceHost == targetHost else { return false }
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        let from = source.scheme?.lowercased()
+        let to = target.scheme?.lowercased()
+        if from == to { return port(source) == port(target) }
+        return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
     }
 }

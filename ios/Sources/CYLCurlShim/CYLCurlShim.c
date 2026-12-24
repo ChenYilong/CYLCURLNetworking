@@ -32,6 +32,10 @@ CURLcode cylcurl_easy_setopt_read_callback(CURL *handle, CURLoption option, curl
     return curl_easy_setopt(handle, option, value);
 }
 
+CURLcode cylcurl_easy_setopt_seek_callback(CURL *handle, CURLoption option, curl_seek_callback value) {
+    return curl_easy_setopt(handle, option, value);
+}
+
 CURLcode cylcurl_easy_setopt_xferinfo_callback(CURL *handle, CURLoption option, curl_xferinfo_callback value) {
     return curl_easy_setopt(handle, option, value);
 }

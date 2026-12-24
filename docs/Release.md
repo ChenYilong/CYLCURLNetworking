@@ -54,5 +54,7 @@ The owner's naming rule of 2026-12-08: the base is the repository name in kebab 
 (cd packages/flutter/cyl_cronet && flutter pub publish --dry-run && flutter pub publish)
 npm publish <release asset .tgz> --access public    # 先 npm login / after npm login
 ohpm publish cyl-curl-networking-X.Y.Z.har          # 需 ohpm publish_id 与密钥 / needs ohpm's publish_id and key
+ohpm publish cyl-curl-networking-engine-curl-X.Y.Z.har   # 之后发布（依赖上一个同版本）/ after it: it depends on the same version of the first
+                                                           # 仅当 GitHub 发布时设置了 CYL_RELEASE_CURL_HAR=1，发布产物里才有此文件 / the release has this file only if it was published with CYL_RELEASE_CURL_HAR=1
 scripts/release/central.sh X.Y.Z                    # 需 Central 令牌和 GPG 密码 / Central token and GPG passphrase
 ```

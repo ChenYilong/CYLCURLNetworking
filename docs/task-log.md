@@ -499,3 +499,87 @@
 - **Fix:** `.github/workflows/ci.yml` (scripts job including HarmonyOS `host-check.sh`; Android job); documents updated. Still local only: iOS, Cronet, emulator, DevEco.
 - **Rubric:** 100 = every platform's code is built or tested on each pull request. 60 = the Linux-runnable checks run and pass on each pull request.
 - **Status / 状态:** 60; the rest needs a macOS runner or an emulator job (tracked in the follow-up pull request).
+
+## TODO (2026-12-21): merge the open pull requests and work through what is left
+
+- **Prompt (verbatim) / 原文:** "Owner instruction (merging is authorized). […] Before merging, read the description, comments, reviews and review threads of every PR you merge […] After merging, create exactly ONE new branch and ONE PR to track everything left […] Then work through the to-do items on that branch. Keep the PR a DRAFT and do not merge it."
+- **中文:** 合并可合并的 PR；把所有遗留项汇总到唯一的跟踪分支和草稿 PR，并逐项完成。
+- **Rubric:** 100 = every item is done with evidence. 60 = every item an agent can do on this Mac is done or has a stated blocker.
+- **Done (2026-12-21, macOS):** #26 merged; #29 tracks the rest. HarmonyOS: ArkTS compile of both HARs and libcurl build, after fixing 2 compile errors and a local-path leak; `host-check.sh` runs on macOS (addon 12/12). Android: `verify-android/run.sh` passed on an API 35 arm64 emulator with NDK 27.2.12479018. iOS: `CYLCurlTests` 21/21 on an iOS 27.2 simulator. 29 shell Sonar findings fixed. Versions: macOS 27.3 (arm64), Xcode 27.2, DevEco Studio 6.0.1, JDK 17.0.21 (x86_64), Gradle 8.14.3.
+- **Status / 状态:** TODO (50). Not attempted: X11, B4, the 24 C++ Sonar findings. Blocked: B9 (on iOS 26.1 every `verify-ios` TLS case fails with `ERR_CERT_AUTHORITY_INVALID`), HarmonyOS device tests (the emulator did not start from the command line). Also open: larger and owner items (#29).
+- **Correction / 更正 (same day):** this status is superseded by the entry "work the list on pull request 29" below; the iOS 26.1 TLS claim did not reproduce. / 状态已被下方条目取代，iOS 26.1 的 TLS 结论未复现。
+
+## TODO (2026-12-21): work the list on pull request 29
+
+- **Prompt (verbatim) / 原文:** "Owner repeated the merge instruction. There are no non-draft PRs left to merge, so do not merge #28 or #29 and do not open another branch or PR. Keep working the to-do list on #29: start with the 24 C++ Sonar findings, then X11, B4, HC5, B8-iOS, and anything else that does not need the owner. First re-check #28, #29 and review comments for new points and add them to the list. Keep #29 a draft, keep CI and Sonar green, tick items as done, and report what still needs the owner."
+- **中文:** 继续完成 #29 的待办：24 个 C++ Sonar 问题、X11、B4、HC5、B8-iOS 及其他不需要所有者的事项。
+- **Rubric:** 100 = every item an agent can do is done with evidence. 60 = C++ findings, X11, HC5 and B8-iOS done or blocked with a stated reason.
+- **New review points (2026-12-21):** none on #28 or #29.
+- **Done:** 18 of the 24 C++ Sonar findings, one swapped for another (`S6494` snprintf became `S6185`, which needs C++20), 5 are callback signatures fixed by libcurl and Node-API; HC5; X11 (`verify-ios/unit.sh`, local server by default, `CYL_TEST_LIVE=1` for the internet; plain `swift test` now needs the server or that variable); B8-iOS (both bugs reproduced, then fixed); B4 custom CA, public key pinning, proxy and Thread Sanitizer (0 warnings). HarmonyOS: `host-check.sh` 12/12 and DevEco compile of `cyl_curl.har`.
+- **B9 correction / 更正:** the earlier "every TLS case fails on iOS 26.1" did not reproduce on a fresh 26.1 simulator. Only `testProxyWithWKWebView` fails there (the server receives the SNI, no request; 60 s timeout); `verify-ios/run.sh` passes fully on 27.2. Cause not established. / 全新 26.1 模拟器上只有 WKWebView 代理用例失败，27.2 全部通过，原因未确定。
+- **Not done:** HTTP/3 (needs B3, an HTTP/3 libcurl), HarmonyOS device tests (the emulator reports "No enough space to start": the volume with its images has 11 GiB free).
+- **Status / 状态:** 75. Every planned item is done or has a stated reason; the two above are open.
+
+## TODO (2026-12-22): continue the list on pull request 29
+
+- **Prompt (verbatim) / 原文:** "Owner said: continue. Same branch and PR #29, keep it draft, merge nothing, no new PR. Work the remaining items that need no owner or product decision: new Sonar smells that can be fixed without breaking public API, CI coverage in ci.yml (iOS/Cronet/emulator/DevEco where a runner can really do it), B9, C3, B1b, ohpm packaging, then B3 HTTP/3 (and the HTTP/3 part of B4) if the disk allows. /Volumes/MacData has about 9 GiB free: check before large builds and do not delete files you did not create. B2 changes default behavior: propose it, do not implement. Keep CI and Sonar green, tick items, report what is left and what needs the owner."
+- **中文:** 继续完成 #29 上不需要所有者或产品决定的事项：Sonar、CI、B9、C3、B1b、ohpm、B3（HTTP/3）；B2 只写方案。
+- **Versions:** macOS 27.4 (arm64), Xcode 27.2, DevEco Studio 6.0.1.
+- **Rubric:** 100 = every item below is done with evidence or has a stated reason. 60 = Sonar, B9 and CI done.
+- **Done so far:** Sonar: `sonar.test.inclusions` declares the test sources, which cleared 15 `swift:S1075`; `cpp:S6185` stays because the OpenHarmony toolchain ships libc++ 15 (no usable `std::format`). B9: on 27.2 `testProxyWithWKWebView` and a new no-proxy control both pass; on 26.1 both hang, even for local HTML, so the 26.1 simulator's WebKit is the cause, not `CYLLocalProxy`.
+- **Done / 完成:** T1 closed (curl host test 18/18, none skipped). CI: `android-emulator` (API 34 x86_64 and API 30 x86), `ios` (unit + Cronet verify + demo). C3 (shared `CURLSH` connection reuse, with tests; superseded 2026-12-23: a pool of idle easy handles, one thread owns a handle). B1b (x86 libcurl ABI). B3 on Android: opt-in HTTP/3 (`CYLCurlEngine(http3 = true)`), libcurl rebuilt with nghttp3/ngtcp2 for all four ABIs (binaries about 25% larger); the live h3 test ran and passed on the API 34 x86_64 emulator (0 skipped) and is skipped on the x86 leg by design. ohpm: `cyl_curl.har` depends on the base package by version and is attached to the release; a fresh project installs both HARs.
+- **Not done / 未完成:** B2 (proposal posted, owner decides). B3 on HarmonyOS and iOS (iOS Secure Transport has no QUIC; needs a second OpenSSL binary behind a trait). HarmonyOS libcurl binary not committed (superseded 2026-12-23: committed by the Windows bot), so no curl HAR is released and ohpm publish is the owner's. HC3b: emulator cannot start, the MacData disk is full. B9: proxied WKWebView fails on iOS 26.x simulators, passes on 27.2. The direct control was inconsistent on the same 26.5 runner (passed once, then timed out loading local HTML, possibly a cold WebContent start over 30 s); both WKWebView cases are skipped below iOS 27, so CI runs no WKWebView test. Next experiment: a longer wait; then a real device. May be a library bug on a shipping OS. `cpp:S6185` stays. Builds ran under `/private/tmp` instead of `/tmp/xpr` because MacData is full.
+- **Score / 评分:** 85 (every item has evidence or a stated reason; the owner-only and device-only items keep it below 100).
+- **Status / 状态:** not DONE (85). Pushed. The `ios` job was cancelled before it started on 8552032 (GitHub never assigned a macOS runner, "not acquired by Runner", capacity); the rerun that passed is on 229f814, so there was no green final head at that point.
+
+
+## TODO (2026-12-22): B2 option A, an opt-in libcurl engine for `CYLCURLNetworking`
+
+- **Prompt (verbatim) / 原文:** "Owner chose option A for B2 from your PR #29 comment: keep Cronet as the default and make libcurl opt-in. Implement it on #29 with tests and docs, tick B2 and record the decision in the PR. Keep #29 a draft and merge nothing; do not open another PR. Check the queued ios job, keep CI and Sonar green, and report."
+- **中文:** 所有者选择 B2 方案 A：默认仍为 Cronet，libcurl 需主动选择。在 #29 上实现并加测试与文档，勾选 B2，在 PR 里记录决定；#29 保持草稿，不合并，不开新 PR；检查排队的 ios 任务，保持 CI 与 Sonar 通过。
+- **Versions:** macOS 27.4 (arm64), Xcode 27.2, iOS 27.2 simulator.
+- **Rubric:** 100 = `SessionConfiguration.engine` (default `.cronet`, `.libcurl` opt-in) works for request, body, redirect, cookies, gzip, failure; tests run in `unit.sh` and CI; Cronet path unchanged (`run.sh` passes); docs and changelog (bilingual); B2 ticked and the decision recorded on #29; CI and Sonar green. 60 = code and tests pass locally.
+- **Done / 完成:** `SessionConfiguration.engine` (commit 59b5e31); 10 `CYLSessionEngineTests` pass in `unit.sh` on the iOS 27.2 simulator, `run.sh` (Cronet path) passes; CI (ios, android, both emulator legs, scripts) and the Sonar gate pass on that commit; B2 ticked and the decision recorded on #29.
+- **Not done / 未完成:** libcurl on iOS has no HTTP/3 and no per-request `resolve` / `connectTo`; option C (libcurl as default) waits for real-device runs (owner).
+- **Score / 评分:** 100 for this entry.
+- **Status / 状态:** DONE.
+
+
+## TODO (2026-12-23): fix the review findings of pull request 29
+
+- **Prompt (summary) / 摘要:** Four reviewers and a refuter found 5 major and many minor problems at 5c2d1ef; fix them on the same branch (iOS, docs, CI files), with a failing test first for each behaviour bug, one push, no merge, no scoring.
+- **Done / 完成:** CYLCurl: no second Cookie header when the request has its own; libcurl's cookie engine always on with built-in redirection and seeded with every stored cookie; DELETE/PATCH after 303 become GET; credentials and POST handled on a hop with redirection off; a 3xx without Location is delivered with built-in redirection too; `.libcurl` session follows later `CYLCurlProtocol` setters, takes the task and runs the accept check under one lock; `CYLCurlEngine.data` makes the task under the lock; mapping name hashes the sorted list, IP literals are not mapped, a client with mapping, CA or pinning bypasses the shared cache; bodies of PATCH, DELETE and other custom methods carry a Content-Length. Earlier on 2026-12-23 (5c2d1ef): cookies stay with their host across redirects, `.libcurl` refuses requests CYLCurl does not take, host mappings through `CURLOPT_CONNECT_TO` with a generated name for several addresses, Android pool of idle handles. ios result: see the PR comment for the commit and the log lines.
+- **Not done / 未完成:** the curl 8.17.0 upgrade for iOS (pull request 30; Android and HarmonyOS are on 8.24.0); merging #28 after this one (conflicts expected in CHANGELOG.md, ci.yml, docs/Test-Handoff.md); HarmonyOS and Android files belong to the Windows bot.
+- **Status / 状态:** not DONE; not scored.
+
+
+## TODO (2026-12-24): redirect hand-over and the reviewers' iOS findings (pull request 29)
+
+- **Prompt (summary) / 摘要:** Three reviewers and a refuter read 5c2d1ef..dc7b18b (36 findings, none refuted). A: the redirect hand-over (items 1, 2, 3, 11, M5); B: M1, 5/12, 20/21/13/22, 9, 4/16, 6/15, 8, 10, 14, M3, each with a test that fails first; C: 7, 17, 18, 19, 23, M2, M4 fixed if small, else under "Known limits" in `docs/Network-Engines.md` (24). Same branch, one push.
+- **Rubric:** 100 = a refused redirect with redirection off ends with the 3xx and its body (ce919d5 hung: confirmed); with redirection on the app sees only the final response; each B item has a failing test first and passes after; loops of 200 pass; `unit.sh` and `run.sh` pass on the pushed commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): second review round of the redirect code, 0270832 (pull request 29)
+
+- **Prompt (summary) / 摘要:** Three reviewers and a refuter read a2e26bc..0270832: 19 points stand, 1 refuted, 1 added. A: security first (scheme of a followed Location, CONNECT answers of a proxy, `data(for:)` keeps its first session); B: redirection off decides without a race; C: a stream body is sent again or the request fails; D: small items (metrics, logging under the barrier, tests, four untrue statements, response URL, limits); E: SonarCloud. Keep the changes small.
+- **Rubric:** 100 = each security item has a test that fails first and passes after; 12 redirected requests 0.3 s apart with a 0.4 s resolver all arrive (20 rounds); stream bodies are sent again or fail with `NSURLErrorRequestBodyStreamExhausted`; `unit.sh` and `run.sh` pass on the pushed commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): third review round of the iOS part, ea0d987 (pull request 29)
+
+- **Prompt (summary) / 摘要:** Reviewers read the whole iOS part at ea0d987: 5 serious points (10 upload idle time, 11 Cronet idle timer, 1 cached 206, 3 cachePolicy, M1 Vary: Cookie), small fixes, tests and texts. Details in the review notes by number; check each point in the code before changing it.
+- **Rubric:** 100 = each serious point has a test that fails first and passes after (own commit first); small fixes one place each; docs and Known limits true in both languages; full unit.sh and run.sh on the last commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): review of 8303dd4..79f5b7c, iOS (pull request 29)
+
+- **Prompt (summary) / 摘要:** 17 points and one major: the refusing URL protocol stood behind the system's HTTP protocol (9), the idle time of a `.libcurl` Session needs a timer in the transport (10, 11, 12), `CYLNetworkEngine.data(for:)` uploads died after 60 s (M1), small fixes (6, 7, 13, 14) and texts (1 to 5, 15 to 17), `__pycache__` out of git.
+- **Rubric:** 100 = each fix has a test that failed first and passed after; texts true in both languages; full unit.sh and run.sh on the last commit.
+- **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).

@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 import { CylEngineOptions, CylExchange, CylIOException, CylNetworkEngine } from './CylNetworkEngine';
 import { CylRcpEngine } from './CylRcpEngine';
 import { CylRequest } from './CylRequest';
@@ -18,7 +17,10 @@ export class CylHttpClient {
   readonly engine: CylNetworkEngine;
   /** Default 10000; 0 means the engine's own default. */
   readonly connectTimeoutMillis: number;
-  /** The whole call, from start to the last body byte. Default 0: no limit. */
+  /**
+   * The whole call, from start to the last body byte. Default 0: no limit (an engine's own read timeout still applies;
+   * the libcurl engine's is 60 s unless `readTimeoutMillis` changes it).
+   */
   readonly callTimeoutMillis: number;
   /** Default true. When false, a 3xx response is returned as it is. */
   readonly followRedirects: boolean;

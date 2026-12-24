@@ -33,12 +33,17 @@ let package = Package(
                 exclude: ["LICENSE-EMASCurl"], resources: [.copy("Resources/cacert.pem")],
                 linkerSettings: [.linkedLibrary("z"), .linkedFramework("Security"),
                                  .linkedFramework("CoreTelephony"), .linkedFramework("NetworkExtension")]),
-        .target(name: "CYLCURLNetworking", dependencies: ["CYLCronet"], path: "ios/Sources/CYLCURLNetworking"),
+        .target(name: "CYLCURLNetworking", dependencies: [
+            "CYLCronet",
+            .target(name: "CYLCurl", condition: .when(traits: ["libcurl"])),
+        ], path: "ios/Sources/CYLCURLNetworking"),
         .binaryTarget(name: "Cronet", path: "Binaries/ios/Cronet.xcframework"),
         .target(name: "CYLCronet", dependencies: ["Cronet"], path: "ios/Sources/CYLCronet"),
         .target(name: "CYLLocalProxy", path: "ios/Sources/CYLLocalProxy"),
-        // Sends real requests (example.com, httpbin.org): needs network.
+        // Needs scripts/verify-ios/httpbin.py on port 8080 (verify-ios/unit.sh), or CYL_TEST_LIVE=1 for the internet.
         .testTarget(name: "CYLCurlTests", dependencies: ["CYLNetworkEngine", "CYLCurl"], path: "ios/Tests/CYLCurlTests"),
+        // The Session API on both engines, against scripts/verify-ios/httpbin.py (verify-ios/unit.sh).
+        .testTarget(name: "CYLSessionEngineTests", dependencies: ["CYLCURLNetworking", "CYLNetworkEngine", "CYLCurl"], path: "ios/Tests/CYLSessionEngineTests"),
         .testTarget(name: "CYLLocalProxyTests", dependencies: ["CYLLocalProxy"], path: "ios/Tests/CYLLocalProxyTests"),
     ],
     swiftLanguageModes: [.v5]
