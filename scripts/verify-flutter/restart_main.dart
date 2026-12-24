@@ -1,6 +1,6 @@
-// Run only through restart.py (run.sh with MODE=restart): the app of the hot restart check. The first start sends a slow
-// request and reports it; restart.py then does a full restart (app.restart, fullRestart) and the second start must
-// be able to use new clients. The app reports to the local server as the path of a request. restart.py passes the port
+// Run only through restart.sh (run.sh with MODE=restart): the app of the hot restart check. The first start sends a slow
+// request and reports it; restart.py (through restart.sh) then does a full restart (app.restart, fullRestart) and the second start must
+// be able to use new clients. The app reports to the local server as the path of a request. restart.sh passes the port
 // as --dart-define=PORT=<port> and the package trait under test as --dart-define=EXPECTED_ENGINE=libcurl or Cronet.
 import 'package:cyl_curl_networking/cyl_curl_networking.dart';
 import 'package:flutter/material.dart';

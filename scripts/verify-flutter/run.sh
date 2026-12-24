@@ -4,7 +4,7 @@
 # The second argument is the CYLCURLNetworking package trait under test (default libcurl); run both. The test runs the
 # Cronet plugin and then every case of CylHttpClient (verify_test.dart). The channel is switched on the way the README
 # of the plugin says: the environment variable CYL_NETWORKING_ENGINES, which this script sets to the trait.
-# MODE=restart instead runs the hot restart check: restart.py starts restart_main.dart with `flutter run --machine`, restarts
+# MODE=restart instead runs the hot restart check: restart.sh starts restart_main.dart with `flutter run --machine` (restart.py talks to it), restarts
 # the app fully while a request is in flight, and the second start must be able to use new clients.
 # CYL_VERIFY_PORT changes the port of the local server (default 18443). ENGINES=0 leaves it unset, so the cases fail with `unsupported` (only for a look at that failure).
 set -euo pipefail
@@ -61,7 +61,7 @@ trap 'kill $server' EXIT
 status=0
 if [[ "$mode" == restart ]]; then
   cp "$here/restart_main.dart" app/lib/main.dart
-  (cd app && python3 -I "$here/restart.py" "$flutter" "$udid" "$work/server.log" "$engine" "$port") > "$work/restart.log" 2>&1 || status=$?
+  (cd app && "$here/restart.sh" "$flutter" "$udid" "$work/server.log" "$engine" "$port") > "$work/restart.log" 2>&1 || status=$?
   tail -15 "$work/restart.log"
   sleep 6   # the slow request ends 5 s after it started
   echo "--- server log"
