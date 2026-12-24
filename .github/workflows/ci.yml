@@ -1,5 +1,5 @@
 # Checks every pull request: on Linux the shared release scripts, the Android unit tests and the Android emulator tests
-# (KVM); on macOS the iOS libcurl tests and the Cronet / local proxy checks on a simulator, against local servers only.
+# (KVM); on macOS the device and x86_64 simulator link, the iOS libcurl tests and the Cronet / local proxy checks on a simulator, against local servers only.
 # Not here: the HarmonyOS toolchain (DevEco Studio is a manual download and its emulator needs a desktop session, so
 # HarmonyOS compile and device tests stay local) (docs/instructions/ci-cd.md).
 name: CI
@@ -26,6 +26,8 @@ jobs:
           mapfile -t files < <(git ls-files 'scripts/*.sh' 'scripts/**/*.sh')
           for file in "${files[@]}"; do bash -n "$file"; done
           shellcheck -S warning "${files[@]}"
+      - name: The iOS libcurl patch applies to the pinned curl (build-libcurl.sh --check-patch)
+        run: scripts/build-libcurl.sh --check-patch "$RUNNER_TEMP/curl-patch"
       - name: Python scripts compile
         run: git ls-files -z 'scripts/*.py' 'scripts/**/*.py' | xargs -0 python3 -I -m py_compile
       - name: The version floor passes at the floor and fails below it
@@ -122,6 +124,8 @@ jobs:
           xcodebuild -version
           swift --version
           xcrun simctl list runtimes
+      - name: The package links for an iOS device (arm64) and the x86_64 simulator (verify-ios/link.sh)
+        run: scripts/verify-ios/link.sh
       - name: A simulator of the newest iOS runtime
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -I -c '

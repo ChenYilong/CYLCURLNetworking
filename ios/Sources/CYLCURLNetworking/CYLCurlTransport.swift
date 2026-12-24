@@ -29,7 +29,9 @@ final class CYLCurlRefusingProtocol: URLProtocol {
     override class func canInit(with _: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() { client?.urlProtocol(self, didFailWithError: Self.error) }
-    override func stopLoading() {}
+    override func stopLoading() {
+        // Nothing to stop: startLoading() already failed the request and started no work.
+    }
 }
 
 final class CYLCurlTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
