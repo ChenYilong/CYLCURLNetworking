@@ -146,8 +146,9 @@ JSON
   printf "import suite from './Suite';\nexport default function testsuite(): void {\n  suite();\n}\n" > "$dir/ets/test/List.test.ets"
   live=false; [[ "${CYL_TEST_LIVE:-}" != 1 ]] || live=true
   slow=false; [[ "${CYL_TEST_SLOW:-}" != 1 ]] || slow=true
-  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\nexport const LIVE: boolean = %s;\nexport const SLOW: boolean = %s;\n" \
-    "$server_ip" "$ca_pem" "$live" "$slow" \
+  emulator=false; [[ "$target" != 127.0.0.1:* ]] || emulator=true
+  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\nexport const LIVE: boolean = %s;\nexport const SLOW: boolean = %s;\nexport const EMULATOR: boolean = %s;\n" \
+    "$server_ip" "$ca_pem" "$live" "$slow" "$emulator" \
     > "$dir/ets/test/VerifyConfig.ets"
   cat > "$dir/ets/testability/TestAbility.ets" <<'ETS'
 import { UIAbility, Want, AbilityConstant } from '@kit.AbilityKit';
@@ -210,6 +211,9 @@ if [[ -n "${CYL_SERVER_IP:-}" ]]; then
   # A case returns early on its own check or through failsOnceOnHttp2 (defined before the first case).
   awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] }
     name != "" && (/SERVER_IP !== .127\.0\.0\.1./ || /await failsOnceOnHttp2/) { print name }' "$here/CurlList.test.ets"
+fi
+if [[ "$target" != 127.0.0.1:* ]]; then
+  echo "-- NOT RUN without an emulator target (no assertion ran): libcurl_upload_cut_without_port_forwarding_is_sent_again"
 fi
 if [[ "${CYL_TEST_SLOW:-}" != 1 ]]; then
   echo "-- NOT RUN without CYL_TEST_SLOW=1 (no assertion ran): libcurl_handle_idle_for_two_minutes_is_closed"

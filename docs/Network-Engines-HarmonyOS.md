@@ -119,8 +119,10 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   (also a handle closed during one). That a failed lookup closes the pooled connections is tested.
   [CN] 未测试：2 GiB 响应、`ArrayBuffer` 创建失败、卡住的 DNS 查询（含查询中关闭 handle）。查询失败后关闭池中连接已有测试。
 - [EN] Each libcurl request runs on a thread of its own, not on the runtime's shared async-work pool, so slow requests do
-  not delay other modules' async work. The engine sets no limit on how many run at once.
-  [CN] 每个 libcurl 请求在自己的线程上执行，不占用运行时共享的异步线程池，慢请求不会拖慢其他模块的异步任务；引擎不限制并发数量。
+  not delay other modules' async work. At most 64 run
+  at once, as with OkHttp; the others wait without a thread, and one that is cancelled while it waits ends at once.
+  [CN] 每个 libcurl 请求在自己的线程上执行，不占用运行时共享的异步线程池，慢请求不会拖慢其他模块的异步任务；最多同时执行 64 个（与 OkHttp 相同），
+  其余不占线程地排队，排队中被取消的请求立即结束。
 - [EN] RCP sends its own default `User-Agent`; `CylCronet` sets `options.userAgent`. Set a `User-Agent` header on the
   request if the server needs one value for both.
   [CN] RCP 引擎使用 RCP 默认 `User-Agent`；需要统一时在请求上设置该请求头。

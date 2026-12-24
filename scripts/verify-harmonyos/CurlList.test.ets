@@ -6,7 +6,7 @@ import {
 } from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
-import { CA_PEM, LIVE, SERVER_IP, SLOW } from './VerifyConfig';
+import { CA_PEM, EMULATOR, LIVE, SERVER_IP, SLOW } from './VerifyConfig';
 
 // The message of the failure, or '' for a response, and how long it took.
 class Ended {
@@ -287,6 +287,47 @@ export default function curlListTest(): void {
       await Promise.all(pending);
     });
 
+    // 64 transfers run at once; the others wait without a thread. A waiting call that is cancelled, also by its
+    // callTimeout, ends at once, and a waiting one runs when a running one ends.
+    it('libcurl_calls_beyond_64_wait_and_can_be_cancelled', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(60000);
+      const silent = new CylRequestBuilder().url('http://127.0.0.1:18448/silent').build();
+      const quick = new CylRequestBuilder().url('http://127.0.0.1:18448/conn').build();
+      const running: CylCall[] = [];
+      const pending: Promise<Ended>[] = [];
+      for (let i = 0; i < 64; i++) {
+        running.push(client.newCall(silent));
+        pending.push(end(running[i]));
+      }
+      const canceled = client.newCall(quick);
+      const canceledEnd = end(canceled);
+      const timedOutEnd = end(client.newBuilder().callTimeout(500).build().newCall(quick));
+      let answered = false;
+      const waiting = end(client.newCall(quick));
+      waiting.then((): void => {
+        answered = true;
+      });
+      setTimeout((): void => {
+        canceled.cancel();
+      }, 300);
+      const first = await canceledEnd;
+      const second = await timedOutEnd;
+      const answeredEarly = answered;
+      running[0].cancel();
+      const third = await waiting;
+      running.forEach((call: CylCall) => call.cancel());
+      await Promise.all(pending);
+      expect(first.message).assertEqual('Canceled');
+      expect(first.millis < 1300 ? 0 : first.millis).assertEqual(0);
+      expect(second.message !== '').assertTrue();
+      expect(second.millis < 1500 ? 0 : second.millis).assertEqual(0);
+      expect(answeredEarly).assertFalse();
+      expect(third.message).assertEqual('');
+    });
+
     it('libcurl_failed_lookup_closes_the_pooled_connections', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
         return;
@@ -366,15 +407,18 @@ export default function curlListTest(): void {
     // reports a send error only in some rounds, so there are many. Through `hdc rport` the reset may not arrive as one,
     // so the second case connects to the computer the way the emulator does.
     it('libcurl_upload_cut_on_a_reused_connection_is_sent_again', 0, async (): Promise<void> => {
-      if (SERVER_IP === '127.0.0.1') {
-        await uploadsOverCutConnections(SERVER_IP, 'forwarded');
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
       }
+      await uploadsOverCutConnections(SERVER_IP, 'forwarded');
     });
 
     it('libcurl_upload_cut_without_port_forwarding_is_sent_again', 0, async (): Promise<void> => {
-      if (SERVER_IP === '127.0.0.1') {
-        await uploadsOverCutConnections('10.0.2.2', 'direct');
+      // 10.0.2.2 is the computer only for an emulator.
+      if (SERVER_IP !== '127.0.0.1' || !EMULATOR) {
+        return;
       }
+      await uploadsOverCutConnections('10.0.2.2', 'direct');
     });
 
     // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.

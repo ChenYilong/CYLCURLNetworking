@@ -15,15 +15,15 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <string>
 #include <string_view>
-#include <system_error>
-#include <thread>
 #include <unordered_map>
 #include <vector>
+#include <pthread.h>
 #include <strings.h>
 
 namespace {
@@ -419,6 +419,20 @@ bool UploadWasCut(CURL *curl, CURLcode code, size_t answered, size_t body_size, 
                               static_cast<long long>(body_size), canceled);
 }
 
+// Runs the transfer, and once more for an upload that was cut (cyl_resend.h).
+CURLcode Transfer(const Connection &connection, Call *call, char *error, bool *keep) {
+    const Request &request = call->request;
+    Response &response = call->response;
+    CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error, keep);
+    if (UploadWasCut(connection.easy, code, response.headers.size() + response.body.size(),
+                     request.has_body ? request.body.size() : 0, call->task->canceled.load())) {
+        curl_easy_setopt(connection.easy, CURLOPT_FRESH_CONNECT, 1L);
+        *error = '\0';
+        code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error, keep);
+    }
+    return code;
+}
+
 void Perform(Call *call) {
     const Request &request = call->request;
     Response &response = call->response;
@@ -488,13 +502,7 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
 
     bool keep = true;
-    CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
-    if (UploadWasCut(curl, code, response.headers.size() + response.body.size(), request.has_body ? request.body.size() : 0,
-                     call->task->canceled.load())) {
-        curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
-        error.front() = '\0';
-        code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
-    }
+    const CURLcode code = Transfer(connection, call, error.data(), &keep);
     if (code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
@@ -588,8 +596,6 @@ bool ReadRequest(napi_env env, napi_value args, Request *request) {
 }
 
 // An exception that left a Node-API callback would end the app.
-// One thread for each transfer, not the runtime's async-work pool: a few slow requests would hold all of its threads and
-// delay the async work of every other module of the app.
 void Execute(Call *call) {
     try {
         Perform(call);
@@ -597,10 +603,92 @@ void Execute(Call *call) {
         call->response.ok = false;
         call->response.error = "out of memory"; // short enough to need no allocation
     }
+}
+
+// Takes a finished call back to the JS thread, which frees it.
+void Deliver(Call *call) {
+    std::unique_ptr<Call> owner(call);
     const napi_threadsafe_function done = call->done; // The JS thread may free the call as soon as it has it.
+    const int64_t id = call->id;
     const napi_status status = napi_call_threadsafe_function(done, call, napi_tsfn_blocking);
-    if (status != napi_ok) delete call; // The environment is going away: nobody waits for the answer.
+    if (status == napi_ok) {
+        static_cast<void>(owner.release());
+    } else {
+        Tasks().Forget(id); // The environment is going away: nobody waits for the answer.
+    }
     if (status != napi_closing) napi_release_threadsafe_function(done, napi_tsfn_release);
+}
+
+// The transfers that run at once, as OkHttp's dispatcher limits them; the others wait in order, without a thread.
+constexpr size_t kMaxRunning = 64;
+// A thread of its own for each running transfer, not the runtime's async-work pool: a few slow requests would hold all
+// of its threads and delay the async work of every other module of the app.
+constexpr size_t kThreadStack = 1024 * 1024;
+
+void *Work(void *first);
+
+class Dispatcher {
+public:
+    // False when no thread could be started; the call is then still the caller's.
+    bool Start(Call *call) {
+        std::scoped_lock lock(mutex_);
+        if (running_ >= kMaxRunning) {
+            waiting_.push_back(call);
+            return true;
+        }
+        pthread_attr_t attributes;
+        if (pthread_attr_init(&attributes) != 0) return false;
+        pthread_attr_setstacksize(&attributes, kThreadStack);
+        pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+        pthread_t thread;
+        const bool started = pthread_create(&thread, &attributes, Work, call) == 0;
+        pthread_attr_destroy(&attributes);
+        if (started) running_++;
+        return started;
+    }
+
+    // The call a thread runs after the one it finished, or nullptr when the thread is to end.
+    Call *Next() {
+        std::scoped_lock lock(mutex_);
+        if (waiting_.empty()) {
+            running_--;
+            return nullptr;
+        }
+        Call *call = waiting_.front();
+        waiting_.pop_front();
+        return call;
+    }
+
+    // The waiting call with this id, taken out of the queue, or nullptr.
+    Call *Take(int64_t id) {
+        std::scoped_lock lock(mutex_);
+        for (auto call = waiting_.begin(); call != waiting_.end(); ++call) {
+            if ((*call)->id == id) {
+                Call *found = *call;
+                waiting_.erase(call);
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+private:
+    std::mutex mutex_;
+    std::deque<Call *> waiting_;
+    size_t running_ = 0;
+};
+
+Dispatcher &Calls() {
+    static Dispatcher calls;
+    return calls;
+}
+
+void *Work(void *first) {
+    for (auto *call = static_cast<Call *>(first); call != nullptr; call = Calls().Next()) {
+        Execute(call);
+        Deliver(call);
+    }
+    return nullptr;
 }
 
 void Reject(napi_env env, napi_deferred deferred, const char *text) {
@@ -613,8 +701,8 @@ void Reject(napi_env env, napi_deferred deferred, const char *text) {
 
 void Complete(napi_env env, napi_value, void *, void *data) {
     std::unique_ptr<Call> call(static_cast<Call *>(data));
-    if (env == nullptr) return; // The environment is going away.
     Tasks().Forget(call->id);
+    if (env == nullptr) return; // The environment is going away.
     const Response &response = call->response;
     void *buffer_data = nullptr;
     napi_value body = nullptr;
@@ -688,12 +776,16 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
         napi_throw_error(env, nullptr, "perform: could not start the transfer");
         return nullptr;
     }
+    bool started = false;
     try {
-        std::thread(Execute, call.get()).detach();
-    } catch (const std::system_error &) {
+        started = Calls().Start(call.get());
+    } catch (const std::bad_alloc &) {
+        started = false; // No room in the queue.
+    }
+    if (!started) {
         napi_release_threadsafe_function(call->done, napi_tsfn_release);
         Tasks().Forget(id);
-        napi_throw_error(env, nullptr, "perform: could not start a thread");
+        napi_throw_error(env, nullptr, "perform: could not start the transfer");
         return nullptr;
     }
     call.release(); // Complete owns it now
@@ -708,8 +800,14 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
     auto task = Tasks().Find(id); // An unknown id is a no-op.
     if (task != nullptr && !task->canceled.exchange(true)) {
-        std::scoped_lock lock(task->wake_mutex);
-        if (task->multi != nullptr) curl_multi_wakeup(task->multi);
+        {
+            std::scoped_lock lock(task->wake_mutex);
+            if (task->multi != nullptr) curl_multi_wakeup(task->multi);
+        }
+        if (Call *waiting = Calls().Take(id); waiting != nullptr) { // It has no thread yet: end it at once.
+            waiting->response.error = "Canceled";
+            Deliver(waiting);
+        }
     }
     return nullptr;
 }
