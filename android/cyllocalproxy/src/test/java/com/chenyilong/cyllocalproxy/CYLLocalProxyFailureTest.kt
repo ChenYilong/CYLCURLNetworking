@@ -270,6 +270,10 @@ class CYLLocalProxyFailureTest {
         pool.execute { proxy.handle(accepted, pool) }
         val upstreamPeer = origin.acceptPeer()
         statusAndHeaders(client)
+        // The second direction must already be blocked in read(): a timeout set only later would not reach that read.
+        upstreamPeer.getOutputStream().write('a'.code)
+        assertEquals('a'.code, client.getInputStream().read())
+        Thread.sleep(200) // only for that: correct code passes however long it takes
 
         client.shutdownOutput()
 
