@@ -227,6 +227,63 @@ final class CYLCurlUpgradeTests: XCTestCase {
         XCTAssertEqual(lock.withLock { seen }, Set(lines))
     }
 
+    /// After a change of the network the pooled connections are not used again; a running transfer ends as usual.
+    func testAChangeOfTheNetworkStartsNewConnections() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.httpVersion = .HTTP1 }
+        nonisolated(unsafe) var reused: [Bool] = []
+        func get(_ path: String, _ done: XCTestExpectation) {
+            let request = (URLRequest(url: Fixtures.httpbin(path)) as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+            CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, success, _, _, _, _, connections, _, _ in
+                if path == "/" { reused.append(connections == 0) }
+                XCTAssertTrue(success)
+            }
+            _ = load(client, request as URLRequest, done) { status, _ in XCTAssertEqual(status, 200) }
+        }
+        for name in ["first", "second"] {
+            let done = expectation(description: name)
+            get("/", done)
+            wait(for: [done], timeout: 20)
+        }
+        let running = expectation(description: "running")
+        get("delay/2", running)
+        Thread.sleep(forTimeInterval: 0.5)
+        try XCTUnwrap(CYLCurlManager.shared).networkChanged()
+        let after = expectation(description: "after")
+        get("/", after)
+        wait(for: [after, running], timeout: 20)
+        XCTAssertEqual(reused, [false, true, false])
+    }
+
+    /// The system proxy is asked for every hop: the first URL is direct here, its redirect target goes through the proxy.
+    func testTheSystemProxyIsChosenForEveryRedirectHop() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        CYLCurlProxySetting.useSystemSettingsForTests(["HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": 1])
+        defer { CYLCurlProxySetting.useSystemSettingsForTests(nil) }
+        var parts = URLComponents(url: Fixtures.httpbin("location"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "code", value: "302"), URLQueryItem(name: "to", value: "https://localhost:18443/")]
+        let got = answer(session { _ in }, URLRequest(url: parts.url!, timeoutInterval: 20))
+        XCTAssertEqual(got.status, NSURLErrorCannotConnectToHost, "the hop went direct: \(got.body)")
+    }
+
+    /// libcurl drops cookies beyond its limit without a word: the engine says so.
+    func testCookiesLeftOutAreLogged() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let url = Fixtures.httpbin("/")
+        let cookies = (0..<3).compactMap {
+            HTTPCookie(properties: [.name: "big\($0)", .value: String(repeating: "x", count: 3000), .domain: "localhost", .path: "/"])
+        }
+        cookies.forEach(HTTPCookieStorage.shared.setCookie)
+        nonisolated(unsafe) var logged = false
+        CYLCurlProtocol.setLogHandler { _, _, message in if message.hasPrefix("Some stored cookies are not sent") { logged = true } }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            cookies.forEach(HTTPCookieStorage.shared.deleteCookie)
+        }
+        XCTAssertEqual(answer(session { _ in }, URLRequest(url: url, timeoutInterval: 20)).status, 200)
+        XCTAssertTrue(logged)
+    }
+
     /// `configure` must not keep the configurations of the sessions it replaced.
     func testConfigureKeepsFewConfigurations() throws {
         let before = CYLCurlProtocol.keptConfigurationCount

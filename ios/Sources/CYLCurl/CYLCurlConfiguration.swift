@@ -104,9 +104,12 @@ open class CYLCurlConfiguration: NSObject, NSCopying {
     // MARK: - DNS和代理配置
 
     /// 自定义DNS解析器类，默认值: nil (使用系统DNS)
+    /// [EN] Called on the loading thread that all requests share: answer from a cache at once, or every request waits.
+    /// [CN] 在所有请求共用的加载线程上调用：必须立即从缓存返回，否则所有请求都要等待。
     @objc open var dnsResolver: CYLCurlProtocolDNSResolver.Type?
     /// [EN] A resolver as a closure, for callers that hold an instance (the `CYLNetworkEngine` wrapper). Used when `dnsResolver` is nil.
     /// Same result format as `resolveDomain(_:)`: IPs joined by ','; nil uses the system DNS. Default: nil.
+    /// Like `dnsResolver`, it must answer from a cache at once.
     /// [CN] 闭包形式的解析器，供持有实例的调用方（`CYLNetworkEngine` 封装层）使用；`dnsResolver` 为 nil 时生效。返回格式同 `resolveDomain(_:)`。
     @objc open var dnsResolveHandler: ((String) -> String?)?
     /// 代理服务器URL，格式: [protocol://]user:password@host[:port]，默认值: nil

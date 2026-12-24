@@ -81,17 +81,10 @@ final class CYLCurlRetryTests: XCTestCase {
         XCTAssertEqual(second.body, "probe:retried:\(streamed.count):\(sha256(streamed))", "the stream upload did not arrive whole on the new connection")
     }
 
-    /// [EN] Opt-in (env CYL_TEST_KNOWN_DEFECTS=1): the server drops the reused connection while the client is still sending
-    /// the body (a reset in the middle of the send, `/probe-cut`). Every upload must still arrive whole on a new connection.
-    /// This FAILS today, one upload in about ten: `NSURLErrorNetworkConnectionLost` (-1005, "Failed sending data to the
-    /// peer", curl 55), and libcurl does not send it again. When the cut comes after the whole body was sent
-    /// (`testUploadsArriveWholeAfterAReusedConnectionIsDropped`) the retry always works.
-    /// [CN] 选择性运行（CYL_TEST_KNOWN_DEFECTS=1）：客户端仍在发送请求体时，服务器丢弃复用连接（发送中途被复位）。
-    /// 每次上传仍应在新连接上完整到达。目前会失败，约十次上传一次：-1005（"Failed sending data to the peer"，curl 55），
-    /// libcurl 不再重发；请求体已全部发出后才被切断（上一个用例）时，重试总是成功。
+    /// [EN] The server drops the reused connection while the client is still sending the body (`/probe-cut`): libcurl
+    /// does not send that again by itself (curl 55), so CYLCurl does. Every upload must arrive whole on a new connection.
+    /// [CN] 客户端仍在发送请求体时服务器丢弃复用连接：libcurl 自己不重发（curl 55），由 CYLCurl 重发，每次上传都应完整到达。
     func testUploadsArriveWholeWhenTheConnectionIsCutWhileTheBodyIsSent() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["CYL_TEST_KNOWN_DEFECTS"] == "1",
-                          "fails today (a reset in the middle of the send is not retried): set CYL_TEST_KNOWN_DEFECTS=1")
         let client = session(try configuration(mapped: "127.0.0.1"))
         let id = UUID().uuidString
         XCTAssertEqual(answer(probe("probe-cut-warm-\(id)"), client).status, 200)

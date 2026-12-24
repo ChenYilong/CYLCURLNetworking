@@ -368,6 +368,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     // 设置DNS解析器
+    /// [EN] The resolver is called on the loading thread that all requests share, before a request starts: it must answer
+    /// from a cache at once (as HTTPDNS SDKs do), or it holds up every request.
+    /// [CN] 解析器在所有请求共用的加载线程上、请求开始前调用：必须立即从缓存返回（HTTPDNS SDK 即如此），否则会拖住所有请求。
     @objc(setDNSResolver:)
     open class func setDNSResolver(_ dnsResolver: CYLCurlProtocolDNSResolver.Type) {
         CYLCurlConfigurationManager.shared.updateDefault { $0.dnsResolver = dnsResolver }
@@ -803,7 +806,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let hooks = CYLCurlTransferHooks(isCancelled: { self.isCancelRequested },
                                          ownerTimedOut: { self.timeoutMark?.value == true },
                                          body: CYLCurlUploadBody(state: { self.bodyState }, resume: { self.bodyPaused = false },
-                                                                 answered: { self.hopAnswered }),
+                                                                 answered: { self.hopAnswered }, rewind: {
+                                                                     self.inputStream != nil && self.seekBody(offset: 0, origin: SEEK_SET) == CURL_SEEKFUNC_OK
+                                                                 }),
                                          lastHeard: { self.lastHeard })
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval,
                                        hooks: hooks) { succeed, error, metrics in
@@ -1510,6 +1515,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 // the cookies a redirect response sets for the next hop. It is seeded with every stored cookie (the
                 // redirect target may be another host).
                 cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIEFILE, "")
+                // libcurl leaves the rest out without a word (MAX_COOKIE_SEND_AMOUNT, MAX_COOKIE_HEADER_LEN).
+                if let header = CYLCurlCookieStorage.shared.cookieString(for: cookieURL(frozenRequest.url)),
+                   "Cookie: ".utf8.count + header.utf8.count >= 8190 || header.components(separatedBy: "; ").count > 150 {
+                    cylLogError("EC-Cookie", "Some stored cookies are not sent: libcurl sends at most 150 and under 8190 bytes of them")
+                }
                 for line in CYLCurlCookieStorage.shared.netscapeLines() {
                     cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
                 }
@@ -1601,6 +1611,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let configuration: CYLCurlConfiguration = resolvedConfiguration
         guard configuration.enableBuiltInRedirection else { return false }
         if configuration.dnsResolver != nil || configuration.dnsResolveHandler != nil { return false }
+        // The system proxy is chosen per URL, and libcurl would keep the choice of the first one.
+        if (configuration.proxyServer ?? "").isEmpty && CYLCurlProxySetting.hasSystemProxy { return false }
         switch (frozenRequest.httpMethod ?? kCYLHTTPMethodGet).uppercased() {
         case kCYLHTTPMethodGet, kCYLHTTPMethodHead, kCYLHTTPMethodPost, kCYLHTTPMethodPut: return true
         default: return false

@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Network
 import CYLCurlShim
 
 // MARK: - Share Handle Locking
@@ -128,6 +129,8 @@ struct CYLCurlUploadBody {
     let resume: () -> Void
     /// Whether an answer of the current hop has arrived.
     let answered: () -> Bool
+    /// Back to the first byte; false when there is no body or it was not kept.
+    let rewind: () -> Bool
 }
 
 /// What the network thread asks the owner of a transfer.
@@ -149,6 +152,7 @@ private final class CYLCurlRequest {
     let enqueued = DispatchTime.now()
     /// The owner's timer had fired before the network thread took the request, so its time was not spent on a connection.
     var ownerTimedOutBeforeStart = false
+    var sentAgain = false
     let isCancelled: () -> Bool
     /// The owner of the task cancelled it because its own timer ran out.
     let ownerTimedOut: () -> Bool
@@ -185,6 +189,9 @@ final class CYLCurlManager: @unchecked Sendable {
     private var pendingAddQueue: [CYLCurlRequest] = []
     /// Set from any thread, applied by the network thread (both under `condition`).
     private var requestedMaxConcurrentStreams: Int?
+    private var networkDidChange = false  // under `condition`
+    private let pathMonitor = NWPathMonitor()
+    private var lastPath: String?  // the monitor's queue only
     private var acceptedMaxConcurrentStreams = 32
     /// The stream limit libcurl accepted last (for tests).
     var appliedMaxConcurrentStreams: Int {
@@ -241,6 +248,14 @@ final class CYLCurlManager: @unchecked Sendable {
         let networkThread = Thread { self.networkThreadEntry() }
         networkThread.qualityOfService = .userInitiated
         networkThread.start()
+        // Wi-Fi to mobile data leaves connections that answer nobody: they are not handed out again.
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            let now = "\(path.status) \(path.availableInterfaces.first?.name ?? "-") \(path.gateways)"
+            if let lastPath, lastPath != now { networkChanged() }
+            lastPath = now
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "com.cylcurl.pathMonitor", qos: .utility))
 
         cylLogInfo("EC-Manager", "CYLCurlManager initialized successfully with network thread started")
     }
@@ -262,6 +277,15 @@ final class CYLCurlManager: @unchecked Sendable {
         curl_multi_wakeup(multiHandle)
     }
 
+    /// The device's network path changed: running transfers go on, the next ones take new connections.
+    func networkChanged() {
+        condition.lock()
+        networkDidChange = true
+        condition.signal()
+        condition.unlock()
+        curl_multi_wakeup(multiHandle)
+    }
+
     // MARK: - Thread Entry and Main Loop
 
     private func networkThreadEntry() {
@@ -278,7 +302,7 @@ final class CYLCurlManager: @unchecked Sendable {
                 }
 
                 condition.lock()
-                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty && requestedMaxConcurrentStreams == nil {
+                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty && requestedMaxConcurrentStreams == nil && !networkDidChange {
                     // 为避免"高QoS线程等待低QoS线程"导致的优先级反转告警，这里在进入阻塞等待前临时降低QoS；
                     // 被唤醒后立刻恢复到较高QoS以尽快处理请求。
                     pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)
@@ -289,6 +313,8 @@ final class CYLCurlManager: @unchecked Sendable {
                 pendingAddQueue.removeAll()
                 let maxStreams = requestedMaxConcurrentStreams
                 requestedMaxConcurrentStreams = nil
+                let changed = networkDidChange
+                networkDidChange = false
                 condition.unlock()
 
                 // requestsByHandle and the multi handle belong to this thread alone. A hanging lookup does not hold up
@@ -296,6 +322,7 @@ final class CYLCurlManager: @unchecked Sendable {
                 if let maxStreams { applyMaxConcurrentStreams(maxStreams) }
                 // Before the new ones are added: a request that follows a timeout must not be handed the pool it left.
                 endCancelledTransfers()
+                if changed { dropPooledConnections() }
                 addRequests(added)
                 resumePausedBodies()
                 processCurlMessages()
@@ -429,7 +456,26 @@ final class CYLCurlManager: @unchecked Sendable {
         }
     }
 
+    // libcurl 8.24.0 sends a request again when the reused connection fails on receive, not on send (`lib/multi.c`,
+    // `CURLE_RECV_ERROR` only), so an upload cut while its body goes out fails. Here the server cannot have the whole
+    // body. Only without a redirect behind it (the handle would start again at the first URL) and before any answer.
+    private func sendAgain(_ easy: UnsafeMutableRawPointer, code: CURLcode) -> Bool {
+        guard code == CURLE_SEND_ERROR, let request = requestsByHandle[easy], !request.sentAgain, !request.isCancelled() else { return false }
+        var newConnections = 0, answerBytes = 0, redirects = 0
+        cylcurl_easy_getinfo_long(easy, CURLINFO_NUM_CONNECTS, &newConnections)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_HEADER_SIZE, &answerBytes)
+        cylcurl_easy_getinfo_long(easy, CURLINFO_REDIRECT_COUNT, &redirects)
+        guard newConnections == 0, answerBytes == 0, redirects == 0, request.body?.rewind() == true else { return false }
+        request.sentAgain = true
+        curl_multi_remove_handle(multiHandle, easy)
+        cylcurl_easy_setopt_long(easy, CURLOPT_FRESH_CONNECT, 1)
+        guard curl_multi_add_handle(multiHandle, easy) == CURLM_OK else { return false }
+        cylLogInfo("EC-Manager", "The reused connection failed while the body was sent: sending again on a new one")
+        return true
+    }
+
     private func finish(_ easy: UnsafeMutableRawPointer, code: CURLcode, endedHere: Bool = false) {
+        if sendAgain(easy, code: code) { return }
         let request = requestsByHandle.removeValue(forKey: easy)
 
         let succeeded = (code == CURLE_OK)
@@ -466,7 +512,7 @@ final class CYLCurlManager: @unchecked Sendable {
         if metrics.effectiveURL == nil { metrics.effectiveURL = request?.url }
         // libcurl has no total time for a transfer it did not end itself (cancelled during DNS, connect or TLS), or only
         // the time of the hops before (cancelled while a redirect target connects); nor for a URL it refused.
-        if endedHere || metrics.totalTime == 0, let enqueued = request?.enqueued {
+        if endedHere || metrics.totalTime == 0 || request?.sentAgain == true, let enqueued = request?.enqueued {
             metrics.totalTime = max(metrics.totalTime, Double(DispatchTime.now().uptimeNanoseconds - enqueued.uptimeNanoseconds) / 1e9)
         }
 
