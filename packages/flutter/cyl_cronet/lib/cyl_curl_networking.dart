@@ -2,3 +2,4 @@
 library;
 
 export 'cyl_cronet.dart';
+export 'cyl_http_client.dart';

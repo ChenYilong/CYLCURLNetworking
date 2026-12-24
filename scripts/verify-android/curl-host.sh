@@ -43,6 +43,7 @@ status=0
 (cd "$android" && "$GRADLE" --no-daemon :cylnetworking-curl:testDebugUnitTest --rerun -PcylCurlHostLib="$out") \
   > "$out/test.log" 2>&1 || status=$?
 grep -E "FAILED|^e: |BUILD " "$out/test.log" || true
+"$(dirname "$0")/gradle-failure.sh" "$out/test.log" "$status"
 python3 - "$android/cylnetworking-curl/build/test-results/testDebugUnitTest" <<'PY' || status=1
 import glob, re, sys
 engine_skipped = None

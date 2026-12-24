@@ -69,6 +69,7 @@ if [[ "$compile_only" = true ]]; then
   (cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest assembleDebugAndroidTest) > "$work/test.log" 2>&1 || status=$?
   grep -E "FAILED|^e: |BUILD " "$work/test.log" || true
   grep -A15 " FAILED$" "$work/test.log" || true   # the exception under each failed test
+  "$here/gradle-failure.sh" "$work/test.log" "$status"
   echo "work folder: $work (gradle exit $status, compile only: nothing ran on a device)"
   exit $status
 fi
@@ -83,6 +84,7 @@ status=0
   -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}") > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
 grep -A15 " FAILED$" "$work/test.log" || true   # the exception under each failed test
+"$here/gradle-failure.sh" "$work/test.log" "$status"
 # Skipped tests do not show in Gradle's summary: print each module's counts, and the skipped test names.
 python3 -I - "$work/android" <<'PY'
 import glob, sys

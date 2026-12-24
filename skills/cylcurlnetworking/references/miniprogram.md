@@ -16,3 +16,12 @@ const r = await cronet.request('https://api.example.com/ping'); // r.status, r.h
 ```
 
 `setHostMappings` warns once and does nothing. `enableBrotli` and `userAgent` are ignored. Error codes: `not_started`, `network`. `enableQuic` and `enableHttp2` (default on) are passed to `wx.request`; WeChat decides. `start()` and `setHostMappings()` return a Promise; `body` may be a string, an ArrayBuffer or an object (passed to `wx.request` as `data`). Repeated response headers are joined with `, `. Package tests: `cd packages/miniprogram && npm test` (4 node tests against a mocked `wx`).
+
+## OkHttp-style client (`CylHttpClient`)
+
+The package also has the OkHttp-style client, with the `wx.request` engine only (`engine: 'okhttp'`, `'libcurl'` and `'cronet'` throw `unsupported`; no switch to turn on, no `cylEnginesVersion` and no `CYL_NETWORKING_ENGINES`: those are for Android and iOS). Same host-mapping rules and request checks as Android, but a mapping has no effect, as with `setHostMappings`. It ran in the WeChat DevTools simulator, not on a phone. See [Usage-MiniProgram.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-MiniProgram.md).
+
+```js
+const { CylHttpClient } = require('cyl-curl-networking-miniprogram');
+const r = await new CylHttpClient().newCall({ url: 'https://api.example.com/x' }).execute();
+```

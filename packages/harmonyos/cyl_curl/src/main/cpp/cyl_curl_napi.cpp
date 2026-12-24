@@ -5,6 +5,7 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -438,7 +439,7 @@ bool ReadString(napi_env env, napi_value value, std::string *out) {
     if (napi_get_value_string_utf8(env, value, &text[0], length + 1, &copied) != napi_ok) return false;
     text.resize(copied);
     // curl reads C strings: what follows a NUL would be dropped without a word.
-    if (text.find('\0') != std::string::npos) return false;
+    if (std::count(text.begin(), text.end(), '\0') != 0) return false;
     *out = text;
     return true;
 }

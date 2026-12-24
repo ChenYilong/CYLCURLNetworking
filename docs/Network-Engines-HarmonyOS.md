@@ -196,7 +196,7 @@ Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 - [x] `scripts/verify-harmonyos/run.sh` (package build) and `run.sh <target>` (RCP 28, libcurl 27): the committed file from an
   LF checkout, with `DEVECO`, `PYTHON`, `TMPDIR` and `MSYS2_ARG_CONV_EXCL=/CN=` set, and Python also on `PATH` as
   `python3` for `make-cert.sh`. Both modules `Failure: 0, Error: 0`, no `LEAK`. / 提交的脚本原样运行，只设置环境变量。
-- [ ] The same run on a Mac. / 在 Mac 上复跑。
+- The same run on a Mac is not planned (2026-12-24): HarmonyOS is tested on Windows, and the emulator cannot be started headless on the Mac. / 不计划在 Mac 上复跑（2026-12-24）：鸿蒙在 Windows 上测试，Mac 上无法无界面启动模拟器。
 - [x] `build-libcurl-harmonyos.sh` built both ABIs from clean on Windows; the libcurl suite passed 27/27 against that `x86_64`
   binary. / 两个 ABI 从空目录构建成功，`x86_64` 二进制通过 libcurl 用例 27/27。
 - [x] `host-check.sh` step 3 (`curl-addon-test.mjs`, with the queued cancel and read timeout cases) passed 14/14 in CI on

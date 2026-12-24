@@ -24,8 +24,16 @@ The code repository, the mirror, the skills in both and `.claude-plugin/plugin.j
 标签不能移动：出错就发下一个版本。pub.dev 与 npm 已发布 0.3.0；Maven Central 已上传、待在网站点 Publish；ohpm 尚未发布。
 A tag never moves; release a newer version instead. pub.dev and npm have 0.3.0; Maven Central has the upload, waiting for Publish on the portal; ohpm has nothing yet.
 
+发布前查看 curl 安全公告（https://curl.se/docs/security.html）：iOS 上移植的 Secure Transport 后端（`scripts/libcurl-sectransp.patch`）得不到 curl 的修复，公告涉及该后端或已打补丁的文件时，先在本仓库修复或在发布说明中写明。
+Before each release read the curl advisories (https://curl.se/docs/security.html): the ported Secure Transport backend of iOS (`scripts/libcurl-sectransp.patch`) gets no fixes from curl, so when an advisory touches that backend or a patched file, fix it here or say so in the release notes.
+
 下一版发布说明需写明：Swift 包要求 Swift tools 6.1（旧版工具链的使用者会受影响）。
 The next release notes must say that the Swift package now needs Swift tools 6.1, which breaks consumers on older tools.
+
+## 桥接的引擎 / Engines of the bridges
+
+React Native 与 Flutter 的 `createClient` / `CylHttpClient` 需要引擎。发布前它们靠一个固定的提交和 `mavenLocal()`；`run.sh prepare` 把这些换成该版本：两个 iOS 清单（`packages/react-native/ios/Package.swift`、`packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift`）的 `revision: "<提交>"` 变成 `exact: "X.Y.Z"`，两个 Android 构建文件里的 `mavenLocal()` 删除（引擎 AAR 由 `prepare` 发到 `Binaries/android/maven`，桥接本来就读那里）。用法文档里"不在 0.3.0 发布版里"之类的话要手工改；`publish` 在清单仍有 `revision:`、`mavenLocal()` 或这些话时停止。之后新建的应用只靠这个版本就能得到引擎：iOS 设 `CYL_NETWORKING_ENGINES`，Android 设 `cylEnginesVersion=X.Y.Z`。
+React Native `createClient` and Flutter `CylHttpClient` need the engines. Before a release they rely on a pinned commit and `mavenLocal()`; `run.sh prepare` replaces both with the version: in the two iOS manifests (`packages/react-native/ios/Package.swift`, `packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift`) `revision: "<commit>"` becomes `exact: "X.Y.Z"`, and `mavenLocal()` is removed from the two Android build files (`prepare` publishes the engine AARs into `Binaries/android/maven`, which the bridges already read). Texts such as "not in release 0.3.0" in the Usage files, the Flutter README, the two skill pages and the manifest comments are changed by hand; `publish` stops while a manifest still has `revision:`, a build file has `mavenLocal()` or one of those texts is left. After that a new app gets the engines from the release alone: iOS sets `CYL_NETWORKING_ENGINES`, Android sets `cylEnginesVersion=X.Y.Z`. Until then `scripts/verify-bridges/pin.sh` shows that both manifests resolve their pin from GitHub with `libcurl` and `cronet`.
 
 ## GitHub Actions
 
@@ -45,11 +53,11 @@ The owner's naming rule of 2026-12-08: the base is the repository name in kebab 
 
 | Registry | Name |
 |:---|:---|
-| SwiftPM | product `CYLCURLNetworking`, `CYLCronet`, `CYLLocalProxy` |
+| SwiftPM | products `CYLNetworkEngine`, `CYLCurl`, `CYLCURLNetworking`, `Cronet`, `CYLCronet`, `CYLLocalProxy` (`Package.swift`) |
 | pub.dev | `cyl_curl_networking` |
 | npm | `cyl-curl-networking-react-native`, `cyl-curl-networking-miniprogram` |
-| ohpm | `cyl-curl-networking` |
-| Maven | `io.github.chenyilong:cyl-curl-networking-cronet`, `…:cyl-curl-networking-local-proxy` |
+| ohpm | `cyl-curl-networking` (`packages/harmonyos/cyl_cronet`), `cyl-curl-networking-engine-curl` (`packages/harmonyos/cyl_curl`, the engine HAR) |
+| Maven | `io.github.chenyilong:` `cyl-curl-networking-cronet`, `cyl-curl-networking-local-proxy`, `cyl-curl-networking`, `cyl-curl-networking-engine-curl`, `cyl-curl-networking-engine-cronet` (the five of `scripts/release/central.sh`) |
 
 代码内的类名、Kotlin 包名、仓库目录不随包名改。 / Class names, Kotlin packages and folders keep their names.
 

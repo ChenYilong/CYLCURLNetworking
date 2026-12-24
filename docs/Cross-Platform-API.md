@@ -14,6 +14,18 @@ Taken from the sources; verification state per platform is in that document.
 | HarmonyOS | `CylCronet.start(options)` (sync) | 重建会话 / new session | `Promise` |
 | Mini program | `start(options)` | 忽略 / ignored | `Promise` |
 
+## OkHttp-style client / OkHttp 风格客户端 
+
+| | 入口 / entry | 引擎 / engines | 状态 / state |
+|:---|:---|:---|:---|
+| Android | `CYLHttpClient.Builder().engine(...)` | OkHttp, libcurl, Cronet | 已有 / exists |
+| HarmonyOS | `CylHttpClient` | RCP, libcurl | 未验证 / unverified, [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) |
+| React Native | `createClient(options).newCall(req).execute()` | Android 三种；iOS 取决于 trait / Android all three; iOS by trait | Android 模拟器、iOS 模拟器通过，提交与数量见 [Test-Handoff.md](Test-Handoff.md) / ran on an Android emulator and an iOS simulator; commit and counts in [Test-Handoff.md](Test-Handoff.md) |
+| Flutter | `CylHttpClient(options).newCall(req).execute()` | 同上 / same | Android 模拟器、iOS 模拟器通过，提交与数量见 [Test-Handoff.md](Test-Handoff.md) / ran on an Android emulator and an iOS simulator; commit and counts in [Test-Handoff.md](Test-Handoff.md) |
+| Mini program | `new CylHttpClient(options).newCall(req).execute()` | `wx.request` | 微信开发者工具模拟器，未上手机 / DevTools simulator, not on a phone |
+
+主机映射规则相同：主机名不含 `:`、空白；地址不含空白、括号、`%`、端口；含 `:` 的地址至少两个 `:`。 / Host-mapping rules are the same everywhere.
+
 ## Response / 响应
 
 | | body | 重复响应头 / repeated headers | 错误 / errors |
