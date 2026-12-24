@@ -50,11 +50,14 @@ signing=""; signing_ref=""
 if [[ -n "${CYL_HARMONY_SIGNING:-}" ]]; then
   signing=$(cat "$CYL_HARMONY_SIGNING"); signing_ref=', "signingConfig": "default"'
 fi
+# Without a device the HARs are for a release: built in release mode, so their oh-package.json5 does not say "debug": true.
+# With a device the tests install debug HAPs, so only the debug mode exists.
+release_mode=""; [[ -n "$target" ]] || release_mode=', { "name": "release" }'
 module_json=""
 for m in "${modules[@]}"; do module_json+="{ \"name\": \"$m\", \"srcPath\": \"./$m\" }, "; done
 cat > "$project/build-profile.json5" <<JSON
 { "app": { "signingConfigs": [ $signing ], "products": [ { "name": "default", "compatibleSdkVersion": "5.1.0(18)",
-      "targetSdkVersion": "6.0.1(21)", "runtimeOS": "HarmonyOS"$signing_ref } ], "buildModeSet": [ { "name": "debug" } ] },
+      "targetSdkVersion": "6.0.1(21)", "runtimeOS": "HarmonyOS"$signing_ref } ], "buildModeSet": [ { "name": "debug" }$release_mode ] },
   "modules": [ ${module_json%, } ] }
 JSON
 cd "$project"
@@ -76,7 +79,7 @@ if [[ -z "$target" ]]; then
   echo '{ "modelVersion": "5.0.0", "dependencies": {}, "overrides": { "cyl-curl-networking": "file:./cyl_cronet" } }' > oh-package.json5
   if [[ "${#modules[@]}" -gt 1 ]]; then "$ohpm" install --all; fi
   for m in "${modules[@]}"; do
-    "$hvigorw" --no-daemon --mode module -p "module=$m@default" -p product=default assembleHar
+    "$hvigorw" --no-daemon --mode module -p "module=$m@default" -p product=default -p buildMode=release assembleHar
   done
   find . -name '*.har' -path '*/build/*'
   echo "work folder: $project"

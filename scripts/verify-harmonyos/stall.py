@@ -113,6 +113,7 @@ def read_body(connection, head, rest):
 
 
 second_request = threading.Event()
+cut_upload = threading.Event()  # the next connection is that upload, sent again: it needs no delay
 dropped_heads = set()  # SHA-256 of the head of every request that was dropped at a connection's second request
 LATE_SECONDS = 65
 
@@ -131,8 +132,9 @@ def path_of(head):
 def serve_dying(connection, number, context):
     try:
         connection.settimeout(30)
-        if number:
+        if number and not cut_upload.is_set():
             time.sleep(1.5)  # longer than the client's read timeout
+        cut_upload.clear()
         with context.wrap_socket(connection, server_side=True) as secure:
             head, rest = read_request(secure)
             if path_of(head).startswith(b"/probe"):
@@ -147,6 +149,8 @@ def serve_dying(connection, number, context):
                 read_body(secure, head, rest)  # the body is read first: the client has sent all of it when the connection closes
             if path_of(head).startswith(b"/probe-late"):
                 time.sleep(LATE_SECONDS)
+            if path_of(head).startswith(b"/probe-cut"):
+                cut_upload.set()
     except OSError:
         connection.close()
 

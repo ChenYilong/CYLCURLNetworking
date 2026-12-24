@@ -131,6 +131,8 @@ struct CYLCurlUploadBody {
     let answered: () -> Bool
     /// Back to the first byte; false when there is no body or it was not kept.
     let rewind: () -> Bool
+    /// Whether libcurl has read the body to its end: the server may then have all of it.
+    let readToEnd: () -> Bool
 }
 
 /// What the network thread asks the owner of a transfer.
@@ -253,7 +255,9 @@ final class CYLCurlManager: @unchecked Sendable {
         // Wi-Fi to mobile data leaves connections that answer nobody: they are not handed out again.
         pathMonitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
-            let now = "\(path.status) \(path.availableInterfaces.first?.name ?? "-") \(path.gateways)"
+            let now = Self.networkSignature(status: "\(path.status)", interfaces: path.availableInterfaces.map(\.name),
+                                            gateways: "\(path.gateways)",
+                                            traits: [path.supportsIPv4, path.supportsIPv6, path.isExpensive])
             if let lastPath, lastPath != now { networkChanged() }
             lastPath = now
         }
@@ -275,6 +279,11 @@ final class CYLCurlManager: @unchecked Sendable {
         cylLogDebug("EC-Manager", "Enqueued new easy handle (pending queue: \(pending))")
 
         curl_multi_wakeup(multiHandle)
+    }
+
+    /// What of a network path tells one network from another: a second Wi-Fi or a VPN can keep the gateways.
+    static func networkSignature(status: String, interfaces: [String], gateways: String, traits: [Bool]) -> String {
+        "\(status) \(interfaces.joined(separator: ",")) \(gateways) \(traits)"
     }
 
     /// The device's network path changed: running transfers go on, the next ones take new connections.
@@ -456,16 +465,25 @@ final class CYLCurlManager: @unchecked Sendable {
         }
     }
 
-    // libcurl 8.24.0 sends a request again when the reused connection fails on receive, not on send (`lib/multi.c`,
-    // `CURLE_RECV_ERROR` only), so an upload cut while its body goes out fails. Here the server cannot have the whole
-    // body. Only without a redirect behind it (the handle would start again at the first URL) and before any answer.
+    // libcurl 8.24.0 sends a request again on a send error only from its DO state (`lib/multi.c`, `multistate_do`), not
+    // while it performs the transfer, so an upload cut while its body goes out fails. It is sent again here only while the
+    // body was not read to its end, so the server cannot have all of it: on HTTP/2 the error can also come after that.
+    static func maySendAgain(code: CURLcode, sentAgain: Bool, newConnections: Int, answerBytes: Int, redirects: Int,
+                             bodyReadToEnd: Bool) -> Bool {
+        // Only without a redirect behind it (the handle would start again at the first URL) and before any answer.
+        code == CURLE_SEND_ERROR && !sentAgain && !bodyReadToEnd && newConnections == 0 && answerBytes == 0 && redirects == 0
+    }
+
     private func sendAgain(_ easy: UnsafeMutableRawPointer, code: CURLcode) -> Bool {
-        guard code == CURLE_SEND_ERROR, let request = requestsByHandle[easy], !request.sentAgain, !request.isCancelled() else { return false }
-        var newConnections = 0, answerBytes = 0, redirects = 0
+        guard code == CURLE_SEND_ERROR, let request = requestsByHandle[easy], !request.isCancelled(), let body = request.body else { return false }
+        var newConnections = 0
+        var answerBytes = 0
+        var redirects = 0
         cylcurl_easy_getinfo_long(easy, CURLINFO_NUM_CONNECTS, &newConnections)
         cylcurl_easy_getinfo_long(easy, CURLINFO_HEADER_SIZE, &answerBytes)
         cylcurl_easy_getinfo_long(easy, CURLINFO_REDIRECT_COUNT, &redirects)
-        guard newConnections == 0, answerBytes == 0, redirects == 0, request.body?.rewind() == true else { return false }
+        guard Self.maySendAgain(code: code, sentAgain: request.sentAgain, newConnections: newConnections, answerBytes: answerBytes,
+                                redirects: redirects, bodyReadToEnd: body.readToEnd()), body.rewind() else { return false }
         request.sentAgain = true
         curl_multi_remove_handle(multiHandle, easy)
         cylcurl_easy_setopt_long(easy, CURLOPT_FRESH_CONNECT, 1)
