@@ -30,6 +30,29 @@ function plainClient(readTimeoutMillis: number): CylHttpClient {
   return new CylHttpClientBuilder().engine(engine).build();
 }
 
+// Three calls on one HTTP/2 server of stall.py: 'ok', a failure starting with `failure`, 'ok'.
+async function failsOnceOnHttp2(port: number, cancel: boolean, failure: string): Promise<void> {
+  if (SERVER_IP !== '127.0.0.1') {
+    return;
+  }
+  const mappings: Record<string, string> = {};
+  mappings['api.cyl.test'] = SERVER_IP;
+  const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 1000 });
+  const client = new CylHttpClientBuilder().engine(engine).build();
+  const request: CylRequest = new CylRequestBuilder().url('https://api.cyl.test:' + port + '/').build();
+  expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
+  const call = client.newCall(request);
+  const pending = end(call);
+  if (cancel) {
+    setTimeout((): void => {
+      call.cancel();
+    }, 300);
+  }
+  const ended = await pending;
+  expect(ended.message.startsWith(failure) ? '' : 'got: ' + ended.message).assertEqual('');
+  expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
+}
+
 export default function curlListTest(): void {
   engineTests('libcurl', (hostMappings: Record<string, string>, caPem: string | undefined): CylNetworkEngine => {
     return new CylCurlEngine({ hostMappings: hostMappings, caCertificatesPem: caPem });
@@ -119,7 +142,7 @@ export default function curlListTest(): void {
         return;
       }
       const request = new CylRequestBuilder().url('http://127.0.0.1:18448/silent')
-        .post(CylRequestBody.create('x', 'text/plain')).build();
+        .post(CylRequestBody.create('x'.repeat(2048), 'text/plain')).build();
       const ended = await end(plainClient(1000).newCall(request));
       expect(ended.message.startsWith('curl error 28') ? '' : 'got: ' + ended.message).assertEqual('');
       expect(ended.millis < 2500 ? 0 : ended.millis).assertEqual(0);
@@ -135,6 +158,8 @@ export default function curlListTest(): void {
       const url = 'http://\uff26\uff21\u00df\u3002TEST:18448/host';
       const response = await client.newCall(new CylRequestBuilder().url(url).build()).execute();
       expect(response.body.string()).assertEqual('xn--fa-hia.test:18448');
+      const escaped = new CylRequestBuilder().url('http://fa%C3%9F.test:18448/host').build();
+      expect((await client.newCall(escaped).execute()).body.string()).assertEqual('xn--fa-hia.test:18448');
     });
 
     // The test certificate names api.cyl.test only, so error 60 shows the mapping was used (without it: error 6).
@@ -150,6 +175,80 @@ export default function curlListTest(): void {
         message = (e as Error).message;
       }
       expect(message.startsWith('curl error 60') ? '' : 'got: ' + message).assertEqual('');
+    });
+
+    it('libcurl_hosts_that_map_to_url_delimiters_are_refused', 0, async (): Promise<void> => {
+      const urls: string[] = [
+        'http://attacker.test\uff0f.trusted.test/', 'http://trusted.test\uff20attacker.test/',
+        'http://x.test\u2100.trusted.test/', 'http://trusted.test\\@attacker.test/', 'http:///trusted.test\\@attacker.test/',
+        'http://a%2Fb.test/', 'http://a%40b.test/', 'http://a%5Cb.test/'
+      ];
+      for (let i = 0; i < urls.length; i++) {
+        const ended = await end(plainClient(5000).newCall(new CylRequestBuilder().url(urls[i]).build()));
+        expect(ended.message.startsWith('invalid host') ? '' : urls[i] + ' got: ' + ended.message).assertEqual('');
+      }
+      let message = '';
+      try {
+        const mappings: Record<string, string> = {};
+        mappings['x\uff1a80.test'] = '203.0.113.7';
+        new CylCurlEngine({ hostMappings: mappings });
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message.startsWith('invalid host') ? '' : 'got: ' + message).assertEqual('');
+    });
+
+    it('libcurl_mapping_key_with_a_capital_sigma_matches', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const mappings: Record<string, string> = {};
+      // toLowerCase makes this sigma the final form (no letter follows it), which the standard does not.
+      mappings['\u0391\u03a3-1.test'] = SERVER_IP;
+      const client = new CylHttpClientBuilder().engine(new CylCurlEngine({ hostMappings: mappings })).build();
+      const url = 'http://\u0391\u03a3-1.test:18448/host';
+      const response = await client.newCall(new CylRequestBuilder().url(url).build()).execute();
+      expect(response.body.string()).assertEqual('xn---1-b9b6e.test:18448');
+    });
+
+    it('libcurl_two_requests_use_one_connection', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(5000);
+      const request: CylRequest = new CylRequestBuilder().url('http://127.0.0.1:18448/conn').build();
+      const first = (await client.newCall(request).execute()).body.string();
+      const second = (await client.newCall(request).execute()).body.string();
+      expect(second).assertEqual(first);
+    });
+
+    // 18449: TLS; the first connection dies at its second request, the next one handshakes 1.5 s late and answers
+    // 'replaced' when that second request had arrived, so the answer shows that the connection was reused.
+    it('libcurl_read_timeout_stops_while_a_dead_connection_is_replaced', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const mappings: Record<string, string> = {};
+      mappings['api.cyl.test'] = SERVER_IP;
+      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 1000 });
+      const client = new CylHttpClientBuilder().engine(engine).build();
+      const request: CylRequest = new CylRequestBuilder().url('https://api.cyl.test:18449/').build();
+      expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
+      expect((await client.newCall(request).execute()).body.string()).assertEqual('replaced');
+    });
+
+    // stall.py, HTTP/2: each connection answers its first request; to every further one 18450 says nothing and 18451
+    // resets the stream. The second call shows the reuse, the third needs a new connection.
+    it('libcurl_call_after_a_silent_http2_connection_succeeds', 0, async (): Promise<void> => {
+      await failsOnceOnHttp2(18450, false, 'curl error 28');
+    });
+
+    it('libcurl_call_after_a_canceled_call_on_a_silent_http2_connection_succeeds', 0, async (): Promise<void> => {
+      await failsOnceOnHttp2(18450, true, 'Canceled');
+    });
+
+    it('libcurl_call_after_a_reset_http2_stream_succeeds', 0, async (): Promise<void> => {
+      await failsOnceOnHttp2(18451, false, 'curl error 92');
     });
 
     // More slow calls than the async-work pool runs at once, so the last one is queued when it is canceled twice. A guard

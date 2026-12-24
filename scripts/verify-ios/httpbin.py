@@ -25,6 +25,7 @@ class Answer:
 
 
 EARLY_REDIRECT = "/early-redirect"
+TEXT_PLAIN = "text/plain; charset=utf-8"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -177,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
     def read_late(self):
         """Sends 200 and its headers first, waits, then reads the request body and answers with its size (12 digits)."""
         self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", TEXT_PLAIN)
         self.send_header("Content-Length", "12")
         self.end_headers()
         self.wfile.flush()
@@ -204,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
     def early_413(self):
         """Answers 413 and closes, before it reads the request body; the answer's body follows 0.3 s after its headers."""
         self.send_response(413)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", TEXT_PLAIN)
         self.send_header("Content-Length", "9")
         self.send_header("Connection", "close")
         self.end_headers()
@@ -235,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
         if answer.wait:
             time.sleep(answer.wait)
         self.send_response(answer.status)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", TEXT_PLAIN)
         self.send_header("X-Content-Type-Options", "nosniff")
         for header, value in answer.headers:
             self.send_header(header, value)

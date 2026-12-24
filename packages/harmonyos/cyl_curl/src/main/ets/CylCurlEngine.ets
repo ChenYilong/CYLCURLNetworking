@@ -142,10 +142,19 @@ function curlHeaderLines(request: CylRequest): string[] {
  * IPv6 addresses are put in brackets. The same rule as the Android engine (`CYLCurlEngine.connectToLines`).
  */
 function connectToLines(hostMappings: Record<string, string>): string[] {
-  const checked = CylCronet.checkHostMappings(hostMappings);
+  // Converted before the check, which lower-cases: that would turn a capital sigma into the final form.
+  const converted: Record<string, string> = {};
+  Object.keys(hostMappings).forEach((host: string) => {
+    const ascii = asciiHost(host).toLowerCase();
+    if (converted[ascii] !== undefined && converted[ascii] !== hostMappings[host]) {
+      throw new Error('two addresses for one host: ' + host);
+    }
+    converted[ascii] = hostMappings[host];
+  });
+  const checked = CylCronet.checkHostMappings(converted);
   return Object.keys(checked).sort().map((host: string): string => {
     const address = checked[host];
-    return asciiHost(host) + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
+    return host + '::' + (address.indexOf(':') >= 0 ? '[' + address + ']' : address) + ':';
   });
 }
 
@@ -161,6 +170,10 @@ function encodeUrl(url: string): string {
     authorityEnd++;
   }
   const authority = url.substring(schemeEnd, authorityEnd);
+  // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
+  if (authority.indexOf('\\') >= 0) {
+    throw new CylIOException('invalid host: ' + authority);
+  }
   const at = authority.lastIndexOf('@');
   const hostPort = authority.substring(at + 1);
   let portAt = hostPort.lastIndexOf(':');
@@ -168,6 +181,10 @@ function encodeUrl(url: string): string {
     portAt = -1;
   }
   const host = portAt >= 0 ? hostPort.substring(0, portAt) : hostPort;
+  // Without this, curl takes the host of "http:///name" from the path, past the check above.
+  if (host.length === 0) {
+    throw new CylIOException('invalid host: ' + authority);
+  }
   let out = url.substring(0, schemeEnd) + authority.substring(0, at + 1) + asciiHost(host) + hostPort.substring(host.length);
   const rest: Uint8Array = new util.TextEncoder().encodeInto(url.substring(authorityEnd));
   const hex = '0123456789ABCDEF';
@@ -184,21 +201,40 @@ function encodeUrl(url: string): string {
 }
 
 /**
- * An ASCII host stays as it is. Another one is mapped as UTS #46 nontransitional does for the usual spellings, the rule
+ * An ASCII host without percent escapes stays as it is (escapes are decoded first, as curl would). Another one is mapped as UTS #46 nontransitional does for the usual spellings, the rule
  * of OkHttp and the Android engine (NFKC, which also turns full-width letters and dots into plain ones; lower case; the
  * ideographic full stop separates labels; `ß` stays), and its non-ASCII labels become `xn--` punycode. This is not the
  * whole mapping table of the standard.
+ *
+ * The mapping can turn a compatibility character into a URL delimiter (`U+FF0F` into `/`, `U+FF20` into `@`, `U+2100`
+ * into `a/c`) after the authority was cut out, so such a result is refused: curl would connect to another host.
  */
 function asciiHost(host: string): string {
-  if (isAscii(host)) {
+  // "[...%25zone]" stays.
+  const escaped = host.indexOf('%') >= 0 && !host.startsWith('[');
+  if (!escaped && isAscii(host)) {
     return host;
   }
+  const decoded = escaped ? decodedHost(host) : host;
   // Code points the standard ignores: soft hyphen, zero width space, word joiner, variation selectors, BOM.
-  const kept = host.replace(/[\u00ad\u200b\u2060\ufe00-\ufe0f\ufeff]/g, '');
+  const kept = decoded.replace(/[\u00ad\u200b\u2060\ufe00-\ufe0f\ufeff]/g, '');
   // toLowerCase would turn a capital sigma at the end of a word into the final form, which the standard does not.
-  return kept.normalize('NFKC').replace(/\u03a3/g, '\u03c3').toLowerCase().split(/[.\u3002]/)
-    .map((label: string): string => isAscii(label) ? label : 'xn--' + punycode(label))
+  const mapped = kept.normalize('NFKC').replace(/\u03a3/g, '\u03c3').toLowerCase();
+  const labels = mapped.split(/[.\u3002]/);
+  const emptyLabel = labels.some((label: string, i: number): boolean => label.length === 0 && (i === 0 || i < labels.length - 1));
+  if (emptyLabel || /[\x00-\x20\x7f-\x9f\/\\?#@:%\[\]<>^|"`{}]/.test(mapped)) {
+    throw new CylIOException('invalid host: ' + host);
+  }
+  return labels.map((label: string): string => isAscii(label) ? label : 'xn--' + punycode(label))
     .join('.');
+}
+
+function decodedHost(host: string): string {
+  try {
+    return decodeURIComponent(host);
+  } catch (e) {
+    throw new CylIOException('invalid host: ' + host);
+  }
 }
 
 function isAscii(text: string): boolean {

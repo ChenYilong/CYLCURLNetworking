@@ -136,10 +136,14 @@ class CYLCurlEngine @JvmOverloads constructor(
             val schemeEnd = url.indexOf("://") + 3
             val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
             val authority = url.substring(schemeEnd, authorityEnd)
+            // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
+            require('\\' !in authority) { "invalid host: $authority" }
             val at = authority.lastIndexOf('@')
             val hostPort = authority.substring(at + 1)
             val portAt = hostPort.lastIndexOf(':').takeIf { it > hostPort.lastIndexOf(']') } ?: -1
             val host = if (portAt >= 0) hostPort.substring(0, portAt) else hostPort
+            // Without this, curl takes the host of "http:///name" from the path, past the check above.
+            require(host.isNotEmpty()) { "invalid host: $authority" }
             val rebuilt = authority.substring(0, at + 1) + asciiHost(host) + hostPort.substring(host.length)
             val out = StringBuilder(url.substring(0, schemeEnd)).append(rebuilt)
             val rest = url.substring(authorityEnd)
@@ -152,13 +156,16 @@ class CYLCurlEngine @JvmOverloads constructor(
         }
 
         /**
-         * An ASCII host as it is; another one as OkHttp converts it (UTS #46 nontransitional: `ß` stays, full-width
+         * An ASCII host without percent escapes as it is; another one as OkHttp converts it (UTS #46 nontransitional: `ß` stays, full-width
          * letters and dots are mapped), so the engines reach the same domain.
          */
         private fun asciiHost(host: String): String {
-            if (host.all { it.code < 128 }) return host
+            // curl decodes percent escapes in a host; OkHttp decodes and checks them here. "[...%25zone]" stays.
+            val escaped = '%' in host && !host.startsWith("[")
+            if (!escaped && host.all { it.code < 128 }) return host
             val converted = if (host.none { it in "/?#@\\" }) "http://$host/".toHttpUrlOrNull()?.host else null
-            return requireNotNull(converted) { "invalid host: $host" }
+            // A ':' here came out of an escape.
+            return requireNotNull(converted?.takeIf { ':' !in it }) { "invalid host: $host" }
         }
 
         /**

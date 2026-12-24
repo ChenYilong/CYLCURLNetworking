@@ -1,9 +1,13 @@
 """Servers that stall, on loopback, for run.sh: <port> accepts and never answers; <port + 1> is HTTP.
 
-On the HTTP port `/host` answers with the Host header, `/stall` sends headers and 1 KB of a longer body and then
-nothing, and every other request gets no answer.
+On the HTTP port `/conn` answers with the client's port (one per connection), `/host` with the Host header, `/stall` sends headers and 1 KB of a longer body and then
+nothing, and every other request gets no answer. With a certificate and key as further arguments, <port + 2> is TLS:
+the first connection answers its first request and is closed at its second; later ones handshake 1.5 s late and
+answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
+answers its first request; to every further one <port + 3> says nothing and <port + 4> resets the stream.
 """
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -17,8 +21,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path == "/host":
-            body = (self.headers.get("Host") or "").encode()
+        if self.path in ("/host", "/conn"):
+            body = (self.headers.get("Host") if self.path == "/host" else str(self.client_address[1])).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -38,6 +42,96 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         """Silences the default access log on stderr."""
 
+
+def read_request(connection):
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = connection.recv(4096)
+        if not chunk:
+            raise OSError("closed")
+        data += chunk
+
+
+second_request = threading.Event()
+
+
+def serve_dying(connection, number, context):
+    try:
+        connection.settimeout(30)
+        if number:
+            time.sleep(1.5)  # longer than the client's read timeout
+        with context.wrap_socket(connection, server_side=True) as secure:
+            read_request(secure)
+            body = b"replaced" if number and second_request.is_set() else b"ok"
+            secure.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+            read_request(secure)  # a second request on it: close without an answer
+            second_request.set()
+    except OSError:
+        connection.close()
+
+
+def frame(kind, flags, stream, payload=b""):
+    return len(payload).to_bytes(3, "big") + bytes((kind, flags)) + stream.to_bytes(4, "big") + payload
+
+
+def read_exactly(stream, size):
+    data = stream.read(size)
+    if len(data) < size:
+        raise OSError("closed")
+    return data
+
+
+def serve_http2(connection, reset, context):
+    """Just enough of RFC 9113 to answer one request; request headers are not decoded."""
+    try:
+        connection.settimeout(30)
+        with context.wrap_socket(connection, server_side=True) as secure, secure.makefile("rb") as stream:
+            read_exactly(stream, 24)  # the client's preface
+            secure.sendall(frame(4, 0, 0))  # SETTINGS
+            answered = False
+            while True:
+                head = read_exactly(stream, 9)
+                payload = read_exactly(stream, int.from_bytes(head[:3], "big"))
+                kind, flags, number = head[3], head[4], int.from_bytes(head[5:], "big")
+                if kind == 4 and not flags & 1:
+                    secure.sendall(frame(4, 1, 0))  # SETTINGS ACK
+                elif kind == 6 and not flags & 1 and not answered:
+                    secure.sendall(frame(6, 1, 0, payload))  # PING ACK, not from a connection gone silent
+                elif kind == 1 and not answered:
+                    # HEADERS, 0x88 is ":status: 200"; DATA with END_STREAM.
+                    secure.sendall(frame(1, 4, number, b"\x88") + frame(0, 1, number, b"ok"))
+                    answered = True
+                elif kind == 1 and reset:
+                    secure.sendall(frame(3, 0, number, (2).to_bytes(4, "big")))  # RST_STREAM INTERNAL_ERROR
+    except OSError:
+        connection.close()
+
+
+def accept(listener, serve, *args):
+    number = 0
+    while True:
+        connection, _ = listener.accept()
+        arguments = (connection, number, *args) if serve is serve_dying else (connection, *args)
+        threading.Thread(target=serve, args=arguments, daemon=True).start()
+        number += 1
+
+
+def listen(port, serve, *args):
+    listener = socket.create_server(("127.0.0.1", port))
+    threading.Thread(target=accept, args=(listener, serve, *args), daemon=True).start()
+
+
+if len(sys.argv) > 3:
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(sys.argv[2], sys.argv[3])
+    listen(PORT + 2, serve_dying, tls)
+    h2 = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    h2.minimum_version = ssl.TLSVersion.TLSv1_2
+    h2.load_cert_chain(sys.argv[2], sys.argv[3])
+    h2.set_alpn_protocols(["h2"])
+    listen(PORT + 3, serve_http2, False, h2)
+    listen(PORT + 4, serve_http2, True, h2)
 
 # Never accepted: the kernel completes the TCP handshake and nothing ever answers.
 silent = socket.socket()

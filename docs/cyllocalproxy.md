@@ -61,12 +61,14 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 
 - `CYLLocalProxyWebView.apply` 用 `androidx.webkit.ProxyController.setProxyOverride`，对本进程所有 WebView 生效；`localhost` 等默认绕过规则保留。
 - 主线程调用 `apply`；代理本身在后台线程运行（阻塞 IO，每个隧道两个线程）。
+- 单个连接上的异常（套接字已关闭，或 `resolver`、`listener` 抛出异常）只关闭该连接。0.3.0 及更早版本会因此使应用崩溃，修复在 0.3.0 之后的下一个版本发布。
+  An exception on one connection (a closed socket, or one thrown by `resolver` or `listener`) closes that connection only. 0.3.0 and earlier can crash the app there; the fix ships in the first release after 0.3.0.
 
 ## 验证情况
 
 | 项 | 结果 |
 | --- | --- |
-| Android：7 个解析测试 + 5 个端到端测试（`gradle :cyllocalproxy:testDebugUnitTest`，JVM） | ✅ 全部通过。端到端测试在 127.0.0.1 上起真实服务，用只有代理映射才能解析的域名（`*.cyl.invalid` / `api.cyl.test`）：CONNECT 隧道、明文 HTTP 改写、未知域名返回 502、重启复用端口，以及 **HTTPS：TLS 服务端收到的 SNI 是 `api.cyl.test`，客户端开启主机名校验后握手成功** |
+| Android：7 个解析测试 + 5 个端到端测试 + 3 个单连接异常测试（`gradle :cyllocalproxy:testDebugUnitTest`，JVM） | ✅ 全部通过。端到端测试在 127.0.0.1 上起真实服务，用只有代理映射才能解析的域名（`*.cyl.invalid` / `api.cyl.test`）：CONNECT 隧道、明文 HTTP 改写、未知域名返回 502、重启复用端口，以及 **HTTPS：TLS 服务端收到的 SNI 是 `api.cyl.test`，客户端开启主机名校验后握手成功** |
 | Android：AAR 构建并发布到 `Binaries/android/maven` | ✅ |
 | Android：WebView + `ProxyController` | ✅ Android 15 模拟器（WebView 124），2026-12-15；真机未验证 |
 | iOS：请求解析与映射表（`CYLProxyRequestHead`、`CYLProxyHostTable`），8 个 XCTest | ✅ 在 Linux 的 Swift 6.1.2 上通过 |

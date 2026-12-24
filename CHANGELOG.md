@@ -8,6 +8,8 @@
   **[CN]** iOS `CYLCurl`：升级到 libcurl 8.24.0（CVE-2026-92392），Secure Transport 后端已移植到该版本，nghttp2 升级到 1.71.0。公钥固定仍对每一跳 HTTPS 重定向生效，IPv4 字面量地址在 NAT64 下仍可用（未在真实网络测试），`https://` 代理不再按服务器的公钥固定校验（没有代理公钥固定的设置项）。curl 移除了 NTLM 与 SMB。`CYLCurl` 针对 8.24.0 的修复：流式上传重新不发 `Expect: 100-continue`；DNS、连接或 TLS 阶段取消请求会立即结束传输；请求进行中调用 `setMaxConcurrentStreamsPerConnection` 生效。最多保留 128 条连接供复用（`CURLMOPT_MAXCONNECTS`；libcurl 8.24.0 默认每个进行中的传输只保留两条）。请求 URL 中的用户名和密码重新能随同源重定向（包括绝对地址）带过去。curl 8.24.0 带来的变化：拒绝 `CONNECT` 的代理返回 `NSURLErrorCannotConnectToHost`（原为 `NSURLErrorNetworkConnectionLost`）；缺少结尾的 gzip 或 deflate 响应在交付响应体之后以 `NSURLErrorCannotDecodeContentData` 失败；请求超时后不再复用池中的连接，因此无复位即失效的连接（切换网络）不会让后续请求继续失败；带错误码的 HTTP/2 GOAWAY 不再让服务器未处理的请求重试（`NSURLErrorBadServerResponse`）。请求 URL 或 `Location` 带用户名或密码、且由 libcurl 跟随的重定向，其响应不缓存。
 - **[EN]** iOS, Android and HarmonyOS libcurl (curl 8.24.0): lower-case percent escapes are sent in upper case (`%2f` becomes `%2F`) in the path (in every case) and in the query of a redirect that libcurl follows itself (a hop that the protocol or the app follows keeps the query as written). A server that signs or compares the raw path must expect upper case.
   **[CN]** iOS、Android、鸿蒙的 libcurl（curl 8.24.0）：路径（任何情况）以及 libcurl 自己跟随的重定向的查询串里的小写百分号转义按大写发送（`%2f` 变为 `%2F`）；协议或应用跟随的一跳保留原样的查询串。对原始路径做签名或比较的服务器必须按大写处理。
+- **[EN]** Android `CYLLocalProxy`: an exception on one connection closes that connection only. A socket closed before the second relay direction started crashed the app (`SocketException: Socket is closed`), as did an exception thrown by `resolver` or `listener`. 0.3.0 and earlier have this bug.
+  **[CN]** Android `CYLLocalProxy`：单个连接上的异常只关闭该连接。此前若套接字在第二个转发方向启动前已关闭，应用会崩溃（`SocketException: Socket is closed`），`resolver`、`listener` 抛出异常也会导致崩溃。0.3.0 及更早版本存在此问题。
 - **[EN]** iOS `CYLCURLNetworking`: `SessionConfiguration.engine` (`.cronet`, the default, or `.libcurl`, opt-in per `Session`). Nothing changes for existing apps; `.libcurl` needs the `libcurl` trait, which is on by default and links the libcurl library into the product.
   **[CN]** iOS `CYLCURLNetworking`：新增 `SessionConfiguration.engine`（默认 `.cronet`，可按 `Session` 选择 `.libcurl`）。现有 App 不受影响；`.libcurl` 需要默认开启的 `libcurl` trait，并会把 libcurl 链接进该产品。
 - **[EN]** Android libcurl: opt-in HTTP/3 (`CYLCurlEngine(http3 = true)`, with a fallback to HTTP/2): the bundled libcurl is built with ngtcp2 and nghttp3 on OpenSSL 3.5. The default stays HTTP/2. The libraries are about 12 to 19% larger (measured on the 8.17.0 libraries).
@@ -16,6 +18,8 @@
   **[CN]** Android libcurl：新增 32 位 `x86` 库（CI 的 API 30 x86 模拟器已测试）。鸿蒙 libcurl 引擎按版本依赖 `cyl-curl-networking`，发布为 `cyl-curl-networking-engine-curl-<version>.har`，仅在设置 `CYL_RELEASE_CURL_HAR=1` 时附到发布中。
 - **[EN]** Android and HarmonyOS libcurl 8.24.0 (CVE-2026-92392); a DELETE or custom method becomes GET after a 303; libcurl read timeout `readTimeoutMillis` (default 60 s, 0 off); with `http3 = true` a host with an unreachable IPv6 address can end up on HTTP/2.
   **[CN]** Android 与鸿蒙的 libcurl 升级到 8.24.0（CVE-2026-92392）；DELETE 或自定义方法收到 303 后改为 GET；libcurl 读超时 `readTimeoutMillis`（默认 60 秒，0 为关闭）；`http3 = true` 时，主机的 IPv6 地址不可达，请求可能落到 HTTP/2。
+- **[EN]** Android and HarmonyOS libcurl: cancel and `callTimeout` also stop a request during DNS, connect or the TLS handshake; the read timeout counts from the last byte sent or received once connected, and stops while a dead connection is replaced; a response of 2 GiB or more fails; both engines keep connections in a pool of at most 8 handles, 5 connections each, and drop a handle's connections and DNS cache after a failed request; a host that would be read differently by curl (a backslash in the authority, an empty host, or a non-ASCII or percent-encoded host that turns into a URL delimiter) is refused; the libraries speak only HTTP and HTTPS and are built with OpenSSL 3.5.10 (CVE-2026-120664 and CVE-2026-95690 are still open, fixed in 3.5.11) and nghttp2 1.71.0.
+  **[CN]** Android 与鸿蒙 libcurl：DNS、建连与 TLS 握手阶段也可取消与超时（`callTimeout`）；读超时从连接就绪后最后一次收发数据起计，更换失效连接期间暂停；响应达到 2 GiB 时失败；两个引擎都在最多 8 个 handle 的池中保留连接，每个最多 5 条，请求失败后丢弃该 handle 的连接与 DNS 缓存；curl 会另作解读的主机名（权限部分含反斜杠、主机名为空，或非 ASCII、百分号编码的主机名解出 URL 分隔符）会被拒绝；库只支持 HTTP 与 HTTPS，使用 OpenSSL 3.5.10（CVE-2026-120664 与 CVE-2026-95690 仍未修复，修复在 3.5.11）与 nghttp2 1.71.0。
 - **[EN]** Android libcurl engine: connections are reused across requests (a pool of idle libcurl handles; one thread owns a handle at a time); a different CA, certificate check or host mapping never reuses a connection.
   **[CN]** Android libcurl 引擎：跨请求复用连接（空闲 libcurl handle 池；同一时刻一个线程拥有一个 handle）；CA、证书校验或域名映射不同则不复用。
 - **[EN]** iOS `CYLCurl`: domain allow and block lists match a host and its subdomains, no longer any host with the same
@@ -85,7 +89,7 @@
   **[CN]** 鸿蒙：`setHostMappings` 与两个引擎的 `hostMappings` 对空主机名、`host:port`、带端口/方括号/区域 ID（`%`）的地址会抛错，与 Android libcurl 引擎一致；libcurl 引擎在 307、308 跳转时保留 PUT、PATCH、DELETE 方法。
 - **[EN]** HarmonyOS: `CylHttpClient`, an OkHttp-style client whose engine is RCP (default) or libcurl
   (`cyl-curl-networking-engine-curl`) ([docs](docs/Network-Engines-HarmonyOS.md)). Compiles with DevEco; tested on an x86_64 emulator; arm64-v8a and real devices never ran.
-  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；可编译，尚未运行。
+  **[CN]** 鸿蒙：OkHttp 风格客户端，引擎可选 RCP（默认）、libcurl；x86_64 模拟器测试通过，arm64-v8a 与真机未运行。
 
 ## 0.3.0 (2026-12-15)
 
