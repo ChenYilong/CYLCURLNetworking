@@ -96,6 +96,8 @@ export function engineTests(engineName: string,
       expect(response.code).assertEqual(200);
       expect(response.body.string()).assertEqual('{"server":"A","length":0}');
       expect(response.engine).assertEqual(engineName);
+      expect(response.message).assertEqual('OK');
+      expect(response.protocol).assertEqual('http/1.1');
     });
 
     it(engineName + '_2_post_text', 0, async (): Promise<void> => {

@@ -6,7 +6,11 @@ nothing, and every other request gets no answer. With a certificate and key as f
 the first connection answers its first request and is closed at its second; later ones handshake 1.5 s late and
 answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
 answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
+<port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR). On the HTTP port `/login`
+redirects to `/auth` on the same origin, which answers with the Authorization header; `/login-away` redirects to it on
+another origin (localhost), `/login-other` to it with the login x:y. `/gzip-cut` sends a gzip body without its trailer.
 """
+import gzip
 import socket
 import ssl
 import sys
@@ -28,6 +32,27 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 body = (self.headers.get("Host" if self.path == "/host" else "Accept-Encoding") or "").encode()
             self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path in ("/login", "/login-away", "/login-other"):
+            host = self.headers.get("Host")
+            if self.path == "/login-away":
+                host = "localhost:%d" % (PORT + 1)
+            elif self.path == "/login-other":
+                host = "x:y@" + host
+            self.send_response(302)
+            self.send_header("Location", "http://%s/auth" % host)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path in ("/auth", "/gzip-cut"):
+            cut = self.path == "/gzip-cut"
+            body = gzip.compress(b"x" * 1000)[:-8] if cut else (self.headers.get("Authorization") or "").encode()
+            self.send_response(200)
+            if cut:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -86,7 +111,7 @@ def read_exactly(stream, size):
 
 
 def serve_http2(connection, reset, context):
-    """Just enough of RFC 9113 to answer one request; request headers are not decoded."""
+    """Just enough of RFC 9113 to answer one request (`reset` is None: GOAWAY instead); headers are not decoded."""
     try:
         connection.settimeout(30)
         with context.wrap_socket(connection, server_side=True) as secure, secure.makefile("rb") as stream:
@@ -101,6 +126,8 @@ def serve_http2(connection, reset, context):
                     secure.sendall(frame(4, 1, 0))  # SETTINGS ACK
                 elif kind == 6 and not flags & 1 and not answered:
                     secure.sendall(frame(6, 1, 0, payload))  # PING ACK, not from a connection gone silent
+                elif kind == 1 and reset is None:
+                    secure.sendall(frame(7, 0, 0, (0).to_bytes(4, "big") + (2).to_bytes(4, "big")))  # GOAWAY
                 elif kind == 1 and not answered:
                     # HEADERS, 0x88 is ":status: 200"; DATA with END_STREAM.
                     secure.sendall(frame(1, 4, number, b"\x88") + frame(0, 1, number, b"ok"))
@@ -137,6 +164,7 @@ if len(sys.argv) > 3:
     listen(PORT + 3, serve_http2, False, h2)
     listen(PORT + 4, serve_http2, True, h2)
     listen(PORT + 5, serve_http2, False, h2)
+    listen(PORT + 6, serve_http2, None, h2)
 
 # Never accepted: the kernel completes the TCP handshake and nothing ever answers.
 silent = socket.socket()

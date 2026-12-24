@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 typedef struct {
@@ -410,6 +411,53 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
     return (*env)->NewStringUTF(env, curl_version());
 }
 
+// libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would lose it.
+// Given as options it goes on to the same origin, and only there. A login that cannot be decoded is left to the URL.
+static void cyl_set_login(CURL *curl, const char *url) {
+    CURLU *parts = curl_url();
+    char *user = NULL;
+    char *password = NULL;
+    if (parts != NULL && curl_url_set(parts, CURLUPART_URL, url, 0) == CURLUE_OK) {
+        const CURLUcode no_user = curl_url_get(parts, CURLUPART_USER, &user, CURLU_URLDECODE);
+        const CURLUcode no_password = curl_url_get(parts, CURLUPART_PASSWORD, &password, CURLU_URLDECODE);
+        if ((no_user == CURLUE_OK || no_user == CURLUE_NO_USER) &&
+            (no_password == CURLUE_OK || no_password == CURLUE_NO_PASSWORD) && (user != NULL || password != NULL)) {
+            curl_easy_setopt(curl, CURLOPT_USERNAME, user != NULL ? user : "");
+            curl_easy_setopt(curl, CURLOPT_PASSWORD, password != NULL ? password : "");
+        }
+    }
+    curl_free(user);
+    curl_free(password);
+    curl_url_cleanup(parts);
+}
+
+typedef struct {
+    cyl_buffer *headers;
+    CURL *easy;
+} cyl_header_sink;
+
+// Collects the header lines. A Location with a login of its own takes the options away, which would win over it.
+static size_t cyl_header(const char *line, size_t size, size_t count, void *user) {
+    const cyl_header_sink *sink = user;
+    const size_t length = size * count;
+    if (length > 9 && strncasecmp(line, "location:", 9) == 0) {
+        size_t at = 9;
+        while (at < length && (line[at] == ' ' || line[at] == '\t')) at++;
+        const size_t value = at;
+        while (at < length && strchr("/?#", line[at]) == NULL && line[at] != ':') at++; // The scheme, if there is one.
+        at = at < length && line[at] == ':' ? at + 1 : value;
+        if (at + 1 < length && line[at] == '/' && line[at + 1] == '/') {
+            for (at += 2; at < length && strchr("/?#\r\n", line[at]) == NULL; at++) {
+                if (line[at] != '@') continue;
+                curl_easy_setopt(sink->easy, CURLOPT_USERNAME, NULL);
+                curl_easy_setopt(sink->easy, CURLOPT_PASSWORD, NULL);
+                break;
+            }
+        }
+    }
+    return cyl_append(line, size, count, sink->headers);
+}
+
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
@@ -522,11 +570,13 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     cyl_set_options(curl, handle);
+    cyl_set_login(curl, url_chars);
     cyl_set_method(curl, method_chars, body_bytes, body_size);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, cyl_append);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &received_body);
-    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_append);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &received_headers);
+    cyl_header_sink sink = {&received_headers, curl};
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_header);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
     CURLcode code = cyl_run(connection, handle, &received_headers, error, &keep);
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");

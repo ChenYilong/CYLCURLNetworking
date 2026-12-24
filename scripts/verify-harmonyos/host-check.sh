@@ -1,5 +1,5 @@
 #!/bin/bash
-# Unverified: written without DevEco Studio (2026-12-18).
+# CI runs it on Linux (ci.yml); DevEco and the emulator are what run.sh needs.
 # Static checks of the HarmonyOS code on a computer without DevEco Studio (Linux or macOS): the ArkTS sources type-checked
 # as TypeScript against hand-written shims, an ArkTS rule grep, the Node-API bridge built against Node.js and this
 # computer's libcurl and run against server.py, JSON5 validity, shell syntax. Proves internal consistency only: the shims
@@ -24,7 +24,7 @@ cp -R "$repo/packages/harmonyos/cyl_curl/src/main/cpp/types" "$work/ts/native-ty
 cp "$here"/host/shims/*.d.ts "$work/ts/"
 # A default import of the real d.ts, as ArkTS does for `import curl from 'libcylcurlnapi.so'`.
 printf "import * as ns from './native-types/libcylcurlnapi/index';\nexport default ns;\nexport * from './native-types/libcylcurlnapi/index';\n" > "$work/ts/native-default.ts"
-printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
+printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\nexport const LIVE: boolean = false;\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
 cat > "$work/ts/tsconfig.json" <<'JSON'
 { "compilerOptions": { "strict": true, "noImplicitAny": true, "noEmit": true, "types": [], "target": "ES2020", "lib": ["ES2020"],
     "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": false, "noImplicitOverride": true,
