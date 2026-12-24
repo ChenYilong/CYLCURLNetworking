@@ -12,8 +12,21 @@ const outcome = (name: string, call: Promise<{ code: number; text(): string }>) 
     (e) => report(`${name} failed ${e.code}`),
   );
 
+// The network of a just booted emulator can refuse the first request. console.warn reaches logcat.
+async function next(): Promise<string> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await (await fetch(`${BASE}/next?t=${Date.now()}`)).text();
+    } catch (e) {
+      console.warn(`CYLRELOAD /next failed, try ${tries}: ${e}`);
+      if (tries === 30) throw e;
+      await sleep(2000);
+    }
+  }
+}
+
 async function run(show: (s: string) => void) {
-  const [engine, boot] = (await (await fetch(`${BASE}/next?t=${Date.now()}`)).text()).split(' ');
+  const [engine, boot] = (await next()).split(' ');
   show(`${engine} ${boot}`);
   if (engine === 'done') return;
   if (engine === 'cronet') await CylCronet.start().catch((e) => report(`start failed ${e.code}`));
@@ -39,7 +52,10 @@ async function run(show: (s: string) => void) {
 export default function App() {
   const [state, show] = useState('starting');
   useEffect(() => {
-    run(show).catch((e) => report(`app error ${e?.code} ${e?.message}`));
+    run(show).catch((e) => {
+      console.warn(`CYLRELOAD app error ${e?.code} ${e?.message}`);
+      report(`app error ${e?.code} ${e?.message}`).catch(() => undefined);
+    });
   }, []);
   return (
     <View style={{ marginTop: 80 }}>

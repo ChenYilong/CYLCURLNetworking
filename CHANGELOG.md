@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** React Native and Flutter, Android: a React Native reload or a Flutter hot restart now cancels the running calls of `createClient` / `CylHttpClient` and drops the clients. Before, a slow request went on to its end, and in Flutter cancelling the first call of the new run could miss it, because both runs number their calls from 1. `CylCronet.request` has no cancel and is unchanged.
+  **[CN]** React Native、Flutter（Android）：React Native reload 或 Flutter hot restart 现在会取消 `createClient` / `CylHttpClient` 进行中的请求并丢弃 client。此前慢请求会一直读到结束；Flutter 中新旧两次运行的请求编号都从 1 开始，取消新运行的第一个请求可能无效。`CylCronet.request` 没有取消接口，行为不变。
 - **[EN]** iOS `CYLCurl`: pooled connections are not reused after the device's network path changes; an upload whose reused connection fails while the body is sent is sent once more on a new one; with a system proxy the proxy is chosen for every redirect hop (the protocol follows the redirects); a log line says when libcurl leaves stored cookies out. A 304 is merged into the cached answer whose validators were sent, also when the cache holds another one by then; one for a redirect target that cannot be asked again fails with `NSURLErrorBadServerResponse`.
   **[CN]** iOS `CYLCurl`：设备网络路径变化后不再复用池中连接；复用连接在发送请求体时失败的上传，会在新连接上再发一次；有系统代理时逐跳选择代理（由协议跟随重定向）；libcurl 未发送部分已存 Cookie 时写一条日志。304 并入发出校验值的那份缓存响应（此时缓存里已换成别的响应也一样）；无法再次请求的重定向目标得到的 304 以 `NSURLErrorBadServerResponse` 失败。
 
