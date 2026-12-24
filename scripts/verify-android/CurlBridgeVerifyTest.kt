@@ -432,8 +432,8 @@ class CurlBridgeVerifyTest {
             assertEquals("0", client.get(url).body.string())
             val body = CYLRequestBody("text/plain", "x".repeat(4 shl 20).toByteArray())
             val upload = CYLRequest.Builder().url(url).post(body).build()
-            // curl reports a send error only in some rounds, so there are many.
-            repeat(40) { round ->
+            // curl reports a send error only in some rounds, so there are many: 40 did not always reach one.
+            repeat(200) { round ->
                 assertEquals("round $round", (4 shl 20).toString(), client.newCall(upload).execute().body.string())
             }
             server.close()
