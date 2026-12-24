@@ -6,6 +6,8 @@
   **[CN]** Android、鸿蒙 libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体还有 64 KiB 以上没有发出。
 - **[EN]** HarmonyOS libcurl: a request no longer holds a thread of the shared async-work pool; slow requests no longer delay other async work of the app.
   **[CN]** 鸿蒙 libcurl：请求不再占用共享异步线程池的线程，慢请求不再拖慢应用的其他异步任务。
+- **[EN]** Android `CYLLocalProxy`: `stop()` waits (up to 1 s) for the port to be released, so `start(port)` right after it gets the same port. Before, the port could still be taken by the accept thread and another one was chosen.
+  **[CN]** Android `CYLLocalProxy`：`stop()` 会等端口释放（最多 1 秒），紧接着的 `start(port)` 能拿到同一端口。此前端口可能仍被接受连接的线程占用，从而改用另一个端口。
 - **[EN]** React Native and Flutter, Android: a React Native reload or a Flutter hot restart now cancels the running calls of `createClient` / `CylHttpClient` and drops the clients. Before, a slow request went on to its end, and in Flutter cancelling the first call of the new run could miss it, because both runs number their calls from 1. `CylCronet.request` has no cancel and is unchanged.
   **[CN]** React Native、Flutter（Android）：React Native reload 或 Flutter hot restart 现在会取消 `createClient` / `CylHttpClient` 进行中的请求并丢弃 client。此前慢请求会一直读到结束；Flutter 中新旧两次运行的请求编号都从 1 开始，取消新运行的第一个请求可能无效。`CylCronet.request` 没有取消接口，行为不变。
 - **[EN]** iOS `CYLCurl`: the request that observers get can be sent again and still goes through CYLCurl; a request of a removed configuration is not reported to the default configuration's observer; a log handler may call the engine on the line "Try to update proxy config.".

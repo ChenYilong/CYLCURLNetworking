@@ -4,6 +4,8 @@
 #        run.sh sync <work dir>                 copy the current bridge sources into the apps
 #        run.sh build <work dir>                the engines into the work copy, then both debug APKs (heavy)
 #        run.sh run <work dir> <serial> rn|flutter
+# Exit status of run: 0 when every engine dropped its old and cancelled requests and the new run's calls worked.
+# Windows with Git Bash only (GNU sed -i, cygpath for the Java tools); never run elsewhere.
 # Env: ANDROID_HOME, JAVA_HOME (17), GRADLE (8.14, for build), FLUTTER (flutter command), PYTHON (python3),
 #      METRO_PORT (8081; set another when a Metro already listens there: the APK is built for it).
 # The work dir must have a short path without spaces.
@@ -17,7 +19,10 @@ metro_port=${METRO_PORT:-8081}
 # The engines of this version: the released ones in Binaries/android/maven, built first when they are not there.
 version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$here/../../packages/react-native/package.json")
 # A Windows path for the Java tools on Git Bash, the path itself elsewhere.
-native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
+native() {
+  local path=$1
+  if command -v cygpath > /dev/null; then cygpath -m "$path"; else echo "$path"; fi
+}
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 maven="file:///$(native "$work" | sed 's|^/||')/repo/Binaries/android/maven"
@@ -30,7 +35,7 @@ sync_sources() {
   mkdir -p "$work/repo"
   (cd "$here/../.." && tar --exclude=node_modules --exclude=build --exclude=.dart_tool --exclude=.gradle -cf - packages) |
     (cd "$work/repo" && tar -xf -)
-  if [ -d "$module" ]; then cp -r "$work/repo/packages/react-native/android/." "$module/android/"; fi
+  if [[ -d "$module" ]]; then cp -r "$work/repo/packages/react-native/android/." "$module/android/"; fi
   cp "$here/App.tsx" "$rn/App.tsx" 2> /dev/null || true
   cp "$here/main.dart" "$app/lib/main.dart" 2> /dev/null || true
 }
@@ -60,7 +65,7 @@ case $step in
   build)
     : "${GRADLE:?}"
     sed -i "s|^cylEnginesVersion=.*|cylEnginesVersion=$version|" "$rn/android/gradle.properties" "$app/android/gradle.properties"
-    if [ ! -d "$work/repo/Binaries/android/maven/io/github/chenyilong/cyl-curl-networking-engine-curl/$version" ]; then
+    if [[ ! -d "$work/repo/Binaries/android/maven/io/github/chenyilong/cyl-curl-networking-engine-curl/$version" ]]; then
       (cd "$work/repo/android" && "$GRADLE" --no-daemon -q \
         :cylnetworking:publishAllPublicationsToRepoRepository \
         :cylnetworking-curl:publishAllPublicationsToRepoRepository \
@@ -77,9 +82,15 @@ case $step in
     case ${4:?rn or flutter} in
       flutter)
         "$adb" -s "$serial" uninstall com.chenyilong.cylverify > /dev/null 2>&1 || true
+        # flutter reads its commands from flutter.in, which server.py writes; server.py reads flutter.out.
+        : > "$work/flutter.in"
+        : > "$work/flutter.out"
+        (cd "$app" && { "$flutter" run --machine -d "$serial" < <(exec tail -f --pid=$$ "$work/flutter.in") > "$work/flutter.out" 2>&1 || true
+          echo CYL-FLUTTER-EXITED >> "$work/flutter.out"; }) &
         status=0
-        "$python" "$here/server.py" --flutter "$(native "$app")" --flutter-command "$(native "$(command -v "$flutter").bat")" \
-          --serial "$serial" || status=$?
+        "$python" "$here/server.py" --flutter < <(exec tail -f --pid=$$ "$work/flutter.out") > "$work/flutter.in" || status=$?
+        sleep 5
+        "$adb" -s "$serial" shell am force-stop com.chenyilong.cylverify
         ;;
       rn)
         "$adb" -s "$serial" uninstall com.cylverify > /dev/null 2>&1 || true
@@ -98,9 +109,17 @@ case $step in
         status=0
         wait $server || status=$?
         ;;
+      *)
+        echo "rn or flutter" >&2
+        exit 2
+        ;;
     esac
     echo "--- logcat: crashes of the app"
     "$adb" -s "$serial" logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime|Reply already submitted|CYLRELOAD" | head -40 || true
     exit $status
+    ;;
+  *)
+    echo "prepare, sync, build or run" >&2
+    exit 2
     ;;
 esac
