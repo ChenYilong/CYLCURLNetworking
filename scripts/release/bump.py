@@ -13,6 +13,7 @@ VERSION = sys.argv[2] if CHECK else sys.argv[1]
 ANY = r"\d+\.\d+\.\d+"
 ROOT = pathlib.Path(sys.argv[3]) if CHECK and len(sys.argv) > 3 else pathlib.Path(__file__).resolve().parents[2]
 SKILL = "skills/cylcurlnetworking/"
+FLUTTER_GRADLE = "packages/flutter/cyl_cronet/android/build.gradle.kts"
 
 # (file, pattern whose group 1 is kept in front of the version and group 2 after it)
 RULES = [
@@ -27,8 +28,8 @@ RULES = [
     ("android/cylnetworking-curl/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("android/cylnetworking-cronet/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
     ("packages/flutter/cyl_cronet/pubspec.yaml", rf"(?m)^(version: ){ANY}()$"),
-    ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(?m)^(version = "){ANY}(")'),
-    ("packages/flutter/cyl_cronet/android/build.gradle.kts", rf'(cylCronetVersion = "){ANY}(")'),
+    (FLUTTER_GRADLE, rf'(?m)^(version = "){ANY}(")'),
+    (FLUTTER_GRADLE, rf'(cylCronetVersion = "){ANY}(")'),
     ("packages/react-native/package.json", rf'("version": "){ANY}(")'),
     ("packages/react-native/android/build.gradle", rf'(io\.github\.chenyilong:cyl-curl-networking-cronet:){ANY}(")'),
     ("packages/miniprogram/package.json", rf'("version": "){ANY}(")'),
@@ -65,7 +66,7 @@ MAVEN_LOCAL = [
      [r'// With the engines enabled, also look in mavenLocal: they are not released yet\.\n',
       r'def cylUseMavenLocal = project\.findProperty\("cylEnginesVersion"\) != null\n\n?',
       r' *if \(cylUseMavenLocal\) mavenLocal\(\)\n']),
-    ("packages/flutter/cyl_cronet/android/build.gradle.kts",
+    (FLUTTER_GRADLE,
      [r'// With the engines enabled, also look in mavenLocal: they are not released yet\.\n',
       r'val cylUseMavenLocal = findProperty\("cylEnginesVersion"\) != null\n\n?',
       r' *if \(cylUseMavenLocal\) mavenLocal\(\)\n']),
