@@ -115,9 +115,9 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   （重定向后同样）的 handle 会被关闭。每个 handle 最多 64 个解析线程。
 - [EN] A response body or header block of 2 GiB or more fails the request.
   [CN] 响应体或响应头达到 2 GiB 时请求失败。
-- [EN] Not tested: a response of 2 GiB, a failed `ArrayBuffer`, a DNS lookup that hangs
-  (also a handle closed during one). That a failed lookup closes the pooled connections is tested.
-  [CN] 未测试：2 GiB 响应、`ArrayBuffer` 创建失败、卡住的 DNS 查询（含查询中关闭 handle）。查询失败后关闭池中连接已有测试。
+- [EN] Not tested: a response of 2 GiB, a failed `ArrayBuffer`, and on HarmonyOS a DNS lookup that hangs
+  (also a handle closed during one; `host-check.sh` runs that on the host only, see Verification). That a failed lookup closes the pooled connections is tested.
+  [CN] 未测试：2 GiB 响应、`ArrayBuffer` 创建失败，以及 HarmonyOS 上卡住的 DNS 查询（含查询中关闭 handle；仅由 `host-check.sh` 在主机上测试，见“验证”）。查询失败后关闭池中连接已有测试。
 - [EN] Each libcurl request runs on a thread of its own, not on the runtime's shared async-work pool, so slow requests do
   not delay other modules' async work. At most 64 run
   at once, as with OkHttp; the others wait without a thread, and one that is cancelled while it waits ends at once.
@@ -222,4 +222,9 @@ Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 - [x] `host-check.sh` step 3 (`curl-addon-test.mjs`, with the queued cancel and read timeout cases) passed 14/14 in CI on
   Ubuntu with the runner's own libcurl; the Windows machine has no host C++ toolchain and ran steps 1 and 2.
   / 第 3 步在 CI 的 Ubuntu 上用系统自带 libcurl 通过 14/14。
+- [ ] A hanging DNS lookup on the host (`host-check.sh` step 3 on Linux with libcurl 8.20 or later, `host/slow_dns.c`
+  preloaded): cancel and the connect timeout end the request while the lookup still hangs, its handle is closed without
+  waiting for it, and a later request succeeds. It runs the bridge's C++ on Node.js, not on HarmonyOS.
+  / 主机上的卡住 DNS 查询（Linux、libcurl 8.20 及以上）：查询仍卡住时，取消与连接超时能结束请求，关闭 handle 不等待该查询，之后的请求成功。
+  运行的是桥接层 C++ 加 Node.js，不是 HarmonyOS。
 - [ ] A real device (arm64-v8a). / 真机。

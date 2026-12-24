@@ -83,7 +83,17 @@ if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declara
   for log in server.log server2.log; do  # the server's own "ready" line
     for _ in $(seq 50); do grep -q ready "$work/$log" 2>/dev/null && break; sleep 0.2; done
   done
-  NO_PROXY="*" no_proxy="*" node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
+  # On Linux the node process gets a resolver that hangs for one test name (host/slow_dns.c).
+  slow_dns=()
+  if [[ "$(uname -s)" = Linux ]]; then
+    if cc -Wall -Werror -shared -fPIC "$here/host/slow_dns.c" -o "$work/slow_dns.so" -ldl; then
+      slow_dns=("LD_PRELOAD=$work/slow_dns.so" "CYL_SLOW_DNS_LOG=$work/slow_dns.log")
+      [[ -z "${CYL_HOST_CURL_DIR:-}" ]] || slow_dns+=("CYL_SLOW_DNS_REQUIRED=1")
+    else
+      fail "slow_dns.c does not build"
+    fi
+  fi
+  NO_PROXY="*" no_proxy="*" env ${slow_dns[@]+"${slow_dns[@]}"} node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
     "$port" "$((port + 1))" || fail "addon test"
   kill "$server_pid" "$server2_pid" 2>/dev/null
   if grep -q LEAK "$work/server.log" "$work/server2.log"; then fail "LEAK in a server log"; fi
