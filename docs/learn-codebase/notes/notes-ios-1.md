@@ -63,7 +63,7 @@ Declares the products and traits above (notes-ios-2.md, section 2). Comment on t
 - `Binaries/ios/Cronet.xcframework` (vendored binary; only its `Info.plist` slice list was read), `Binaries/ios/Cronet-Static.xcframework.zip`, `checksums.txt` (old 107 package, unused by `Package.swift`).
 - `CYLCURLNetworkingDemo/App/Assets.xcassets/LaunchPicture.imageset/*.png` (binary images).
 - `scripts/verify-ios/*` (VerifyTests, VerifySessionTests, VerifyObjCTests, run.sh, server.py): belong to the scripts area; they are where the Alamofire-style and Cronet tests live.
-- `Binaries/ios/libcurl-HTTP2.xcframework` (vendored static library; only its `Info.plist`, size and embedded curl version string 8.17.0 were looked at), `ios/Sources/CYLCurl/Resources/cacert.pem` (CA bundle data), `ios/Sources/CYLCurl/LICENSE-EMASCurl` and `third-party-licenses/` (license texts).
+- `Binaries/ios/libcurl-HTTP2.xcframework` (vendored static library; only its `Info.plist`, size and embedded curl version string 8.24.0 were looked at), `ios/Sources/CYLCurl/Resources/cacert.pem` (CA bundle data), `ios/Sources/CYLCurl/LICENSE-EMASCurl` and `third-party-licenses/` (license texts).
 
 ## 3. Data and control flow
 

@@ -1,5 +1,14 @@
 # Task log
 
+## TODO (2026-12-24): Android CYLLocalProxy crashes the app on a closed socket
+
+- **Context:** branch `ChenYilong/localproxy-socket-crash` from `master` (d614282). Orca task `task_b2719e709147`. Reported by a consumer of the proxy 0.1.0: `FATAL EXCEPTION` on thread `CYLLocalProxy-18`, `java.net.SocketException: Socket is closed`.
+- **Prompt (verbatim) / 原文:** "Required: an exception on one connection ends only that connection, never the app. First check whether current master already fixes it. If not, fix it on a new branch with a test that fails first: close the client socket while handle is working on it. Check the other per-connection paths for the same hole, and the iOS/HarmonyOS counterparts only to report (no iOS changes). Open a PR against master (Commitizen commits, English); you own it until it is ready to merge. Do not merge and do not publish a release."
+- **Prompt (中文):** 单个连接上的异常只能结束该连接，不能让应用崩溃。先确认 master 是否已修复；否则在新分支上先写失败的测试再修复；检查其他连接路径；iOS 与鸿蒙只汇报；向 master 提 PR，不合并、不发布。
+- **Rubric:** 100 = a test reproduces the crash and passes after the fix, every per-connection path of the Android proxy is closed against it, all proxy unit tests pass, bilingual documents updated, PR open and ready to merge. 60 = fix and PR without a failing test.
+- **Evidence:** [PR #31](https://github.com/ChenYilong/CYLCURLNetworking/pull/31), merged as df17920. Master had the bug; the first test failed with the reported exception at `CYLLocalProxy.kt:155`. On its final commit cc9a00e the checks `scripts`, `android`, `android-emulator (30, x86)`, `android-emulator (34, x86_64)`, `ios` and SonarCloud passed. Since #29 both emulator jobs run the unit tests of the module and its WebView test. Not run: a real device. Not released.
+- **Review points (2026-12-24):** an independent review of 9936f1e asked for seven changes (CI runs this module, resolver and listener failures, `Error`, a failed `accept()`, a half-closed tunnel with no time limit, tests, texts). They go to [PR #32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32); the proof of each is in its comments.
+
 ## TODO (2026-12-18): HarmonyOS parity with the switchable-engine API (static code, owner verifies)
 
 - **Context:** branch `claude/harmonyos-parity-179755311026327` from `master` (4135ac9). No HarmonyOS pull request existed; the owner asked to open one. Linux machine: no DevEco Studio, no HarmonyOS SDK or emulator, so every line is written statically and marked unverified.
@@ -574,4 +583,44 @@
 - **Prompt (summary) / 摘要:** 17 points and one major: the refusing URL protocol stood behind the system's HTTP protocol (9), the idle time of a `.libcurl` Session needs a timer in the transport (10, 11, 12), `CYLNetworkEngine.data(for:)` uploads died after 60 s (M1), small fixes (6, 7, 13, 14) and texts (1 to 5, 15 to 17), `__pycache__` out of git.
 - **Rubric:** 100 = each fix has a test that failed first and passed after; texts true in both languages; full unit.sh and run.sh on the last commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): merge 2144aa2 (pull request 29) into pull request 30
+
+- **Prompt (summary) / 摘要:** Merge the final iOS part of pull request 29 into pull request 30 and check what depends on curl (idle timer, low speed time, known limits) against 8.24.0.
+- **Rubric:** 100 = merge commit with no lost behaviour of either side; full `unit.sh`, `run.sh` and `unit.sh` with Thread Sanitizer pass on the pushed commit; result on the pull request.
+- **Done / 完成:** see the evidence comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): close the review gaps of pull request 30 (ec52455)
+
+- **Prompt (summary) / 摘要:** Fix four regressions against curl 8.17.0 (Host header after a redirect, total time of an early cancel, URL of a refused transfer, note upper-cased percent escapes); add HTTP/2, proxy pin, pooled pin and NAT64 tests; link the package for device and x86_64 in CI; licence file and texts.
+- **Rubric:** 100 = each fix has a test that failed first and passes after; full `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; both builds link; one evidence comment on the pull request.
+- **Done / 完成:** see the evidence comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): last review round of pull request 30 (ec52455..3945d13)
+
+- **Prompt (summary) / 摘要:** 15 minor points: credentials of a refused URL, total time when the manager ends a transfer, two known limits, test server and test gaps, texts.
+- **Rubric:** 100 = points 1, 2, 5 and 8 fail on the old state and pass after; `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; texts true in both languages.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): score gap of pull request 30 (502f366, target 90)
+
+- **Prompt (summary) / 摘要:** Merge `cd38b51` of pull request 29; keep 32 idle connections; do not cache a redirected answer fetched with a password; build stop for the pin on every hop; cancel, Host scheme, wrong name and expired certificate tests; proof that the older tests fail without their fix; texts.
+- **Rubric:** 100 = new tests for points 1, 2 and 5 fail without the fix and pass with it; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; one push, one comment.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): score gap of pull request 30 (ec8075c, target 90)
+
+- **Prompt (summary) / 摘要:** Keep a URL login over an absolute same-origin redirect; fix the idle connection limit; document and test the curl 8.24.0 changes (CONNECT error code, cut gzip, GOAWAY with error); h2 reset codes; cancel tests red without the loop; "commit unknown"; AddressSanitizer and NAT64; rebuild comparison; CI patch check; texts.
+- **Rubric:** 100 = each new test fails without its fix; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh`, `run.sh` pass on the pushed commit; one push, one comment.
+- **Done / 完成:** see the comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).

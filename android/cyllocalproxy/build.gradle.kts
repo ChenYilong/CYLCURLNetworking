@@ -56,9 +56,12 @@ publishing {
     }
 }
 
-// A failed unit test prints its whole exception: the CI log is all that is kept of a run.
+// The CI log names each test and prints the whole exception of a failed one: it is all that is kept of a run.
 tasks.withType<Test>().configureEach {
-    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 // Locked versions are committed in gradle.lockfile; refresh with `--write-locks`.

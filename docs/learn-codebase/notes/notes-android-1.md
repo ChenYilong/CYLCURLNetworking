@@ -65,7 +65,7 @@ Not read, with reason: `Binaries/android/maven/**` (prebuilt, vendored artifacts
 - Build tools: AGP 8.13.2, Kotlin 2.1.21, JUnit 4.13.2.
 - Permissions: cylcronet `INTERNET`, `ACCESS_NETWORK_STATE`; cyllocalproxy `INTERNET`.
 
-- New modules: minSdk 24, compileSdk 35, Java 17; OkHttp 5.3.2. libcurl binary per the build script: curl 8.17.0, OpenSSL 3.5.9, nghttp2 (pinned commits), NDK zlib, API 24, HTTP only, `CURL_CA_BUNDLE=none`, no brotli or zstd.
+- New modules: minSdk 24, compileSdk 35, Java 17; OkHttp 5.3.2. libcurl binary per the build script: curl 8.24.0, OpenSSL 3.5.10, nghttp2 (pinned commits), NDK zlib, API 24, HTTP only, `CURL_CA_BUNDLE=none`, no brotli or zstd.
 - Skipped as vendored or generated: `Binaries/android/libcurl/**` (prebuilt `.so` and curl headers), `Binaries/android/maven/**`, the five `gradle.lockfile`s, `third-party-licenses/`. No `cacert.pem` under `android/`.
 
 ## 5. How an integrator uses it
