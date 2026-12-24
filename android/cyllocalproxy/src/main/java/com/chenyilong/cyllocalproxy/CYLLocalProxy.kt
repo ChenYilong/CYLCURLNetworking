@@ -10,8 +10,11 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -30,8 +33,8 @@ import java.util.logging.Logger
  */
 class CYLLocalProxy {
     /**
-     * Called for each tunnel or request, for logging. `address` is null when every address failed. An exception thrown
-     * here is written to the log and the connection goes on.
+     * Called for each tunnel or request, for logging. `address` is null when every address failed. An [Exception] thrown
+     * here is written to the log and the connection goes on; an [Error] closes the connection.
      */
     fun interface Listener {
         fun onConnection(host: String, port: Int, address: InetAddress?, error: Throwable?)
@@ -43,8 +46,9 @@ class CYLLocalProxy {
 
     /**
      * Called when [setHostMappings] has no entry for a host, for example to read an HTTPDNS SDK's cache. Runs on a
-     * proxy thread and may block. Return null or an empty list to use the system DNS. If it throws, the lookup counts as
-     * failed: the system DNS is used only when [fallbackToSystemDns] is true, otherwise the client gets a 502.
+     * proxy thread and may block. Return null or an empty list to use the system DNS. If it throws an [Exception], the
+     * lookup counts as failed: the system DNS is used only when [fallbackToSystemDns] is true, otherwise the client gets
+     * a 502. An [Error] closes the connection, with no 502 and no call of [listener].
      */
     @Volatile
     var resolver: ((host: String) -> List<String>?)? = null
@@ -67,20 +71,25 @@ class CYLLocalProxy {
     @Volatile
     internal var halfClosedTimeoutMillis: Int = 60_000
 
-    private var serverSocket: ServerSocket? = null
+    internal var serverSocket: ServerSocket? = null
+        private set
     private var executor: ExecutorService? = null
     private val threadCount = AtomicInteger()
 
+    /** Makes the pool of the accept loop and the connections; a test puts one here that cannot start threads. */
+    internal var newThreadPool: (ThreadFactory) -> ExecutorService = { Executors.newCachedThreadPool(it) }
+
     /** The port the proxy listens on, or 0 when stopped. */
     val port: Int
-        get() = serverSocket?.localPort ?: 0
+        get() = serverSocket?.takeIf { !it.isClosed }?.localPort ?: 0
 
     val isRunning: Boolean
         get() = serverSocket?.isClosed == false
 
     /**
      * Starts listening on 127.0.0.1. `preferredPort` 0 lets the system choose. If the preferred port is taken, a free
-     * port is used instead. Returns the port. Calling it while running returns the current port.
+     * port is used instead. Returns the port. Calling it while running returns the current port. If the thread that
+     * accepts cannot be created, the socket is closed and that error is thrown.
      */
     @Synchronized
     fun start(preferredPort: Int = 0): Int {
@@ -92,12 +101,18 @@ class CYLLocalProxy {
             if (preferredPort == 0) throw e
             ServerSocket(0, 128, loopback)
         }
-        val pool = Executors.newCachedThreadPool { r ->
+        val pool = newThreadPool { r ->
             Thread(r, "CYLLocalProxy-${threadCount.incrementAndGet()}").apply { isDaemon = true }
+        }
+        try {
+            pool.execute { acceptLoop(socket, pool) }
+        } catch (e: Throwable) {
+            socket.closeQuietly()
+            pool.shutdown()
+            throw e
         }
         serverSocket = socket
         executor = pool
-        pool.execute { acceptLoop(socket, pool) }
         return socket.localPort
     }
 
@@ -185,22 +200,50 @@ class CYLLocalProxy {
             val clientOut = client.getOutputStream()
             val upstreamIn = server.getInputStream()
             val upstreamOut = server.getOutputStream()
-            if (request.isConnect) {
-                clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
-                clientOut.flush()
-            } else {
-                upstreamOut.write(rewriteForOrigin(headBytes, request))
-            }
-            if (extra.isNotEmpty()) upstreamOut.write(extra)
-            upstreamOut.flush()
             val relay = Relay(idleTimeout)
-            pool.execute { pump(upstreamIn, clientOut, client, server, relay) }
+            // The second direction is handed over before anything is sent: a proxy stopped while this request was
+            // connecting rejects it, and then the origin gets nothing and the client no 200.
+            val headSent = CountDownLatch(1)
+            pool.execute { pumpAfter(headSent, upstreamIn, clientOut, client, server, relay) }
+            try {
+                if (request.isConnect) {
+                    clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                    clientOut.flush()
+                } else {
+                    upstreamOut.write(rewriteForOrigin(headBytes, request))
+                }
+                if (extra.isNotEmpty()) upstreamOut.write(extra)
+                upstreamOut.flush()
+            } finally {
+                headSent.countDown()
+            }
             pump(input, upstreamOut, server, client, relay)
         } catch (e: Throwable) {
             client.closeQuietly()
             upstream?.closeQuietly()
-            if (e !is IOException) logWarning("connection closed", e)
+            // Rejected: the proxy was stopped, which is no fault of the connection.
+            if (e !is IOException && e !is RejectedExecutionException) logWarning("connection closed", e)
         }
+    }
+
+    /** [pump], once the other direction has sent the head. */
+    private fun pumpAfter(
+        headSent: CountDownLatch,
+        from: InputStream,
+        to: OutputStream,
+        toSocket: Socket,
+        fromSocket: Socket,
+        relay: Relay,
+    ) {
+        try {
+            headSent.await()
+        } catch (e: InterruptedException) {
+            toSocket.closeQuietly()
+            fromSocket.closeQuietly()
+            Thread.currentThread().interrupt()
+            return
+        }
+        pump(from, to, toSocket, fromSocket, relay)
     }
 
     /** What the two directions of one tunnel share. */
