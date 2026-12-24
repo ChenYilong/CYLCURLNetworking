@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import com.chenyilong.cylcronet.CYLCronet
 import com.chenyilong.cylcronet.CYLCronetOptions
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -26,12 +27,25 @@ class CylCronetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         } catch (_: ClassNotFoundException) {
             null
         }
+        // A hot restart does not detach the plugin, so the handler hears of it only from the engine.
+        @Suppress("DEPRECATION") // no other way to the engine from a plugin
+        binding.flutterEngine.addEngineLifecycleListener(restartListener)
     }
 
     private var engineHandler: Any? = null
 
+    private val restartListener = object : FlutterEngine.EngineLifecycleListener {
+        override fun onPreEngineRestart() {
+            engineHandler?.let { it.javaClass.getMethod("cancelAll").invoke(it) }
+        }
+
+        override fun onEngineWillDestroy() = Unit // onDetachedFromEngine does the work
+    }
+
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        @Suppress("DEPRECATION")
+        binding.flutterEngine.removeEngineLifecycleListener(restartListener)
         engineHandler?.let { it.javaClass.getMethod("dispose").invoke(it) }
         engineHandler = null
     }

@@ -41,6 +41,14 @@ class CylHttpClientModule(reactContext: ReactApplicationContext) : ReactContextB
     private val calls = ConcurrentHashMap<Int, CYLCall>()
     private val nextClient = AtomicInteger(1)
 
+    /** A reload makes a new module. The old JavaScript's calls are cancelled here: nothing else would end them. */
+    override fun invalidate() {
+        calls.values.forEach { it.cancel() }
+        calls.clear()
+        clients.clear()
+        super.invalidate()
+    }
+
     @ReactMethod
     fun newClient(config: ReadableMap, promise: Promise) {
         try {
