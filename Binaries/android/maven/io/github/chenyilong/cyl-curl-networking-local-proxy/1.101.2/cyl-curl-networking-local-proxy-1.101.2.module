@@ -1,0 +1,123 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.chenyilong",
+    "module": "cyl-curl-networking-local-proxy",
+    "version": "1.101.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyl-curl-networking-local-proxy-1.101.2.aar",
+          "url": "cyl-curl-networking-local-proxy-1.101.2.aar",
+          "size": 27641,
+          "sha512": "97379398c52bdc4b72d2595c63b3debcb0ed89fd20c337cd7b36eb23df1e697bd4ffb73277bf6e7931df49eca3c65dfc8f0a3823f418fe57fc63914f48dbe7d7",
+          "sha256": "27e928f3556042004ac1ab4927dc6059006e81880ef4e95a5855ebff69def2bc",
+          "sha1": "f9a117673344b096c0b483c699b0efcfb69b9da8",
+          "md5": "a249631787cf20523a957ed96fddbac0"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.webkit",
+          "module": "webkit",
+          "version": {
+            "requires": "1.12.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyl-curl-networking-local-proxy-1.101.2.aar",
+          "url": "cyl-curl-networking-local-proxy-1.101.2.aar",
+          "size": 27641,
+          "sha512": "97379398c52bdc4b72d2595c63b3debcb0ed89fd20c337cd7b36eb23df1e697bd4ffb73277bf6e7931df49eca3c65dfc8f0a3823f418fe57fc63914f48dbe7d7",
+          "sha256": "27e928f3556042004ac1ab4927dc6059006e81880ef4e95a5855ebff69def2bc",
+          "sha1": "f9a117673344b096c0b483c699b0efcfb69b9da8",
+          "md5": "a249631787cf20523a957ed96fddbac0"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyl-curl-networking-local-proxy-1.101.2-sources.jar",
+          "url": "cyl-curl-networking-local-proxy-1.101.2-sources.jar",
+          "size": 8133,
+          "sha512": "ec64a30310c910f150e275c7a4dfa72c706576af8670ae7dedde4d46d65662dbcda8ee9eeb85b03b6ab88f87898196b50828896eaaebe1e97cd4069d9b546fc4",
+          "sha256": "117363c7c3305630d4d3579cef9ca0cac79071b1b53f0d1b6c86e17d7b32126d",
+          "sha1": "474d99f1a6fd3015ec438160b0f0d5f13103d5c4",
+          "md5": "1ec0a7b4729a894e89f5a10d75de371c"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyl-curl-networking-local-proxy-1.101.2-javadoc.jar",
+          "url": "cyl-curl-networking-local-proxy-1.101.2-javadoc.jar",
+          "size": 278108,
+          "sha512": "8d4e43b66b4d2b9679849a0dbf8dad7c2cd010b34f19c823c17f156fdce36880f57bafe49dcfc22656d8dbd9548d0c5aca512be1f47401fc0df4cf487fc845fa",
+          "sha256": "5d556d56d5cd1f30a3dd4b6d6ec15a7db4db5c472986302897404ba1891e1b71",
+          "sha1": "c0bbb7646cd9e67f7497b5afb163ed00dce6ccc9",
+          "md5": "f4b7a9626879938b7ce93864b6defef5"
+        }
+      ]
+    }
+  ]
+}

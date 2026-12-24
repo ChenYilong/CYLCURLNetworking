@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- This module was also published with a richer model, Gradle metadata,  -->
+  <!-- which should be used instead. Do not delete the following line which  -->
+  <!-- is to indicate to Gradle or any Gradle module metadata file consumer  -->
+  <!-- that they should prefer consuming it instead. -->
+  <!-- do_not_remove: published-with-gradle-metadata -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.chenyilong</groupId>
+  <artifactId>cyl-curl-networking-engine-cronet</artifactId>
+  <version>1.101.2</version>
+  <packaging>aar</packaging>
+  <name>cyl-curl-networking-engine-cronet</name>
+  <description>Cronet as the network engine of cyl-curl-networking.</description>
+  <url>https://github.com/ChenYilong/CYLCURLNetworking</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>ChenYilong</id>
+      <name>ChenYilong</name>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/ChenYilong/CYLCURLNetworking.git</connection>
+    <url>https://github.com/ChenYilong/CYLCURLNetworking</url>
+  </scm>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.chenyilong</groupId>
+      <artifactId>cyl-curl-networking</artifactId>
+      <version>1.101.2</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.chenyilong</groupId>
+      <artifactId>cyl-curl-networking-cronet</artifactId>
+      <version>1.101.2</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>2.1.21</version>
+      <scope>compile</scope>
+    </dependency>
+  </dependencies>
+</project>
