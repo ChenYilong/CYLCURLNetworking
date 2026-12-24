@@ -190,11 +190,12 @@ final class CYLCurlManager: @unchecked Sendable {
         cylcurl_share_setopt_lock_function(share, CURLSHOPT_LOCKFUNC, shareLockCallback)
         cylcurl_share_setopt_unlock_function(share, CURLSHOPT_UNLOCKFUNC, shareUnlockCallback)
 
-        // Connections and the DNS cache stay the multi handle's own, which all requests run on: the share handle would
-        // put them where CURLMOPT_NETWORK_CHANGED does not reach (see `dropPooledConnections`).
+        // Connections stay the multi handle's own, which all requests run on: the share handle would put them where
+        // CURLMOPT_NETWORK_CHANGED does not reach (see `dropPooledConnections`).
+        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS)
         cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION)
 
-        cylLogDebug("EC-Manager", "Configured share handle for SSL sessions")
+        cylLogDebug("EC-Manager", "Configured share handle for DNS and SSL sessions")
 
         let networkThread = Thread { self.networkThreadEntry() }
         networkThread.qualityOfService = .userInitiated
@@ -283,9 +284,10 @@ final class CYLCurlManager: @unchecked Sendable {
 
     // A connection can die without a reset (Wi-Fi to mobile data, a NAT that drops the flow), and libcurl 8.24.0 keeps a
     // multiplexed one in the pool after a transfer on it ended early: the next request would take it and time out too.
-    // Running transfers go on; only idle connections are closed and busy ones are not handed out again.
+    // Running transfers go on; only idle connections are closed and busy ones are not handed out again. The DNS cache is
+    // left alone: clearing it would remove the permanent entries of host mappings from under running requests.
     private func dropPooledConnections() {
-        cylcurl_multi_setopt_long(multiHandle, CURLMOPT_NETWORK_CHANGED, Int(CURLMNWC_CLEAR_CONNS | CURLMNWC_CLEAR_DNS))
+        cylcurl_multi_setopt_long(multiHandle, CURLMOPT_NETWORK_CHANGED, Int(CURLMNWC_CLEAR_CONNS))
     }
 
     // libcurl refuses curl_multi_setopt while another multi call runs, so only this thread makes it.
@@ -398,7 +400,10 @@ final class CYLCurlManager: @unchecked Sendable {
         let gaveUp = code == CURLE_ABORTED_BY_CALLBACK && responseCode == 0 && request.map {
             $0.loaderTimeout > 0 && Double(DispatchTime.now().uptimeNanoseconds - $0.enqueued.uptimeNanoseconds) / 1e9 >= $0.loaderTimeout - 0.5
         } == true
-        if code == CURLE_OPERATION_TIMEDOUT || gaveUp {
+        // Only a transfer that had a connection says anything about the pool: a connect or lookup that timed out does not.
+        var preTransfer = 0.0
+        cylcurl_easy_getinfo_double(easy, CURLINFO_PRETRANSFER_TIME, &preTransfer)
+        if (code == CURLE_OPERATION_TIMEDOUT || gaveUp) && preTransfer > 0 {
             dropPooledConnections()
         }
         // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁

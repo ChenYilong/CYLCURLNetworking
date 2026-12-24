@@ -176,13 +176,19 @@ final class CYLCurlUpgradeTests: XCTestCase {
 
     /// The listener's queue is full, so the TCP connect of the request gets no answer.
     func testCancelWhileTheTCPConnectGetsNoAnswer() throws {
+        let server = try unansweringServer()
+        defer { server.sockets.forEach { close($0) } }
+        cancelAfterOneSecondOfWaiting(server.url)
+    }
+
+    /// A URL whose TCP connect gets no answer, and the sockets to close afterwards.
+    private func unansweringServer() throws -> (url: URL, sockets: [Int32]) {
         let listener = socket(AF_INET, SOCK_STREAM, 0)
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         var sockets = [listener]
-        defer { sockets.forEach { close($0) } }
         withUnsafeMutablePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 XCTAssertEqual(bind(listener, $0, length), 0)
@@ -202,8 +208,9 @@ final class CYLCurlUpgradeTests: XCTestCase {
             var poller = pollfd(fd: filler, events: Int16(POLLOUT), revents: 0)
             full = poll(&poller, 1, 500) == 0
         }
+        if !full { sockets.forEach { close($0) } }
         try XCTSkipUnless(full, "this machine answers every connect to a full queue")
-        cancelAfterOneSecondOfWaiting(URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/")!)
+        return (URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/")!, sockets)
     }
 
     private func cancelAfterOneSecondOfWaiting(_ url: URL) {
@@ -399,6 +406,33 @@ final class CYLCurlUpgradeTests: XCTestCase {
                 if round == 2 { XCTAssertTrue(reused, "a new connection to \(server)") }
             }
         }
+    }
+
+    /// A connect that timed out had no connection: the idle ones of other servers stay.
+    func testAConnectTimeoutKeepsThePool() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let server = try unansweringServer()
+        defer { server.sockets.forEach { close($0) } }
+        nonisolated(unsafe) var reused = false
+        func get(_ url: URL, _ name: String) -> Int {
+            let measured = expectation(description: "metrics \(name)")
+            let done = expectation(description: name)
+            nonisolated(unsafe) var status = 0
+            let client = session {
+                $0.connectTimeoutInterval = 1
+                $0.transactionMetricsObserver = { _, _, _, metrics in
+                    reused = metrics.reusedConnection
+                    measured.fulfill()
+                }
+            }
+            _ = load(client, URLRequest(url: url), done) { code, _ in status = code }
+            wait(for: [done, measured], timeout: 30)
+            return status
+        }
+        XCTAssertEqual(get(Fixtures.httpbin("/"), "first"), 200)
+        XCTAssertEqual(get(server.url, "no answer"), NSURLErrorTimedOut)
+        XCTAssertEqual(get(Fixtures.httpbin("/"), "second"), 200)
+        XCTAssertTrue(reused, "the timeout of another server's connect closed the idle connection")
     }
 
     /// The answer of a redirect that was followed with a user and password is not stored: the cache key has neither.
