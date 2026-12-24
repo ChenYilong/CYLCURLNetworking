@@ -2,6 +2,8 @@
 // [CN] CYLCurlEngine 到 libcurl 的 JNI 桥：每个请求一个 easy handle，在调用线程上执行。
 #include <jni.h>
 #include <curl/curl.h>
+
+#include "cyl_resend.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -475,6 +477,18 @@ static size_t cyl_header(const char *line, size_t size, size_t count, void *user
     return cyl_append(line, size, count, sink->headers);
 }
 
+// Whether the transfer that just ended is an upload to send once more (cyl_resend.h).
+static int cyl_upload_was_cut(CURL *curl, CURLcode code, size_t answered, curl_off_t body_size, int canceled) {
+    long new_connections = 0;
+    long redirects = 0;
+    curl_off_t sent = 0;
+    return curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK &&
+           curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects) == CURLE_OK &&
+           curl_easy_getinfo(curl, CURLINFO_SIZE_UPLOAD_T, &sent) == CURLE_OK &&
+           cyl_may_send_again(code == CURLE_SEND_ERROR, new_connections, redirects, (long long) answered, sent, body_size,
+                              canceled);
+}
+
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
@@ -595,6 +609,12 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_header);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
     CURLcode code = cyl_run(connection, handle, &received_headers, error, &keep);
+    if (cyl_upload_was_cut(curl, code, received_headers.size + received_body.size, body_bytes == NULL ? 0 : body_size,
+                           atomic_load(&handle->canceled))) {
+        curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
+        error[0] = '\0';
+        code = cyl_run(connection, handle, &received_headers, error, &keep);
+    }
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");
     } else if (received_body.failed || received_headers.failed) {

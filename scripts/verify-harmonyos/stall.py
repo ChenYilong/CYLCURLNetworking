@@ -27,6 +27,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(sys.argv[1])
 
 
+idle_watched = threading.Event()
+idle_closed = threading.Event()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -42,6 +46,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/idle-"):
+            self.answer_idle_case()
+            return
         if self.path.startswith("/login"):
             self.redirect_to_auth()
             return
@@ -56,6 +63,28 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         time.sleep(30)  # longer than every client waits
         self.close_connection = True
+
+    def answer_idle_case(self):
+        """The pool's idle limit. `/idle-slow` answers after `/idle-watched`, so the client gets its handle back last and
+        takes it first; `/idle-closed` says whether the connection of `/idle-watched` has been closed."""
+        if self.path == "/idle-slow":
+            idle_watched.clear()
+            idle_closed.clear()
+            idle_watched.wait(10)
+            time.sleep(0.5)
+        body = (b"closed" if idle_closed.wait(5) else b"open") if self.path == "/idle-closed" else b"ok"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        if self.path == "/idle-watched":
+            self.watched = True
+            idle_watched.set()
+
+    def finish(self):
+        if getattr(self, "watched", False):
+            idle_closed.set()
+        super().finish()
 
     def answer_auth_or_cut_gzip(self):
         """/auth sends the Authorization header back; /gzip-cut a gzip body without its trailer."""

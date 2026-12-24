@@ -1,5 +1,6 @@
 package com.chenyilong.cylnetworking.curl
 
+import androidx.test.platform.app.InstrumentationRegistry
 import com.chenyilong.cylnetworking.CYLHttpClient
 import com.chenyilong.cylnetworking.CYLRequest
 import com.chenyilong.cylnetworking.CYLRequestBody
@@ -18,8 +19,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.DataInputStream
+import java.util.concurrent.CountDownLatch
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -316,6 +319,147 @@ class CurlBridgeVerifyTest {
                 val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization", "Token t").build()
                 assertEquals("Token t", client.newCall(own).execute().body.string())
             }
+        }
+    }
+
+    @Test
+    fun aFailedLookupClosesThePooledConnections() {
+        answering { body(it.connectionIndex.toString()) }.use {
+            val client = client(CYLCurlEngine())
+            val url = "http://127.0.0.1:${it.port}/"
+            val first = client.get(url).body.string()
+            assertEquals(first, client.get(url).body.string())
+            try {
+                client.get("http://nope.cyl.invalid/")
+                fail("the name was resolved")
+            } catch (e: IOException) {
+                assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+            }
+            assertNotEquals(first, client.get(url).body.string())
+        }
+    }
+
+    /** Opt-in (CYL_TEST_DNS_HANG=1): needs a resolver that does not answer, `emulator -dns-server 10.255.255.1`. */
+    @Test
+    fun cancelAndCallTimeoutEndAHangingLookup() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dnsHang") == "1")
+        val control = thread(isDaemon = true) { runCatching { InetAddress.getByName("control.cyl.example") } }
+        control.join(3000)
+        assertTrue("the resolver answers, so this shows nothing", control.isAlive)
+        val timed = client(CYLCurlEngine()).newBuilder().callTimeout(500, TimeUnit.MILLISECONDS).build()
+        var started = System.nanoTime()
+        try {
+            timed.get("http://timeout.cyl.example/")
+            fail("the call timeout did not fire")
+        } catch (e: InterruptedIOException) {
+            assertEquals("timeout", e.message)
+        }
+        assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+        val call = client(CYLCurlEngine()).newCall(CYLRequest.Builder().url("http://cancel.cyl.example/").build())
+        var failure: Throwable? = null
+        val worker = thread { failure = runCatching { call.execute() }.exceptionOrNull() }
+        Thread.sleep(500) // the lookup is under way
+        assertTrue("the call ended before cancel: $failure", worker.isAlive)
+        started = System.nanoTime()
+        call.cancel()
+        worker.join(20_000)
+        assertTrue("took ${millisSince(started)} ms", millisSince(started) < 1500)
+        assertEquals("Canceled", failure?.message)
+    }
+
+    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.
+    // Two handles are needed: with one, curl itself closes the old connection when the handle is used again. The call to
+    // `other` ends last, so its handle is taken first.
+    @Test
+    fun aHandleIdleForTwoMinutesIsClosed() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("slow") == "1")
+        val address = InetAddress.getByName("127.0.0.1")
+        ServerSocket(0, 8, address).use { watched ->
+            ServerSocket(0, 8, address).use { other ->
+                val closed = CountDownLatch(1)
+                val received = CountDownLatch(1)
+                val answer = CountDownLatch(1)
+                thread { runCatching { watched.accept().use { answerAndWait(it, CountDownLatch(0), CountDownLatch(0), closed) } } }
+                thread {
+                    runCatching {
+                        while (true) {
+                            val socket = other.accept()
+                            thread { runCatching { socket.use { answerAndWait(it, received, answer, CountDownLatch(1)) } } }
+                        }
+                    }
+                }
+                val client = client(CYLCurlEngine())
+                val otherUrl = "http://127.0.0.1:${other.localPort}/"
+                var first = ""
+                val call = thread { first = client.get(otherUrl).body.string() }
+                assertTrue(received.await(5, TimeUnit.SECONDS))
+                assertEquals("ok", client.get("http://127.0.0.1:${watched.localPort}/").body.string())
+                answer.countDown()
+                call.join(5_000)
+                assertEquals("ok", first)
+                assertTrue("closed too early", !closed.await(121, TimeUnit.SECONDS))
+                assertEquals("ok", client.get(otherUrl).body.string())
+                assertTrue("the idle connection was not closed", closed.await(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** Reads one request, answers it when [answer] allows, and counts [closed] down when the client closes. */
+    private fun answerAndWait(socket: Socket, received: CountDownLatch, answer: CountDownLatch, closed: CountDownLatch) {
+        socket.soTimeout = 180_000
+        val input = DataInputStream(socket.getInputStream())
+        while (!input.readLine().isNullOrEmpty()) Unit
+        received.countDown()
+        answer.await(10, TimeUnit.SECONDS)
+        socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
+        runCatching { while (input.read() != -1) Unit }
+        closed.countDown()
+    }
+
+    @Test
+    fun anUploadCutOnAReusedConnectionIsSentAgain() {
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+            val writer = thread {
+                runCatching {
+                    while (true) {
+                        val socket = server.accept()
+                        thread { runCatching { socket.use { cutSecondUpload(it) } } }
+                    }
+                }
+            }
+            val client = client(CYLCurlEngine())
+            val url = "http://127.0.0.1:${server.localPort}/"
+            assertEquals("0", client.get(url).body.string())
+            val body = CYLRequestBody("text/plain", "x".repeat(4 shl 20).toByteArray())
+            val upload = CYLRequest.Builder().url(url).post(body).build()
+            // curl reports a send error only in some rounds, so there are many.
+            repeat(40) { round ->
+                assertEquals("round $round", (4 shl 20).toString(), client.newCall(upload).execute().body.string())
+            }
+            server.close()
+            writer.join(5_000)
+        }
+    }
+
+    /** Answers each request with the length of its body; each connection is reset at its second request. */
+    private fun cutSecondUpload(socket: Socket) {
+        socket.soTimeout = 10_000
+        val input = DataInputStream(socket.getInputStream().buffered())
+        var number = 0
+        while (true) {
+            var length = 0
+            while (true) {
+                val line = input.readLine() ?: return
+                if (line.isEmpty()) break
+                if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
+            }
+            if (++number == 2) {
+                socket.setSoLinger(true, 0) // close sends a reset, with the body still on its way
+                return
+            }
+            input.readFully(ByteArray(length))
+            val answer = length.toString()
+            socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
         }
     }
 

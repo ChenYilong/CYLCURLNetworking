@@ -5,6 +5,8 @@
 
 #include <curl/curl.h>
 
+#include "cyl_resend.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -18,6 +20,8 @@
 #include <new>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 #include <strings.h>
@@ -29,7 +33,6 @@ const char *const kSystemCaFile = "/etc/ssl/certs/cacert.pem";
 
 struct Task {
     std::atomic<bool> canceled{false};
-    napi_async_work work = nullptr; // Set while the transfer is queued or running; JS thread only.
     std::mutex wake_mutex;
     CURLM *multi = nullptr; // The multi handle of the running transfer, for cancel to wake; guarded by wake_mutex.
 };
@@ -99,7 +102,7 @@ struct Call {
     Request request;
     Response response;
     // JS side.
-    napi_async_work work = nullptr;
+    napi_threadsafe_function done = nullptr; // Takes the finished call back to the JS thread.
     napi_deferred deferred = nullptr;
 };
 
@@ -404,6 +407,18 @@ CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, con
     return result;
 }
 
+// Whether the transfer that just ended is an upload to send once more (cyl_resend.h).
+bool UploadWasCut(CURL *curl, CURLcode code, size_t answered, size_t body_size, bool canceled) {
+    long new_connections = 0;
+    long redirects = 0;
+    curl_off_t sent = 0;
+    return curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK &&
+           curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects) == CURLE_OK &&
+           curl_easy_getinfo(curl, CURLINFO_SIZE_UPLOAD_T, &sent) == CURLE_OK &&
+           cyl_may_send_again(code == CURLE_SEND_ERROR, new_connections, redirects, static_cast<long long>(answered), sent,
+                              static_cast<long long>(body_size), canceled);
+}
+
 void Perform(Call *call) {
     const Request &request = call->request;
     Response &response = call->response;
@@ -473,9 +488,14 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
 
     bool keep = true;
-    if (const CURLcode code =
-            Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
-        code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
+    CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
+    if (UploadWasCut(curl, code, response.headers.size() + response.body.size(), request.has_body ? request.body.size() : 0,
+                     call->task->canceled.load())) {
+        curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
+        error.front() = '\0';
+        code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
+    }
+    if (code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
         response.error = "curl error " + std::to_string(static_cast<int>(code)) + ": " +
@@ -568,14 +588,19 @@ bool ReadRequest(napi_env env, napi_value args, Request *request) {
 }
 
 // An exception that left a Node-API callback would end the app.
-void Execute(napi_env, void *data) {
-    auto *call = static_cast<Call *>(data);
+// One thread for each transfer, not the runtime's async-work pool: a few slow requests would hold all of its threads and
+// delay the async work of every other module of the app.
+void Execute(Call *call) {
     try {
         Perform(call);
     } catch (const std::bad_alloc &) {
         call->response.ok = false;
         call->response.error = "out of memory"; // short enough to need no allocation
     }
+    const napi_threadsafe_function done = call->done; // The JS thread may free the call as soon as it has it.
+    const napi_status status = napi_call_threadsafe_function(done, call, napi_tsfn_blocking);
+    if (status != napi_ok) delete call; // The environment is going away: nobody waits for the answer.
+    if (status != napi_closing) napi_release_threadsafe_function(done, napi_tsfn_release);
 }
 
 void Reject(napi_env env, napi_deferred deferred, const char *text) {
@@ -586,15 +611,14 @@ void Reject(napi_env env, napi_deferred deferred, const char *text) {
     napi_reject_deferred(env, deferred, error);
 }
 
-void Complete(napi_env env, napi_status status, void *data) {
+void Complete(napi_env env, napi_value, void *, void *data) {
     std::unique_ptr<Call> call(static_cast<Call *>(data));
+    if (env == nullptr) return; // The environment is going away.
     Tasks().Forget(call->id);
     const Response &response = call->response;
     void *buffer_data = nullptr;
     napi_value body = nullptr;
-    if (status == napi_cancelled) { // cancel() took it out of the queue: Execute never ran.
-        Reject(env, call->deferred, "Canceled");
-    } else if (!response.ok) {
+    if (!response.ok) {
         Reject(env, call->deferred, response.error.c_str());
     } else if (napi_create_arraybuffer(env, response.body.size(), &buffer_data, &body) != napi_ok ||
                (buffer_data == nullptr && !response.body.empty())) { // OpenHarmony can answer napi_ok without a buffer.
@@ -619,7 +643,6 @@ void Complete(napi_env env, napi_status status, void *data) {
         napi_set_named_property(env, result, "httpVersion", value);
         napi_resolve_deferred(env, call->deferred, result);
     }
-    napi_delete_async_work(env, call->work);
 }
 
 napi_value Create(napi_env env, napi_callback_info) {
@@ -659,18 +682,20 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
     napi_value name = nullptr;
     if (napi_create_promise(env, &call->deferred, &promise) != napi_ok ||
         napi_create_string_utf8(env, "cylcurl.perform", NAPI_AUTO_LENGTH, &name) != napi_ok ||
-        napi_create_async_work(env, nullptr, name, Execute, Complete, call.get(), &call->work) != napi_ok) {
+        napi_create_threadsafe_function(env, nullptr, nullptr, name, 0, 1, nullptr, nullptr, nullptr, Complete,
+                                        &call->done) != napi_ok) {
         Tasks().Forget(id);
         napi_throw_error(env, nullptr, "perform: could not start the transfer");
         return nullptr;
     }
-    if (napi_queue_async_work(env, call->work) != napi_ok) {
-        napi_delete_async_work(env, call->work);
+    try {
+        std::thread(Execute, call.get()).detach();
+    } catch (const std::system_error &) {
+        napi_release_threadsafe_function(call->done, napi_tsfn_release);
         Tasks().Forget(id);
-        napi_throw_error(env, nullptr, "perform: could not queue the transfer");
+        napi_throw_error(env, nullptr, "perform: could not start a thread");
         return nullptr;
     }
-    call->task->work = call->work;
     call.release(); // Complete owns it now
     return promise;
 }
@@ -682,15 +707,9 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     int64_t id = 0;
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
     auto task = Tasks().Find(id); // An unknown id is a no-op.
-    // Only the first cancel goes on: OpenHarmony answers napi_ok to a second napi_cancel_async_work for the same queued
-    // work, which must not get the chance to complete (and free) the call twice.
     if (task != nullptr && !task->canceled.exchange(true)) {
-        {
-            std::scoped_lock lock(task->wake_mutex);
-            if (task->multi != nullptr) curl_multi_wakeup(task->multi);
-        }
-        // A queued transfer is taken out of the queue; a running one refuses, and its loop stops it.
-        if (task->work != nullptr) napi_cancel_async_work(env, task->work);
+        std::scoped_lock lock(task->wake_mutex);
+        if (task->multi != nullptr) curl_multi_wakeup(task->multi);
     }
     return nullptr;
 }

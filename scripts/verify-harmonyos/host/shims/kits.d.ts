@@ -12,6 +12,12 @@ declare module '@kit.ArkTS' {
   }
   export { util };
 }
+declare module '@kit.CoreFileKit' {
+  namespace fileIo {
+    function access(path: string): Promise<boolean>;
+  }
+  export { fileIo };
+}
 declare module '@kit.BasicServicesKit' {
   export interface BusinessError { code: number; message: string; name: string; }
 }
