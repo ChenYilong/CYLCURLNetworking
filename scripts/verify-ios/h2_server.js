@@ -10,6 +10,7 @@ const sessions = new WeakMap();
 let lastSession = 0;
 const held = [];   // answers that wait: for /release, for a full gate, or for a reset
 let resets = 0;
+const spoiled = new WeakMap();   // connection -> what /deaf or /sour did to its further streams
 const failedOnce = new Set();   // ids of /reset and /goaway requests that already failed once
 const seen = new Map();         // id -> how many /reset and /goaway requests arrived with it
 
@@ -67,6 +68,11 @@ server.on('stream', (stream, headers) => {
   const wanted = Number(url.searchParams.get('count') || 0);
   stream.on('error', () => {});   // a reset or cancelled stream is what some tests are about
   console.log(sessions.get(stream.session), headers[':method'], headers[':path']);
+  // A connection that died without a reset: its further streams get no answer. Or one whose further streams are all reset.
+  const spoil = spoiled.get(stream.session);
+  if (spoil === 'deaf') return;
+  if (spoil === 'sour') { stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); return; }
+  if (url.pathname === '/deaf' || url.pathname === '/sour') spoiled.set(stream.session, url.pathname.slice(1));
 
   const id = url.searchParams.get('id');
   const code = Number(url.searchParams.get('code') ?? http2.constants.NGHTTP2_INTERNAL_ERROR);
