@@ -5,7 +5,7 @@
 - **Context:** branch `ChenYilong/open-items-after-1.101.2` (draft pull request 33), Windows, API 34 emulator. The point is in the description of pull request 32 and 33.
 - **Prompt (summary) / 摘要:** test a React Native reload and a Flutter hot restart on Android with a slow request running, and cancel all calls there if the old request goes on or answers into the new run. 在 Android 上带慢请求测试 reload 与 hot restart；旧请求继续或回到新一轮时取消全部请求。
 - **Rubric:** 100 = both frameworks seen without the fix and with it, on all three engines. 80 = fix verified, one "without" run missing.
-- **Status:** TODO. With the fix: React Native and Flutter pass. Without it: Flutter shows the fault; the React Native run is still to come.
+- **Status:** TODO. With the fix `run.sh` exits 0 for React Native and Flutter. Without it: Flutter shows the fault on all three engines (exit 1), React Native on okhttp and libcurl; its Cronet case was not reached because the app stalled downloading the JavaScript bundle after a reload.
 
 ## TODO (2026-12-24): iOS points of pull request 32
 
