@@ -8,6 +8,8 @@
   **[CN]** iOS `CYLCurl`：设备网络路径变化后不再复用池中连接；复用连接在发送请求体时失败的上传，会在新连接上再发一次（仅当尚未收到任何应答字节、请求体尚未读完、此前没有重定向且请求体已保留，最多 8 MiB）；有系统代理时逐跳选择代理（由协议跟随重定向）；libcurl 未发送部分已存 Cookie 时写一条日志。304 并入发出校验值的那份缓存响应（此时缓存里已换成别的响应也一样）；无法再次请求的重定向目标得到的 304 以 `NSURLErrorBadServerResponse` 失败。
 - **[EN]** Correction to 1.101.2: after a request on a connection times out, pooled connections are not reused, so that the following requests do not take a connection that died without a reset. Not seen: a timeout that an app's own `URLSession` makes by `timeoutIntervalForResource` or a shorter `timeoutIntervalForRequest`. Not counted: an upload that the app stopped writing.
   **[CN]** 对 1.101.2 的更正：某个连接上的请求超时后，不再复用池中的连接，使后续请求不会拿到无复位即失效的连接。无法识别：App 自己的 `URLSession` 以 `timeoutIntervalForResource` 或更短的 `timeoutIntervalForRequest` 造成的超时。不计：App 停止写请求体的上传。
+- **[EN]** Release files: the HarmonyOS `.har` is built in release mode (its `oh-package.json5` no longer says `"debug": true`); its README names no old version and has no link that only works inside the repository; the React Native and mini program `.tgz` packages now contain `README.md` and `LICENSE`.
+  **[CN]** 发布文件：鸿蒙 `.har` 以 release 模式构建（其 `oh-package.json5` 不再写 `"debug": true`）；README 不再提旧版本，也没有只在仓库内有效的链接；React Native 与小程序的 `.tgz` 现在带有 `README.md` 和 `LICENSE`。
 
 ## 1.101.2 (2026-12-24)
 

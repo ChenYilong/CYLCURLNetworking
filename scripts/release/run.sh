@@ -5,9 +5,43 @@
 # prepare needs JAVA_HOME (17), ANDROID_HOME (with NDK 27.2.12479018 for the libcurl engine) and GRADLE (8.14). publish needs gh, Node and DevEco Studio.
 # Both steps refuse a version below the CYLTabBarController master podspec version (check-version-floor.py).
 # publish: env CYL_RELEASE_CURL_HAR=1 also attaches the HarmonyOS libcurl engine HAR.
+#        scripts/release/run.sh check-frozen   every file of Binaries/android/maven at a version tag (X.Y.Z) must be unchanged and
+#   present in HEAD (git blob ids, no download; maven-metadata.xml and its checksums may change). It fetches the trees of the tags it
+#   lacks from origin (--depth=1 --filter=blob:none), so a shallow CI checkout is enough. Needs no version, no tools beyond git.
 # Package registries (npm, pub.dev, ohpm, Maven Central) are not touched.
 set -euo pipefail
-step=${1:?prepare or publish}
+step=${1:?prepare, publish or check-frozen}
+if [[ $step = check-frozen ]]; then
+  cd "$(dirname "$0")/../.."
+  maven_dir=Binaries/android/maven
+  work=$(mktemp -d "${TMPDIR:-/tmp}/cylfrozen.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  # "blob-id<TAB>path" of every file of the Maven folder, without the metadata files, which every release rewrites.
+  list() { git ls-tree -r "$1" -- "$maven_dir" | awk -F'\t' '{ split($1, a, " "); print a[3] "\t" $2 }' | { grep -v '/maven-metadata.xml' || true; } | sort; }
+  list HEAD > "$work/head"
+  [[ -s "$work/head" ]] || { echo "HEAD has no $maven_dir"; exit 1; }
+  tags=$(git ls-remote --tags --refs origin | sed -n 's|.*refs/tags/\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' | sort -V)
+  [[ -n "$tags" ]] || { echo "origin lists no version tag"; exit 1; }
+  status=0
+  for tag in $tags; do
+    if ! git rev-parse -q --verify "refs/tags/$tag^{tree}" > /dev/null; then
+      # The trees only (a few KB per tag): no AAR is downloaded, since the comparison needs the blob ids and not the blobs.
+      git fetch -q --depth=1 --filter=blob:none --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+    fi
+    list "refs/tags/$tag" > "$work/tag"
+    # Lines of the tag that HEAD does not have: a changed file (same path, other id) or a missing one.
+    comm -23 "$work/tag" "$work/head" > "$work/bad"
+    if [[ -s "$work/bad" ]]; then
+      status=1
+      while IFS=$'\t' read -r _ path; do
+        if awk -F'\t' -v p="$path" '$2 == p { found = 1 } END { exit !found }' "$work/head"; then echo "$tag: changed since the tag: $path"; else echo "$tag: missing since the tag: $path"; fi
+      done < "$work/bad"
+    else
+      echo "$tag: $(wc -l < "$work/tag" | tr -d ' ') files, all as at the tag"
+    fi
+  done
+  exit $status
+fi
 version=${2:?version, for example 0.2.0}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version"; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -77,7 +111,7 @@ publish)
   [[ -s "$notes" ]] || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
   for package in react-native miniprogram; do
-    rsync -a --exclude '._*' --exclude node_modules "packages/$package/" "$work/$package/"
+    rsync -a --exclude '._*' --exclude node_modules --exclude .build "packages/$package/" "$work/$package/"
     (cd "$work/$package" && npm pack --ignore-scripts --pack-destination "$work" > /dev/null)
   done
   if ! "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1; then
