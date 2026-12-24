@@ -476,7 +476,9 @@ final class CYLCurlManager: @unchecked Sendable {
 
     private func sendAgain(_ easy: UnsafeMutableRawPointer, code: CURLcode) -> Bool {
         guard code == CURLE_SEND_ERROR, let request = requestsByHandle[easy], !request.isCancelled(), let body = request.body else { return false }
-        var newConnections = 0, answerBytes = 0, redirects = 0
+        var newConnections = 0
+        var answerBytes = 0
+        var redirects = 0
         cylcurl_easy_getinfo_long(easy, CURLINFO_NUM_CONNECTS, &newConnections)
         cylcurl_easy_getinfo_long(easy, CURLINFO_HEADER_SIZE, &answerBytes)
         cylcurl_easy_getinfo_long(easy, CURLINFO_REDIRECT_COUNT, &redirects)
