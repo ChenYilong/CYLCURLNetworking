@@ -125,22 +125,16 @@ class CYLLocalProxy {
         var failing = false
         try {
             while (!server.isClosed) {
-                val client = try {
-                    server.accept()
+                try {
+                    val client = server.accept()
+                    failing = false
+                    serve(client, server, pool)
                 } catch (e: IOException) {
                     if (server.isClosed) break
                     // For example out of file descriptors: try again, and log the first failure of a run only.
                     if (!failing) logWarning("accept failed, retrying", e)
                     failing = true
                     Thread.sleep(ACCEPT_RETRY_MILLIS)
-                    continue
-                }
-                failing = false
-                try {
-                    pool.execute { handle(client, pool) }
-                } catch (e: Throwable) {
-                    client.closeQuietly()
-                    if (!server.isClosed) logWarning("could not serve a connection", e)
                 }
             }
         } catch (e: InterruptedException) {
@@ -149,6 +143,16 @@ class CYLLocalProxy {
             logWarning("the proxy stopped accepting", e)
         } finally {
             server.closeQuietly()
+        }
+    }
+
+    /** Hands an accepted connection to the pool; closes it when that fails, also with an Error. */
+    private fun serve(client: Socket, server: ServerSocket, pool: ExecutorService) {
+        try {
+            pool.execute { handle(client, pool) }
+        } catch (e: Throwable) {
+            client.closeQuietly()
+            if (!server.isClosed) logWarning("could not serve a connection", e)
         }
     }
 
