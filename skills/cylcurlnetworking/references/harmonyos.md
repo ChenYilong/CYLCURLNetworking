@@ -6,7 +6,7 @@ Cronet has no HarmonyOS build. This package gives the same API over the system R
 
 **Status: ran on a HarmonyOS emulator, never on a real device.** Tell the user, and test on a device before relying on it.
 
-1. Download https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-0.3.0.har into the project (for example `libs/`) and add `"cyl-curl-networking": "file:../libs/cyl-curl-networking-0.3.0.har"` to the entry module's `oh-package.json5`, then `ohpm install`. The package declares `ohos.permission.INTERNET`.
+1. Download https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-1.101.2.har into the project (for example `libs/`) and add `"cyl-curl-networking": "file:../libs/cyl-curl-networking-1.101.2.har"` to the entry module's `oh-package.json5`, then `ohpm install`. The package declares `ohos.permission.INTERNET`.
 2. Use it:
 
 ```ts

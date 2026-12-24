@@ -1,5 +1,5 @@
 group = "com.chenyilong.cyl_cronet"
-version = "0.3.0"
+version = "1.101.2"
 
 // io.github.chenyilong:cyl-curl-networking-cronet and its Cronet dependencies live in a static Maven repository inside
 // https://github.com/ChenYilong/CYLCURLNetworking (Binaries/android/maven). Use the checkout when this plugin is
@@ -22,16 +22,12 @@ buildscript {
     }
 }
 
-// With the engines enabled, also look in mavenLocal: they are not released yet.
-val cylUseMavenLocal = findProperty("cylEnginesVersion") != null
-
 // The app resolves this plugin's dependencies with its own repositories, so add the repository to every project.
 rootProject.allprojects {
     repositories {
         google()
         mavenCentral()
         maven { url = uri(cylCronetMavenUrl) }
-        if (cylUseMavenLocal) mavenLocal()
     }
 }
 
@@ -63,7 +59,7 @@ kotlin {
 }
 
 dependencies {
-    val cylCronetVersion = "0.3.0"
+    val cylCronetVersion = "1.101.2"
     implementation("io.github.chenyilong:cyl-curl-networking-cronet:$cylCronetVersion")
 }
 

@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.chenyilong"
-version = "0.3.0"
+version = "1.101.2"
 
 android {
     namespace = "com.chenyilong.cylcronet"

@@ -6,11 +6,11 @@ Full document: [Usage-Flutter.md](https://github.com/ChenYilong/CYLCURLNetworkin
 
 ```yaml
 dependencies:
-  cyl_curl_networking: ^0.3.0   # https://pub.dev/packages/cyl_curl_networking
+  cyl_curl_networking: ^1.101.2   # https://pub.dev/packages/cyl_curl_networking
 ```
 
 - Android: `minSdk` 24. The plugin adds the CYLCURLNetworking Maven repository to every Gradle project itself (override with `-PcylCronetMavenUrl=...`). If the app's `settings.gradle(.kts)` uses `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, add the repository from [android.md](android.md) to the app's settings and, with the user's agreement, switch to `PREFER_SETTINGS`. No permissions to add.
-- SDK: Dart `^3.13.0`, Flutter `>=3.3.0` (`pubspec.yaml`). The plugin pins the same version (0.3.0) of the Android library and of the `CYLCronet` product in this repository's Swift package.
+- SDK: Dart `^3.13.0`, Flutter `>=3.3.0` (`pubspec.yaml`). The plugin pins the same version (1.101.2) of the Android library and of the `CYLCronet` product in this repository's Swift package.
 - iOS: 15 or later, through Flutter's Swift Package Manager support. Run `flutter config --enable-swift-package-manager` once.
 
 ## Use
@@ -37,7 +37,7 @@ Pages in `webview_flutter` use the platform WebView: set up [webview-proxy.md](w
 
 ## OkHttp-style client (`CylHttpClient`)
 
-Not in release 0.3.0 and off by default. Tell the user to switch the engines on first, or `execute` fails with `unsupported`: Android, Gradle property `cylEnginesVersion=<version>`; iOS, the environment variable `CYL_NETWORKING_ENGINES=libcurl` (or `cronet`) in the shell that runs `flutter build` or `flutter run`, then `flutter clean` when it changes. On iOS the engine is the Swift package trait; with Cronet the app calls `CylCronet.start()` first. Full document: [Usage-Flutter.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-Flutter.md).
+In release 1.101.2 and later (not in 0.3.0), off by default. Tell the user to switch the engines on first, or `execute` fails with `unsupported`: Android, Gradle property `cylEnginesVersion=<version>`; iOS, the environment variable `CYL_NETWORKING_ENGINES=libcurl` (or `cronet`) in the shell that runs `flutter build` or `flutter run`, then `flutter clean` when it changes. On iOS the engine is the Swift package trait; with Cronet the app calls `CylCronet.start()` first. Full document: [Usage-Flutter.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-Flutter.md).
 
 ```dart
 final client = CylHttpClient(const CylClientOptions(hostMappings: {'api.example.com': '203.0.113.10'}));

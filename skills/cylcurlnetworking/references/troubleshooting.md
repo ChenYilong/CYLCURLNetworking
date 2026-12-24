@@ -24,9 +24,9 @@ Known library issues: [Issues.md](https://github.com/ChenYilong/CYLCURLNetworkin
 | macOS build of `CYLCURLNetworking` or `CYLCronet` fails to link Cronet | `Cronet.xcframework` has iOS device and iOS simulator slices only (no macOS slice), although `Package.swift` lists macOS 10.15 | Build for iOS or the iOS simulator; only `CYLLocalProxy` (no Cronet) is usable on macOS |
 | Android app size grows a lot | Cronet native code for four ABIs | App Bundle or ABI splits |
 
-## Switchable engines (`master` branch only, in no release)
+## Switchable engines (release 1.101.2 and later)
 
-`CYLNetworkEngine` (iOS) and the `cylnetworking` modules (Android) exist only on the `master` branch. Pin an exact commit (see SKILL.md). These rows come from reading the source; the failures were not reproduced.
+`CYLNetworkEngine` (iOS) and the `cylnetworking` modules (Android) are in release 1.101.2 and later. Use the release number (see SKILL.md). These rows come from reading the source; the failures were not reproduced.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |

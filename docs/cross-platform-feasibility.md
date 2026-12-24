@@ -6,7 +6,7 @@
 
 | 平台 | 底层 | IP 直连（SNI 正确） | 本仓库内容 | 本环境验证结果 | 可行性 |
 | --- | --- | --- | --- | --- | --- |
-| Android | Cronet **155.0.8059.16**（Google Maven `cronet-embedded:500.1.0`，持续更新） | ✅ HostResolverRules；运行时更新需重建引擎 | `Binaries/android/maven`（Maven 镜像）+ `android/cylcronet`（Kotlin 封装 `io.github.chenyilong:cyl-curl-networking-cronet:0.3.0`） | ✅ 单元测试 + Android 15 模拟器实测 IP 直连（源码构建；已发布的 0.1.0 AAR 缺权限声明） | **可行，推荐** |
+| Android | Cronet **155.0.8059.16**（Google Maven `cronet-embedded:500.1.0`，持续更新） | ✅ HostResolverRules；运行时更新需重建引擎 | `Binaries/android/maven`（Maven 镜像）+ `android/cylcronet`（Kotlin 封装 `io.github.chenyilong:cyl-curl-networking-cronet:1.101.2`） | ✅ 单元测试 + Android 15 模拟器实测 IP 直连（源码构建；已发布的 0.1.0 AAR 缺权限声明） | **可行，推荐** |
 | iOS | Cronet **154.0.8037.49**（本仓库从 naiveproxy 源码编译，C API） | ✅ 启动参数 `HostResolverRules`；运行时改映射重建引擎 | `Binaries/ios`（XCFramework）+ `Package.swift`（产品 `Cronet`、`CYLCronet`），Swift 封装 | ✅ iOS 27.2 模拟器实测；真机只编译 | **可行** |
 | Flutter | 调用上面两者 | 同 Android / iOS | `packages/flutter/cyl_cronet`（MethodChannel） | ✅ `flutter analyze`、Dart 单元测试、示例 App 测试、Android APK 构建 | **可行** |
 | React Native | 调用上面两者 | 同 Android / iOS | `packages/react-native`（NativeModules，TS；iOS 为 Swift） | ✅ TypeScript 编译 + 3 个 JS 测试 + Android 模块编译；iOS 27.2 模拟器实测（App target 需直接依赖 `Cronet`） | **可行** |
@@ -35,7 +35,7 @@ Flutter 的 body 是 `Uint8List`；React Native 的 bridge 只能传字符串，
 Binaries/
   ios/Cronet.xcframework            动态库目录，Package.swift 的 binaryTarget(path:) 引用（18 MB）
   ios/Cronet-Static.xcframework.zip 静态库（22.4 MB），手动集成用
-  android/maven/                    静态 Maven 仓库：org.chromium.net:* 500.1.0 镜像 + io.github.chenyilong:cyl-curl-networking-cronet:0.3.0
+  android/maven/                    静态 Maven 仓库：org.chromium.net:* 500.1.0 镜像 + io.github.chenyilong:cyl-curl-networking-cronet:1.101.2
 Package.swift                       SPM：Cronet、CYLCronet
 ios/Sources/CYLCronet/              iOS 封装（Swift，Objective-C 可调用）
 android/                            Gradle 工程，产出 io.github.chenyilong:cyl-curl-networking-cronet 并发布到 Binaries/android/maven
@@ -61,7 +61,7 @@ dependencyResolutionManagement {
     }
 }
 // app/build.gradle.kts
-dependencies { implementation("io.github.chenyilong:cyl-curl-networking-cronet:0.3.0") }
+dependencies { implementation("io.github.chenyilong:cyl-curl-networking-cronet:1.101.2") }
 ```
 
 镜像里已包含 Cronet 的全部 `org.chromium.net` 依赖，只剩 `androidx.annotation` 从 Google Maven 拉取。如果要求完全离线，可以改成 `implementation("org.chromium.net:cronet-embedded:500.1.0")` 直接从 Google Maven 拉，两者是同一组文件（SHA-1 一致）。
@@ -143,7 +143,7 @@ dependencies { implementation("io.github.chenyilong:cyl-curl-networking-cronet:0
 ### React Native（`packages/react-native`）
 
 - JS/TS：`NativeModules.CylCronet`，`normalizeOptions` 补全默认值，保证两端收到同样的字段。旧架构 bridge 模块，在新架构下通过 interop 层运行（RN 0.74+ 默认开启）；以后可以改成 TurboModule。
-- Android：`CylCronetModule.kt` + `CylCronetPackage.kt`，依赖 `io.github.chenyilong:cyl-curl-networking-cronet:0.3.0`；`react-android` 版本由 App 的 RN Gradle 插件提供。
+- Android：`CylCronetModule.kt` + `CylCronetPackage.kt`，依赖 `io.github.chenyilong:cyl-curl-networking-cronet:1.101.2`；`react-android` 版本由 App 的 RN Gradle 插件提供。
 - iOS：`ios/Package.swift`（`Swift/` 模块本体，`ObjC/` 注册宏）。
 - 通过：`tsc` 编译、3 个 node 测试（模拟 `react-native`）。Android 模块单独编译通过（见"构建结果"）。
 - 当时没验证 iOS 和完整 RN App；2026-12-15 起经 SwiftPM 在模拟器上用完整 App 验证（`scripts/verify-react-native`）。

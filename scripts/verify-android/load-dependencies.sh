@@ -2,8 +2,9 @@
 # Runs a Gradle command and tries it again, up to 3 times, only when a library or plugin could not be downloaded
 # (Maven Central answers 429 "Too Many Requests" to a busy runner). The rule is Gradle's own failure text ("What went
 # wrong", cut out of the log by gradle-failure.sh) matching a download problem: a status code 429 or 5xx, a timeout, a
-# dropped connection or an unknown host. It is never decided from other lines of the log, so a failed test, a compile
-# error or a library that does not exist (404) fails at once and is not run again. A pause grows between the tries
+# dropped connection or an unknown host. It is never decided from other lines of the log, and a log with no such block
+# (a crash before Gradle starts, a command that is not Gradle) is never repeated, so a failed test, a compile error or a
+# library that does not exist (404) fails at once and is not run again. A pause grows between the tries
 # (CYL_LOAD_PAUSE seconds, 30 by default, times the number of the try). When every try fails, the last reason is printed
 # again at the end.
 # Without a command it loads what verify-android/run.sh needs before the emulator starts (`run.sh --load-only`: it
@@ -42,6 +43,8 @@ for ((attempt = 1; attempt <= tries; attempt++)); do
     reason=$("$here/gradle-failure.sh" "$out" "$status")
     printf '%s\n' "$reason"
   fi
+  printf '%s\n' "$reason" | grep -q '^\* What went wrong:' ||
+    { echo "no 'What went wrong' block in the Gradle log: no second try (exit $status)"; exit "$status"; }
   printf '%s\n' "$reason" | grep -Eq "$download_problem" ||
     { echo "not a download problem: no second try (exit $status)"; exit "$status"; }
   echo "download problem on try $attempt of $tries"

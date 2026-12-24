@@ -75,11 +75,15 @@ jobs:
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # Where the Android bridges find the engines: published below, with the version the android/ modules declare.
-      ENGINES_VERSION: '0.3.0'
     steps:
       - uses: actions/checkout@v5
+      # The version of the engines the Android bridges ask for (cylEnginesVersion): the one the android/ modules declare, which
+      # a later step publishes to mavenLocal. Read from the module, so a release (run.sh prepare) cannot leave a stale literal.
+      - name: Version of the engines
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' android/cylnetworking/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no version in android/cylnetworking/build.gradle.kts: '$version'"; exit 1; }
+          echo "ENGINES_VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v5
         with:
           node-version: '24'

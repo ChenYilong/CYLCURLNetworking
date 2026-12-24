@@ -30,9 +30,9 @@ minSdk: 24 for all three. / 三者 minSdk 均为 24。
 
 ```kotlin
 // settings.gradle.kts: maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
-implementation("io.github.chenyilong:cyl-curl-networking:0.3.0")                 // OkHttp, the default
-implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:0.3.0")     // optional: libcurl
-implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:0.3.0")   // optional: Cronet
+implementation("io.github.chenyilong:cyl-curl-networking:1.101.2")                 // OkHttp, the default
+implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:1.101.2")     // optional: libcurl
+implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:1.101.2")   // optional: Cronet
 ```
 
 > [EN] Not published yet: the artifacts come with the next release (`scripts/release/run.sh`). Until then, include the

@@ -1,6 +1,6 @@
 {
   "name": "cylcurlnetworking-skills",
-  "version": "0.3.0",
+  "version": "1.101.2",
   "description": "Agent skill for integrating CYLCURLNetworking: Cronet with IP direct connection (HTTPDNS) for iOS, Android, Flutter, React Native, mini programs and HarmonyOS, and the WebView proxy.",
   "author": {
     "name": "ChenYilong",
