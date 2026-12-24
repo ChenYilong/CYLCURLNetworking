@@ -8,7 +8,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketTimeoutException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,7 +25,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * with any local server; the proxy only makes connections those apps could make themselves.
  */
 class CYLLocalProxy {
-    /** Called for each tunnel or request, for logging. `address` is null when every address failed. */
+    /**
+     * Called for each tunnel or request, for logging. `address` is null when every address failed. An exception thrown
+     * here or by [resolver] closes that connection only.
+     */
     fun interface Listener {
         fun onConnection(host: String, port: Int, address: InetAddress?, error: Throwable?)
     }
@@ -124,7 +126,12 @@ class CYLLocalProxy {
         }
     }
 
-    private fun handle(client: Socket, pool: ExecutorService) {
+    /**
+     * Serves one client connection. Nothing may be thrown from here or from a task it starts: an uncaught exception on
+     * a proxy thread ends the whole app.
+     */
+    internal fun handle(client: Socket, pool: ExecutorService) {
+        var upstream: Socket? = null
         try {
             client.tcpNoDelay = true
             client.soTimeout = headTimeoutMillis
@@ -135,14 +142,16 @@ class CYLLocalProxy {
                 respond(client, 400, "Bad Request")
                 return
             }
-            val upstream = connect(request.host, request.port)
-            if (upstream == null) {
+            val server = connect(request.host, request.port)
+            upstream = server
+            if (server == null) {
                 respond(client, 502, "Bad Gateway")
                 return
             }
             client.soTimeout = 0
             val clientOut = client.getOutputStream()
-            val upstreamOut = upstream.getOutputStream()
+            val upstreamIn = server.getInputStream()
+            val upstreamOut = server.getOutputStream()
             if (request.isConnect) {
                 clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
                 clientOut.flush()
@@ -152,14 +161,12 @@ class CYLLocalProxy {
             if (extra.isNotEmpty()) upstreamOut.write(extra)
             upstreamOut.flush()
             val done = AtomicInteger()
-            pool.execute { pump(upstream.getInputStream(), clientOut, client, upstream, done) }
-            pump(input, upstreamOut, upstream, client, done)
-        } catch (e: SocketTimeoutException) {
+            pool.execute { pump(upstreamIn, clientOut, client, server, done) }
+            pump(input, upstreamOut, server, client, done)
+        } catch (e: Exception) {
+            // Also a RuntimeException from [resolver] or [listener], which are the app's code.
             client.closeQuietly()
-        } catch (e: IOException) {
-            client.closeQuietly()
-        } catch (e: java.util.concurrent.RejectedExecutionException) {
-            client.closeQuietly()
+            upstream?.closeQuietly()
         }
     }
 
@@ -178,7 +185,7 @@ class CYLLocalProxy {
                 toSocket.closeQuietly()
                 fromSocket.closeQuietly()
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             toSocket.closeQuietly()
             fromSocket.closeQuietly()
         }
@@ -191,12 +198,18 @@ class CYLLocalProxy {
             try {
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(address, port), connectTimeoutMillis)
-                listener?.onConnection(host, port, address, null)
-                return socket
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 lastError = e
                 socket.closeQuietly()
+                continue
             }
+            try {
+                listener?.onConnection(host, port, address, null)
+            } catch (e: Exception) {
+                socket.closeQuietly() // nobody else holds it yet
+                throw e
+            }
+            return socket
         }
         listener?.onConnection(host, port, null, lastError ?: IOException("no address for $host"))
         return null
