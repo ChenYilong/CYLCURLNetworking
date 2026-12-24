@@ -43,6 +43,14 @@ cmake -S "$work/src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL
 cmake --build "$work/build" --parallel
 cmake --install "$work/build" > /dev/null
 [[ -x "$work/prefix/bin/curl-config" ]] || { echo "host-curl.sh: the build installed no curl-config" >&2; exit 1; }
+# CMake turns HTTP/2 off without an error when nghttp2 is not found; the host tests need HTTP/2 and libz.
+features=$("$work/prefix/bin/curl-config" --features)
+for feature in HTTP2 libz; do
+  printf '%s\n' "$features" | grep -qx "$feature" || {
+    echo "host-curl.sh: the built curl lacks $feature (features: $(echo $features)); install nghttp2 and zlib development files and build again" >&2
+    exit 1
+  }
+done
 echo "$version" > "$work/expected-version"
 echo "$ref" > "$work/built-ref"
 echo "host-curl.sh: built curl $version ($ref) in $((SECONDS - start)) s; curl-config says: $("$work/prefix/bin/curl-config" --version)"

@@ -180,7 +180,10 @@ final class CYLCurlHTTP2Tests: XCTestCase {
     }
 
     /// REFUSED_STREAM and HTTP_1_1_REQUIRED, the codes of CVE-2026-92392: the refused upload is sent again and arrives
-    /// complete, the other uploads on the connection are unharmed.
+    /// complete, the other uploads on the connection are unharmed. These tests do not reproduce CVE-2026-92392: this one
+    /// passes on curl 8.17.0 too, and the same reset round run with the curl tool built with AddressSanitizer (about 20
+    /// runs per code) shows no memory error and the same answers on 8.17.0 and 8.24.0. They check the behaviour on
+    /// 8.24.0, not the fix.
     func testRefusedUploadsArriveCompleteAndTheOthersAreUnharmed() {
         // Its own origin: the HTTP/1.1 connection that HTTP_1_1_REQUIRED leaves in the pool must not serve other tests.
         host = "127.0.0.1"
