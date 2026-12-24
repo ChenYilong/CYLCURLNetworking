@@ -72,7 +72,9 @@ class Handler(BaseHTTPRequestHandler):
             idle_closed.clear()
             idle_watched.wait(10)
             time.sleep(0.5)
-        body = (b"closed" if idle_closed.wait(5) else b"open") if self.path == "/idle-closed" else b"ok"
+        body = b"ok"
+        if self.path == "/idle-closed":
+            body = b"closed" if idle_closed.wait(5) else b"open"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

@@ -14,7 +14,8 @@ static void check(const char *name, int got, int want) {
 }
 
 int main(void) {
-    const long long body = 4000000, limit = CYL_UPLOAD_BUFFER_BYTES;
+    const long long body = 4000000;
+    const long long limit = CYL_UPLOAD_BUFFER_BYTES;
     //                                 send_error, new, redirects, answered, sent, body, canceled
     check("a cut upload", cyl_may_send_again(1, 0, 0, 0, 100000, body, 0), 1);
     check("nothing sent yet", cyl_may_send_again(1, 0, 0, 0, 0, body, 0), 1);
