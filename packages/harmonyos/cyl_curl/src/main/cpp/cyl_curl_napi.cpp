@@ -406,11 +406,17 @@ CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, con
 }
 
 // A server that resets a reused connection while the body is being sent ends libcurl 8.24.0 with CURLE_SEND_ERROR, which
-// it does not retry (only CURLE_RECV_ERROR). No byte of an answer and the body still in memory: it can be sent once more.
-bool UploadWasCut(CURL *curl, CURLcode code, size_t answered) {
+// it does not retry (only CURLE_RECV_ERROR). It can be sent once more on a new connection when no byte of an answer came,
+// no redirect was followed and the body was not read to its end: on HTTP/2 the same error can come after the whole body
+// was delivered, and the server would get the request twice.
+bool UploadWasCut(CURL *curl, CURLcode code, size_t answered, size_t body_size) {
     long new_connections = 0;
+    long redirects = 0;
+    curl_off_t sent = 0;
     return code == CURLE_SEND_ERROR && answered == 0 &&
-           curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0;
+           curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0 &&
+           curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects) == CURLE_OK && redirects == 0 &&
+           curl_easy_getinfo(curl, CURLINFO_SIZE_UPLOAD_T, &sent) == CURLE_OK && sent < static_cast<curl_off_t>(body_size);
 }
 
 void Perform(Call *call) {
@@ -483,12 +489,13 @@ void Perform(Call *call) {
 
     bool keep = true;
     CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
-    if (UploadWasCut(curl, code, response.headers.size() + response.body.size())) {
+    if (!call->task->canceled.load() &&
+        UploadWasCut(curl, code, response.headers.size() + response.body.size(), request.has_body ? request.body.size() : 0)) {
         curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
         error.front() = '\0';
         code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
     }
-    if (        code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
+    if (code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
         response.error = "curl error " + std::to_string(static_cast<int>(code)) + ": " +

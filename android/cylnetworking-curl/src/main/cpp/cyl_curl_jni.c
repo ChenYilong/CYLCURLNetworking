@@ -476,11 +476,17 @@ static size_t cyl_header(const char *line, size_t size, size_t count, void *user
 }
 
 // A server that resets a reused connection while the body is being sent ends libcurl 8.24.0 with CURLE_SEND_ERROR, which
-// it does not retry (only CURLE_RECV_ERROR). No byte of an answer and the body still in memory: it can be sent once more.
-static int cyl_upload_was_cut(CURL *curl, CURLcode code, size_t answered) {
+// it does not retry (only CURLE_RECV_ERROR). It can be sent once more on a new connection when no byte of an answer came,
+// no redirect was followed and the body was not read to its end: on HTTP/2 the same error can come after the whole body
+// was delivered, and the server would get the request twice.
+static int cyl_upload_was_cut(CURL *curl, CURLcode code, size_t answered, curl_off_t body_size) {
     long new_connections = 0;
+    long redirects = 0;
+    curl_off_t sent = 0;
     return code == CURLE_SEND_ERROR && answered == 0 &&
-           curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0;
+           curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK && new_connections == 0 &&
+           curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects) == CURLE_OK && redirects == 0 &&
+           curl_easy_getinfo(curl, CURLINFO_SIZE_UPLOAD_T, &sent) == CURLE_OK && sent < body_size;
 }
 
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
@@ -603,7 +609,8 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_header);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
     CURLcode code = cyl_run(connection, handle, &received_headers, error, &keep);
-    if (cyl_upload_was_cut(curl, code, received_headers.size + received_body.size)) {
+    if (!atomic_load(&handle->canceled) &&
+        cyl_upload_was_cut(curl, code, received_headers.size + received_body.size, body_bytes == NULL ? 0 : body_size)) {
         curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, 1L);
         error[0] = '\0';
         code = cyl_run(connection, handle, &received_headers, error, &keep);
