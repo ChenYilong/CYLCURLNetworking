@@ -128,20 +128,26 @@ private final class CYLCurlRequest {
     /// The `timeoutInterval` of the request: how long the URL loading system waits before it cancels.
     let loaderTimeout: TimeInterval
     let enqueued = DispatchTime.now()
+    /// The owner's timer had fired before the network thread took the request, so its time was not spent on a connection.
+    var ownerTimedOutBeforeStart = false
     let isCancelled: () -> Bool
     /// The owner of the task cancelled it because its own timer ran out.
     let ownerTimedOut: () -> Bool
     /// A question only; `resumeBody` says that the pause ends.
     let bodyState: () -> CYLCurlBodyState
     let resumeBody: () -> Void
+    /// When header or body bytes last arrived.
+    let lastHeard: () -> DispatchTime
     let completion: CYLCurlManager.Completion
 
     init(easy: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval, isCancelled: @escaping () -> Bool, ownerTimedOut: @escaping () -> Bool,
-         bodyState: @escaping () -> CYLCurlBodyState, resumeBody: @escaping () -> Void, completion: @escaping CYLCurlManager.Completion) {
+         bodyState: @escaping () -> CYLCurlBodyState, resumeBody: @escaping () -> Void, lastHeard: @escaping () -> DispatchTime,
+         completion: @escaping CYLCurlManager.Completion) {
         self.easy = easy
         self.ownerTimedOut = ownerTimedOut
         self.bodyState = bodyState
         self.resumeBody = resumeBody
+        self.lastHeard = lastHeard
         // It goes into the log and the error, and libcurl never names a password there either.
         self.loaderTimeout = loaderTimeout
         self.url = url.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@", with: "$1", options: .regularExpression)
@@ -226,11 +232,12 @@ final class CYLCurlManager: @unchecked Sendable {
 
     func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval = 0, isCancelled: @escaping () -> Bool,
                  ownerTimedOut: @escaping () -> Bool = { false }, bodyState: @escaping () -> CYLCurlBodyState = { .flowing }, resumeBody: @escaping () -> Void = {},
-                 completion: @escaping Completion) {
+                 lastHeard: @escaping () -> DispatchTime = { DispatchTime(uptimeNanoseconds: 1) }, completion: @escaping Completion) {
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SHARE, shareHandle)
 
         let request = CYLCurlRequest(easy: easyHandle, url: url, loaderTimeout: loaderTimeout, isCancelled: isCancelled,
-                                     ownerTimedOut: ownerTimedOut, bodyState: bodyState, resumeBody: resumeBody, completion: completion)
+                                     ownerTimedOut: ownerTimedOut, bodyState: bodyState, resumeBody: resumeBody, lastHeard: lastHeard,
+                                     completion: completion)
 
         condition.lock()
         pendingAddQueue.append(request)
@@ -312,6 +319,8 @@ final class CYLCurlManager: @unchecked Sendable {
         }
     }
 
+    private var droppedConnections: Set<curl_off_t> = []  // network thread only
+
     // A connection can die without a reset (Wi-Fi to mobile data, a NAT that drops the flow), and libcurl 8.24.0 keeps a
     // multiplexed one in the pool after a transfer on it ended early: the next request would take it and time out too.
     // Running transfers go on; only idle connections are closed and busy ones are not handed out again. The DNS cache is
@@ -335,6 +344,7 @@ final class CYLCurlManager: @unchecked Sendable {
 
     private func addRequests(_ requests: [CYLCurlRequest]) {
         for request in requests {
+            request.ownerTimedOutBeforeStart = request.ownerTimedOut()
             let addResult = curl_multi_add_handle(multiHandle, request.easy)
             if addResult != CURLM_OK {
                 let message = String(cString: curl_multi_strerror(addResult))
@@ -448,18 +458,24 @@ final class CYLCurlManager: @unchecked Sendable {
         }
 
         curl_multi_remove_handle(multiHandle, easy)
-        // The URL loading system's timeout arrives as a cancel: no response after that long counts as one.
-        let gaveUp = code == CURLE_ABORTED_BY_CALLBACK && responseCode == 0 && request.map {
-            $0.loaderTimeout > 0 && Double(DispatchTime.now().uptimeNanoseconds - $0.enqueued.uptimeNanoseconds) / 1e9 >= $0.loaderTimeout - 0.5
+        // The URL loading system's timeout arrives as a cancel: that long without a byte from the server counts as one, before
+        // the response and in the middle of its body.
+        let gaveUp = code == CURLE_ABORTED_BY_CALLBACK && request.map {
+            let since = max($0.lastHeard().uptimeNanoseconds, $0.enqueued.uptimeNanoseconds)
+            return $0.loaderTimeout > 0 && Double(DispatchTime.now().uptimeNanoseconds - since) / 1e9 >= $0.loaderTimeout - 0.5
         } == true
         // Only a transfer that had a connection says anything about the pool: a connect or lookup that timed out does not.
         var preTransfer = 0.0
         cylcurl_easy_getinfo_double(easy, CURLINFO_PRETRANSFER_TIME, &preTransfer)
-        let timedOut = code == CURLE_OPERATION_TIMEDOUT || gaveUp || request?.ownerTimedOut() == true
+        let ownerGaveUp = code == CURLE_ABORTED_BY_CALLBACK && request.map { !$0.ownerTimedOutBeforeStart && $0.ownerTimedOut() } == true
+        let timedOut = code == CURLE_OPERATION_TIMEDOUT || gaveUp || ownerGaveUp
         // A server can reset each further stream of one connection (92, 16): the connection is not used again either.
         // An app that stopped writing its body says nothing about the connection.
         if (timedOut && !bodyStalled && preTransfer > 0) || code == CURLE_HTTP2_STREAM || code == CURLE_HTTP2 {
-            dropPooledConnections()
+            // Once per connection: its other streams fail later, and connections opened since must stay.
+            var connection: curl_off_t = -1
+            cylcurl_easy_getinfo_off_t(easy, CURLINFO_CONN_ID, &connection)
+            if connection < 0 || droppedConnections.insert(connection).inserted { dropPooledConnections() }
         }
         // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁
         curl_easy_cleanup(easy)

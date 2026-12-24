@@ -19,6 +19,7 @@ private let kCYLHTTPMethodPatch = "PATCH"
 private let kCYLCurlUploadProgressUpdateBlockKey = "kCYLCurlUploadProgressUpdateBlockKey"
 private let kCYLCurlMetricsObserverBlockKey = "kCYLCurlMetricsObserverBlockKey"
 private let kCYLCurlTimeoutMarkKey = "kCYLCurlTimeoutMarkKey"
+private let kCYLCurlActivityBlockKey = "kCYLCurlActivityBlockKey"
 
 private let kCYLCurlConnectTimeoutIntervalKey = "kCYLCurlConnectTimeoutIntervalKey"
 // 内部 APM 监控去重依赖该标记，谨慎修改！
@@ -257,6 +258,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var idleLimit = 0                      // seconds, as given to libcurl
     private var lastMoved = DispatchTime.now()     // network thread only: when body or answer bytes last moved
     private var timeoutMark: CYLCurlAtomicFlag?
+    private var activityBlock: (@Sendable () -> Void)?
+    private var sentCacheValidators = false  // the request carries the validators of the cached answer
+    private var lastHeard = DispatchTime(uptimeNanoseconds: 1)  // network thread only
+
+    private func heard() {
+        lastHeard = .now()
+        lastMoved = .now()
+        activityBlock?()
+    }
     private var metricsObserverBlock: CYLCurlMetricsObserverBlock?
     private var resolveDomainTimeInterval: Double = -1
     private var usedCustomDNSResolverResult = false
@@ -377,6 +387,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     open class func setUploadProgressUpdateBlockFor(_ request: NSMutableURLRequest,
                                                     uploadProgressUpdate uploadProgressUpdateBlock: @escaping CYLCurlUploadProgressUpdateBlock) {
         URLProtocol.setProperty(CYLCurlBox(uploadProgressUpdateBlock), forKey: kCYLCurlUploadProgressUpdateBlockKey, in: request)
+    }
+
+    /// [EN] `block` runs on the network thread each time header or body bytes arrive. The URL loading system can hold back
+    /// a response and its first bytes to find their type, so an owner that times the task cannot go by its delegate.
+    /// [CN] 每当收到响应头或响应体数据时在网络线程调用 `block`。URL 加载系统可能为识别类型而扣留响应与首批数据。
+    @_spi(CYLCURLNetworking) public class func setActivityBlockFor(_ request: NSMutableURLRequest, activity block: @escaping @Sendable () -> Void) {
+        URLProtocol.setProperty(CYLCurlBox(block), forKey: kCYLCurlActivityBlockKey, in: request)
     }
 
     /// [EN] For an owner of the task that keeps its own timer: call the result right before cancelling for a timeout, so
@@ -547,6 +564,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         uploadProgressUpdateBlock = (URLProtocol.property(forKey: kCYLCurlUploadProgressUpdateBlockKey, in: request)
             as? CYLCurlBox<CYLCurlUploadProgressUpdateBlock>)?.value
         timeoutMark = (URLProtocol.property(forKey: kCYLCurlTimeoutMarkKey, in: request) as? CYLCurlBox<CYLCurlAtomicFlag>)?.value
+        activityBlock = (URLProtocol.property(forKey: kCYLCurlActivityBlockKey, in: request) as? CYLCurlBox<@Sendable () -> Void>)?.value
         metricsObserverBlock = (URLProtocol.property(forKey: kCYLCurlMetricsObserverBlockKey, in: request)
             as? CYLCurlBox<CYLCurlMetricsObserverBlock>)?.value
     }
@@ -767,7 +785,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // Set once the list is complete: libcurl 8.24.0 copies it here, and the body setup appends `Expect:` to it.
         cylcurl_easy_setopt_slist(easyHandle, CURLOPT_HTTPHEADER, requestHeaderFields)
 
-        if let error = configEasyHandle(easyHandle) {
+        // A line break in a name or value would be sent as a header line of its own.
+        let unsafeHeader = (frozenRequest.allHTTPHeaderFields ?? [:]).contains { Self.hasControlCharacter($0.key) || Self.hasControlCharacter($0.value) }
+        let refusal = unsafeHeader ? NSError(domain: NSURLErrorDomain, code: NSURLErrorBadURL, userInfo: [NSLocalizedDescriptionKey: "A header name or value has a control character"]) : nil
+
+        if let error = refusal ?? configEasyHandle(easyHandle) {
             cylLogError("EC-Protocol", "Failed to configure easy handle: \(error.localizedDescription)")
             // handle 未添加到 multi，需手动 cleanup 避免泄漏
             curl_easy_cleanup(easyHandle)
@@ -779,7 +801,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested },
                                          ownerTimedOut: { self.timeoutMark?.value == true },
-                                         bodyState: { self.bodyState }, resumeBody: { self.bodyPaused = false }) { succeed, error, metrics in
+                                         bodyState: { self.bodyState }, resumeBody: { self.bodyPaused = false },
+                                         lastHeard: { self.lastHeard }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -808,8 +831,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 如果发生重定向，获取最终URL
         var effectiveURL = frozenRequest.url
-        if redirectCount > 0, let string = metrics?.effectiveURL, let parsed = NSURL(string: string) {
-            effectiveURL = parsed as URL
+        if redirectCount > 0 {
+            effectiveURL = metrics?.effectiveURL.flatMap(Self.hopURL)
         }
 
         // 如果请求成功且状态码可缓存，则尝试缓存响应（仅在内存中曾经缓冲成功时）
@@ -1271,13 +1294,20 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 将拦截到的request的header字段进行透传
         requestHeaderFields = convertHeadersToCurlSlist(request.allHTTPHeaderFields ?? [:])
+        // libcurl names a POST without a body as a form; without a body there is no type to name.
+        if request.httpMethod == kCYLHTTPMethodPost, request.httpBodyStream == nil, request.httpBody == nil,
+           request.value(forHTTPHeaderField: "Content-Type") == nil {
+            appendRequestHeader("Content-Type:")
+        }
 
         // 检查是否手动设置了Accept-Encoding头部
         if let manualAcceptEncoding = request.value(forHTTPHeaderField: "Accept-Encoding") {
             // 用户手动设置了Accept-Encoding头部，完全尊重用户的意图
             let trimmed = manualAcceptEncoding.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            if trimmed.isEmpty {
+            if trimmed.lowercased() == "identity" {
+                appendRequestHeader("Accept-Encoding: identity")
+            } else if trimmed.isEmpty {
                 // 用户设置了空的Accept-Encoding，明确禁用压缩
                 cylLogDebug("EC-Headers", "Empty Accept-Encoding header detected, compression disabled by user")
             } else if let filtered = filterSupportedEncodings(trimmed), !filtered.isEmpty {
@@ -1287,6 +1317,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 // 如果过滤后没有支持的编码，则不设置压缩
                 cylLogDebug("EC-Headers", "No supported encodings found in manual Accept-Encoding: \(trimmed)")
             }
+        } else if request.value(forHTTPHeaderField: "Range") != nil {
+            // A part of a compressed answer cannot be decoded (NSURLSession asks the same way).
+            appendRequestHeader("Accept-Encoding: identity")
         } else if resolvedConfiguration.enableBuiltInGzip {
             // 用户没有手动设置Accept-Encoding头部，使用内置gzip设置
             cylcurl_easy_setopt_string(easyHandle, CURLOPT_ACCEPT_ENCODING, "")
@@ -1295,7 +1328,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 只对GET请求添加缓存相关条件头
         // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
-        if cacheLookupAllowed,
+        // A validator of the app is its own question, and its 304 is its answer: none of ours is added to it.
+        sentCacheValidators = false
+        if cacheLookupAllowed, request.value(forHTTPHeaderField: "If-None-Match") == nil,
+           request.value(forHTTPHeaderField: "If-Modified-Since") == nil,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
             let isFresh = cachedResponse.cylIsResponseStillFresh(for: frozenRequest)
             let requiresRevalidation = cachedResponse.cylRequiresRevalidation()
@@ -1304,9 +1340,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             if !isFresh || requiresRevalidation {
                 if let etag = cachedResponse.cylETag() {
                     appendRequestHeader("If-None-Match: \(etag)")
+                    sentCacheValidators = true
                 }
                 if let lastModified = cachedResponse.cylLastModified() {
                     appendRequestHeader("If-Modified-Since: \(lastModified)")
+                    sentCacheValidators = true
                 }
             }
         }
@@ -1690,7 +1728,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let endTime = CFAbsoluteTimeGetCurrent()
 
         let resolutionTime = (endTime - startTime) * 1000 // 转换为毫秒
-        resolveDomainTimeInterval = resolutionTime
+        resolveDomainTimeInterval = resolutionTime / 1000  // seconds, like the other times
 
         guard let address else {
             cylLogError("EC-DNS", "Custom DNS resolver returned nil for domain: \(host)")
@@ -1816,7 +1854,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     // MARK: - libcurl callbacks
 
     fileprivate func didReceiveHeader(_ data: Data) {
-        lastMoved = .now()
+        heard()
         // Header bytes are mostly ASCII; a server that sends other bytes is read as Latin-1 instead of losing the line.
         guard var headerLine = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return }
         headerLine = headerLine.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1885,11 +1923,22 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return components.url ?? url
     }
 
+    /// [EN] The parser of the URL libcurl followed to; tests put the strict one of iOS 15 and 16 here.
+    /// [CN] 解析 libcurl 跟随到的 URL；测试在此换成 iOS 15、16 的严格解析。
+    nonisolated(unsafe) static var parseURL: (String) -> URL? = { URL(string: $0) }
+
+    /// [EN] A URL text of libcurl, percent-encoded when the parser refuses it as it is (`|`, `{`).
+    private static func hopURL(_ text: String) -> URL? {
+        let allowed = CharacterSet.urlQueryAllowed.union(.urlPathAllowed).union(.urlHostAllowed).union(CharacterSet(charactersIn: "%#:[]@"))
+        return parseURL(text) ?? text.addingPercentEncoding(withAllowedCharacters: allowed).flatMap(parseURL)
+    }
+
+    /// `nil` when the URL libcurl is at cannot be read: nothing may then be kept under the first URL instead.
     private func effectiveHopURL() -> URL? {
         var effective: UnsafeMutablePointer<CChar>?
         if let easyHandle, cylcurl_easy_getinfo_string(easyHandle, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK,
-           let effective, let url = URL(string: String(cString: effective)) {
-            return url
+           let effective {
+            return Self.hopURL(String(cString: effective))
         }
         return frozenRequest.url
     }
@@ -1917,7 +1966,17 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 处理304 Not Modified响应
         // 更新缓存并获取更新后的响应
-        if statusCode == 304 && cacheLookupAllowed,
+        // After a redirect that libcurl followed, the validators of the first URL's entry went to another resource: its 304
+        // says nothing about that entry. The target is asked again, with its own.
+        var redirects = 0
+        if let easyHandle { cylcurl_easy_getinfo_long(easyHandle, CURLINFO_REDIRECT_COUNT, &redirects) }
+        if statusCode == 304 && sentCacheValidators && redirects > 0, let target = effectiveHopURL(),
+           let again = redirectRequest(to: target, status: 302, from: frozenRequest.url) {
+            followRedirect(again)
+            currentResponse.reset()
+            return
+        }
+        if statusCode == 304 && sentCacheValidators,
            let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
                                                                           for: frozenRequest) {
             invokeOnClientThread {
@@ -2005,7 +2064,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     fileprivate func didReceiveBody(_ data: Data) {
-        lastMoved = .now()
+        heard()
         // 收集响应数据用于缓存（带内存上限保护）
         if shouldBufferBodyForCache {
             let count = UInt(data.count)
@@ -2104,6 +2163,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         uploadProgressUpdateBlock?(frozenRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
 
         return bytesRead
+    }
+
+    private static func hasControlCharacter(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.value < 32 && $0 != "\t" || $0.value == 127 }
     }
 
     // At its end or after a failure a stream has no bytes, and `read` returns at once with that answer.
@@ -2226,6 +2289,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     open class func defaultConfiguration() -> CYLCurlConfiguration {
         return CYLCurlConfigurationManager.shared.defaultConfiguration
     }
+
+    /// How many installed configurations are kept (tests).
+    @_spi(CYLCURLNetworking)
+    public class var keptConfigurationCount: Int { CYLCurlConfigurationManager.shared.allConfigurationIDs().count }
 
     /// Removes the configuration that `install(into:with:)` stored under this ID.
     @_spi(CYLCURLNetworking)

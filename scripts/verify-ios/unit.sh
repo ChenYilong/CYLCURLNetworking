@@ -62,6 +62,8 @@ read -r passed skipped failed < <(grep -Eo "Test Case '[^']*' (passed|failed|ski
   | awk '{n[$NF]++} END {print n["passed"] + 0, n["skipped"] + 0, n["failed"] + 0}')
 echo "unit.sh: xcodebuild exit $status; $((passed + skipped + failed)) run, $passed passed, $skipped skipped, $failed failed"
 if [[ "$status" -eq 0 ]] && [[ "$passed" -eq 0 ]]; then echo "unit.sh: no test case passed"; status=1; fi
+# Every test has its server here: a skipped one means a server or its folder was missing.
+if [[ "$status" -eq 0 ]] && [[ "$skipped" -gt 0 ]]; then echo "unit.sh: $skipped test cases were skipped"; status=1; fi
 grep -E "RESULT|WARNING: ThreadSanitizer|error:|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCCEEDED|FAILED)" "$work/test.log" || true
 echo "work folder: $work (xcodebuild exit $status)"
 exit $status

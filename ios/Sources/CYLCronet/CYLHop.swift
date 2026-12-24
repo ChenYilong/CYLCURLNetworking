@@ -52,10 +52,18 @@ import Foundation
             next.setValue(nil, forHTTPHeaderField: "Authorization")
             next.setValue(nil, forHTTPHeaderField: "Cookie")
         }
-        if target.host?.lowercased() != response.url?.host?.lowercased() {
+        if !sameOrigin(response.url, target) {
             next.setValue(nil, forHTTPHeaderField: "Host")
         }
         return next
+    }
+
+    private static func sameOrigin(_ source: URL?, _ target: URL) -> Bool {
+        func origin(_ url: URL?) -> [String]? {
+            guard let url, let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return nil }
+            return [scheme, host, String(url.port ?? (scheme == "https" ? 443 : 80))]
+        }
+        return origin(source) == origin(target)
     }
 
     /// Whether Authorization and Cookie of the caller may go to `target`: same host, same effective port, same scheme.

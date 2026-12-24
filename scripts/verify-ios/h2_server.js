@@ -96,6 +96,16 @@ server.on('stream', (stream, headers) => {
     stream.session.goaway(code, stream.id - 2);
     return;
   }
+  if (url.pathname === '/half') {   // half a body, then the connection is as dead as after /deaf
+    spoiled.set(stream.session, 'deaf');
+    stream.respond({ ':status': 200, 'content-length': 100 });
+    stream.write(Buffer.alloc(50, 'x'));
+    return;
+  }
+  if (url.pathname === '/later-reset') {   // no answer, then a reset after `ms`
+    setTimeout(() => { if (!stream.closed) stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); }, Number(url.searchParams.get('ms')));
+    return;
+  }
   const chunks = [];
   stream.on('data', (chunk) => chunks.push(chunk));
   stream.on('end', () => {
