@@ -226,4 +226,22 @@ void main() {
     await stops.close();
     await follows.close();
   });
+
+  // iOS keeps cookies in HTTPCookieStorage.shared on both engines: two clients and the app share them (documented in
+  // docs/Usage-Flutter.md). Android keeps none. Last, because the cookie stays in the app.
+  testWidgets('cookies are shared', (tester) async {
+    final first = clientFor(toA);
+    final second = clientFor(toA);
+    await get(first, '$base/set-cookie');
+    expect(
+      (await get(first, '$base/get-cookie')).text(),
+      contains('session=cyl'),
+    );
+    expect(
+      (await get(second, '$base/get-cookie')).text(),
+      contains('session=cyl'),
+    );
+    await second.close();
+    await first.close();
+  });
 }

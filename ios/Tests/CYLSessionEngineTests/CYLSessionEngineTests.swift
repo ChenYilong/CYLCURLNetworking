@@ -115,6 +115,39 @@ final class CYLSessionEngineTests: XCTestCase {
         }
     }
 
+    /// Three requests of one `.libcurl` Session over HTTP/2: `spoil` leaves a connection on which every further stream
+    /// fails, the second request shows that, the third must have a new connection.
+    private func checkSpoiledConnection(_ spoil: String, _ failure: (Int) -> Bool, limit: TimeInterval) async throws {
+        try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl")
+        let folder = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]
+        try XCTSkipIf(folder == nil, "needs the HTTP/2 server of scripts/verify-ios/unit.sh")
+        let engine = CYLNetworkEngine.current.makeConfiguration()
+        engine.caFilePath = folder! + "/ca.pem"
+        try CYLNetworkEngine.current.configure(engine)
+        defer { try? CYLNetworkEngine.current.configure(CYLNetworkEngine.current.makeConfiguration()) }
+        let session = timedOutSession(limit)
+        func get(_ path: String) async -> (status: Int?, error: Int?) {
+            let response = await session.request(URL(string: "https://localhost:19448/\(path)")!).serializingString().response
+            return (response.response?.statusCode, (response.error?.underlyingError as NSError?)?.code)
+        }
+        let first = await get(spoil)
+        XCTAssertEqual(first.status, 200, "error \(String(describing: first.error))")
+        let second = await get("hello")
+        XCTAssertTrue(second.error.map(failure) == true, "the second request: \(second)")
+        let third = await get("hello")
+        XCTAssertEqual(third.status, 200, "the third request, error \(String(describing: third.error))")
+    }
+
+    /// The connection dies without a reset; the Session ends the request with its own timer.
+    func testLibcurlSessionDoesNotReuseADeadConnectionAfterItsTimeout() async throws {
+        try await checkSpoiledConnection("deaf", { $0 == NSURLErrorTimedOut }, limit: 2)
+    }
+
+    /// A server that resets every further stream of one connection.
+    func testLibcurlDoesNotReuseAConnectionAfterAStreamReset() async throws {
+        try await checkSpoiledConnection("sour", { $0 != NSURLErrorTimedOut }, limit: 20)
+    }
+
     func testLibcurlHeaderReachesTheServer() async {
         let response = await session().request(url("/headers"), headers: ["X-Cyl": "engine"]).serializingString().response
         XCTAssertTrue(response.value?.contains("engine") == true, response.value ?? "nil")

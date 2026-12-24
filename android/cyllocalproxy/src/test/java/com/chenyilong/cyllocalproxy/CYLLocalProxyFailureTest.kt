@@ -3,6 +3,7 @@ package com.chenyilong.cyllocalproxy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -12,6 +13,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
@@ -87,13 +89,14 @@ class CYLLocalProxyFailureTest {
         val origin = server()
         proxy.setHostMappings(mapOf("closed.cyl.invalid" to "127.0.0.1"))
         val held = HeldExecutor()
-        val (_, accepted) = connectRequest("closed.cyl.invalid:${origin.localPort}")
+        val (client, accepted) = connectRequest("closed.cyl.invalid:${origin.localPort}")
         var failure: Throwable? = null
         val handling = thread {
             try { proxy.handle(accepted, held) } catch (e: Throwable) { failure = e }
         }
         val upstreamPeer = origin.acceptPeer()
         val second = held.tasks.poll(5, TimeUnit.SECONDS)!!
+        statusAndHeaders(client) // the head is written: handle is relaying
 
         accepted.close() // the client socket is closed while handle is relaying it
         handling.join(5_000)
@@ -113,9 +116,54 @@ class CYLLocalProxyFailureTest {
         proxy.handle(accepted, throwingExecutor { RejectedExecutionException("stopped") })
 
         assertTrue(accepted.isClosed)
-        statusAndHeaders(client)
-        assertEquals(-1, client.getInputStream().read())
+        assertEquals(-1, client.getInputStream().read()) // no 200 for a tunnel that cannot be relayed
         assertEquals(-1, origin.acceptPeer().getInputStream().read())
+        assertTrue(logged.toString(), logged.isEmpty())
+    }
+
+    @Test
+    fun aRequestStillConnectingWhenTheProxyStopsDoesNotReachTheOrigin() {
+        val origin = server()
+        val looking = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        proxy.resolver = {
+            looking.countDown()
+            stopped.await(5, TimeUnit.SECONDS)
+            listOf("127.0.0.1")
+        }
+        val client = Socket(loopback, proxy.start()).also { closeables += it }
+        client.soTimeout = 5_000
+        client.getOutputStream().write(
+            "POST http://late.cyl.invalid:${origin.localPort}/pay HTTP/1.1\r\nContent-Length: 4\r\n\r\nbody".toByteArray(),
+        )
+        assertTrue(looking.await(5, TimeUnit.SECONDS))
+
+        proxy.stop()
+        stopped.countDown()
+
+        assertEquals(-1, origin.acceptPeer().getInputStream().read())
+        assertEquals(-1, client.getInputStream().read())
+        assertTrue(logged.toString(), logged.isEmpty())
+    }
+
+    @Test
+    fun thePortIsZeroOnceTheListeningSocketIsClosed() {
+        proxy.start()
+
+        proxy.serverSocket!!.close() // what the accept loop does when it ends
+
+        assertFalse(proxy.isRunning)
+        assertEquals(0, proxy.port)
+    }
+
+    @Test
+    fun startThrowsAndStaysStoppedWhenTheAcceptThreadCannotBeCreated() {
+        proxy.newThreadPool = { throwingExecutor { OutOfMemoryError("unable to create native thread") } }
+
+        assertThrows(OutOfMemoryError::class.java) { proxy.start() }
+
+        assertFalse(proxy.isRunning)
+        assertEquals(0, proxy.port)
     }
 
     @Test
@@ -151,16 +199,20 @@ class CYLLocalProxyFailureTest {
         var failures = 0
         val listening = object : ServerSocket(0, 50, loopback) {
             override fun accept(): Socket {
-                if (failures++ == 0) throw java.io.IOException("too many open files")
+                if (failures++ < 3) throw java.io.IOException("too many open files")
                 return super.accept()
             }
         }.also { closeables += it }
         val held = HeldExecutor()
+        val started = System.nanoTime()
         thread(isDaemon = true) { proxy.acceptLoop(listening, held) }
 
         Socket(loopback, listening.localPort).also { closeables += it }
 
         assertTrue(held.tasks.poll(5, TimeUnit.SECONDS) != null)
+        // Three failures, a pause after each (100 ms), and one log record for the whole run.
+        assertTrue(System.nanoTime() - started >= TimeUnit.MILLISECONDS.toNanos(280))
+        assertEquals(1, logged.count { it.message == "too many open files" })
     }
 
     @Test
@@ -169,10 +221,14 @@ class CYLLocalProxyFailureTest {
             override fun accept(): Socket = throw IllegalStateException("broken")
         }.also { closeables += it }
 
-        val loop = thread { runCatching { proxy.acceptLoop(listening, HeldExecutor()) } }
+        var failure: Throwable? = null
+        val loop = thread {
+            try { proxy.acceptLoop(listening, HeldExecutor()) } catch (e: Throwable) { failure = e }
+        }
         loop.join(5_000)
 
         assertFalse(loop.isAlive)
+        assertEquals(null, failure)
         assertTrue(listening.isClosed)
     }
 

@@ -95,6 +95,101 @@ final class CYLCurlUpgradeTests: XCTestCase {
         return task
     }
 
+    // MARK: A request body stream that has no bytes yet
+
+    /// An upload whose body comes from the returned stream, which is empty and open.
+    private func streamedUpload(to url: URL) -> (request: URLRequest, body: OutputStream) {
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        return (request, output!)
+    }
+
+    private func write(_ text: String, to stream: OutputStream) {
+        XCTAssertEqual(stream.write(Array(text.utf8), maxLength: text.utf8.count), text.utf8.count)
+    }
+
+    /// CPU seconds of this process.
+    private func processorTime() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
+    }
+
+    /// The other request ends while the stream has nothing, without a busy loop, and the body arrives as it is written.
+    func testAnEmptyBodyStreamDoesNotStopOtherRequests() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.httpVersion = .HTTP1 }
+        let upload = streamedUpload(to: Fixtures.httpbin("post"))
+        let uploaded = expectation(description: "upload")
+        nonisolated(unsafe) var answer = (0, "")
+        _ = load(client, upload.request, uploaded) { answer = ($0, $1) }
+        Thread.sleep(forTimeInterval: 1)
+        let other = expectation(description: "other")
+        _ = load(client, URLRequest(url: Fixtures.httpbin("/"), timeoutInterval: 10), other) { status, _ in XCTAssertEqual(status, 200) }
+        wait(for: [other], timeout: 8)
+        let before = processorTime()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertLessThan(processorTime() - before, 0.5, "CPU seconds in 2 s without bytes")
+        write("first-", to: upload.body)
+        Thread.sleep(forTimeInterval: 0.5)
+        write("second", to: upload.body)
+        upload.body.close()
+        wait(for: [uploaded], timeout: 20)
+        XCTAssertEqual(answer.0, 200)
+        XCTAssertTrue(answer.1.contains("first-second"), answer.1)
+    }
+
+    func testACancelEndsAnUploadWhoseStreamHasNothing() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.httpVersion = .HTTP1 }
+        let upload = streamedUpload(to: Fixtures.httpbin("post"))
+        let request = (upload.request as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+        let ended = expectation(description: "transfer ended")
+        CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, _, _, _, _, _, _, _ in ended.fulfill() }
+        let done = expectation(description: "task")
+        let task = load(client, request as URLRequest, done) { status, _ in XCTAssertEqual(status, NSURLErrorCancelled) }
+        Thread.sleep(forTimeInterval: 1)
+        task.cancel()
+        wait(for: [done, ended], timeout: 5)
+        upload.body.close()
+    }
+
+    /// A 307 that arrives while the body is paused: the body is sent again to the target and continues from the stream.
+    func testARedirectWhileTheBodyStreamHasNothing() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let upload = streamedUpload(to: Fixtures.httpbin("early-redirect?to=/post"))
+        let done = expectation(description: "upload")
+        nonisolated(unsafe) var answer = (0, "")
+        write("first-", to: upload.body)
+        _ = load(session { $0.httpVersion = .HTTP1 }, upload.request, done) { answer = ($0, $1) }
+        Thread.sleep(forTimeInterval: 1.5)
+        write("second", to: upload.body)
+        upload.body.close()
+        wait(for: [done], timeout: 20)
+        XCTAssertEqual(answer.0, 200)
+        XCTAssertTrue(answer.1.contains("first-second"), answer.1)
+    }
+
+    /// The stream fails after a while without bytes: the request ends with the stream's error, not with a timeout.
+    func testABodyStreamThatFailsWhileItHasNothing() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        var request = URLRequest(url: Fixtures.httpbin("post"), timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.httpBodyStream = LateFailingStream()
+        let done = expectation(description: "upload")
+        nonisolated(unsafe) var status = 0
+        let started = Date()
+        _ = load(session { $0.httpVersion = .HTTP1 }, request, done) { code, _ in status = code }
+        wait(for: [done], timeout: 15)
+        XCTAssertEqual(status, 7, "the code of the stream's error")
+        XCTAssertGreaterThan(Date().timeIntervalSince(started), 0.9, "the stream had not failed yet")
+    }
+
     /// A streamed upload without a length over HTTP/1.1 sends no `Expect: 100-continue`, like NSURLSession.
     func testChunkedUploadSendsNoExpect() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
@@ -555,5 +650,22 @@ final class CYLCurlUpgradeTests: XCTestCase {
         XCTAssertEqual(answer.0, 200)
         XCTAssertTrue(answer.1.contains("cylsame=1"), answer.1)
     }
+}
+
+/// Open with nothing to read for a second, then failed.
+private final class LateFailingStream: InputStream, @unchecked Sendable {
+    private var openedAt: TimeInterval = 0  // InputStream's initializer leaves it zeroed: zero means not open
+    private var closed = false
+    override func open() { openedAt = Date().timeIntervalSinceReferenceDate }
+    override func close() { closed = true }
+    override var streamStatus: Stream.Status {
+        if closed { return .closed }
+        if openedAt == 0 { return .notOpen }
+        return Date().timeIntervalSinceReferenceDate - openedAt < 1 ? .open : .error
+    }
+    override var streamError: Error? { streamStatus == .error ? NSError(domain: "CYLTest", code: 7) : nil }
+    override var hasBytesAvailable: Bool { false }
+    override func read(_: UnsafeMutablePointer<UInt8>, maxLength _: Int) -> Int { -1 }
+    override func getBuffer(_: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, length _: UnsafeMutablePointer<Int>) -> Bool { false }
 }
 #endif

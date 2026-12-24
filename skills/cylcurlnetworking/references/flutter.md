@@ -34,3 +34,13 @@ Failures are `PlatformException` with code `network`, `invalid_argument` or `not
 This is a request API, not a `dio` or `http` adapter. To move an existing `dio` client, write a small `HttpClientAdapter` that calls `CylCronet.request`, and only if the user wants all its traffic moved.
 
 Pages in `webview_flutter` use the platform WebView: set up [webview-proxy.md](webview-proxy.md) on the native side.
+
+## OkHttp-style client (`CylHttpClient`)
+
+Not in release 0.3.0 and off by default. Tell the user to switch the engines on first, or `execute` fails with `unsupported`: Android, Gradle property `cylEnginesVersion=<version>`; iOS, the environment variable `CYL_NETWORKING_ENGINES=libcurl` (or `cronet`) in the shell that runs `flutter build` or `flutter run`, then `flutter clean` when it changes. On iOS the engine is the Swift package trait; with Cronet the app calls `CylCronet.start()` first. Full document: [Usage-Flutter.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/master/docs/Usage-Flutter.md).
+
+```dart
+final client = CylHttpClient(const CylClientOptions(hostMappings: {'api.example.com': '203.0.113.10'}));
+final r = await client.newCall(CylRequest('https://api.example.com/x')).execute();   // call.cancel() stops it
+await client.close();
+```

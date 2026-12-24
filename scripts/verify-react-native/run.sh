@@ -31,6 +31,7 @@ git -C "$repo" add -A
 git -C "$repo" -c user.name=verify -c user.email=verify@localhost commit -q -m verify
 manifest="$repo/packages/react-native/ios/Package.swift"
 # The working copy in place of the package on GitHub: its URL, and a branch in place of the pinned revision or version.
+# So this run never resolves the pin as written: scripts/verify-bridges/pin.sh does that, once per engine.
 sed -i '' -e "s|https://github.com/ChenYilong/CYLCURLNetworking.git|file://$repo|g" \
   -e 's|revision: "[0-9a-f]*"|branch: "master"|' -e 's|exact: "[0-9.]*"|branch: "master"|' "$manifest"
 grep -q "file://$repo" "$manifest" || { echo "the package URL was not replaced"; exit 1; }
