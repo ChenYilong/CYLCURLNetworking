@@ -1,7 +1,9 @@
-# Checks every pull request: on Linux the shared release scripts, the Android unit tests and the Android emulator tests
-# (KVM); on macOS the device and x86_64 simulator link, the iOS libcurl tests and the Cronet / local proxy checks on a simulator, against local servers only.
+# Checks every pull request: on Linux the shared release scripts, the JavaScript and Flutter packages (tests, analyze,
+# Android bridges against locally published engines), the Android unit tests and the Android emulator tests (KVM); on
+# macOS the device and x86_64 simulator link, the iOS libcurl tests and the Cronet / local proxy checks on a simulator, against local servers only.
 # Not here: the HarmonyOS toolchain (DevEco Studio is a manual download and its emulator needs a desktop session, so
-# HarmonyOS compile and device tests stay local) (docs/instructions/ci-cd.md).
+# HarmonyOS compile and device tests stay local), and the React Native and Flutter iOS bridges (verify-react-native,
+# verify-flutter run on a simulator locally) (docs/instructions/ci-cd.md).
 name: CI
 
 on:
@@ -50,6 +52,66 @@ jobs:
           sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
           npm install -g --ignore-scripts typescript@5.9.3
           scripts/verify-harmonyos/host-check.sh
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Where the Android bridges find the engines: published below, with the version the android/ modules declare.
+      ENGINES_VERSION: '0.3.0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: React Native and mini program tests
+        run: |
+          (cd packages/react-native && npm ci --ignore-scripts && npm test)
+          (cd packages/miniprogram && npm ci --ignore-scripts && npm test)
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+      - name: Flutter analyze and test
+        run: |
+          cd packages/flutter/cyl_cronet
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-version: '8.14'
+      - name: Publish the engines to mavenLocal
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          cd android
+          gradle --no-daemon :cylcronet:publishToMavenLocal :cyllocalproxy:publishToMavenLocal \
+            :cylnetworking:publishToMavenLocal :cylnetworking-curl:publishToMavenLocal :cylnetworking-cronet:publishToMavenLocal
+      - name: Flutter Android bridge with the engines (cylEnginesVersion)
+        run: |
+          cd packages/flutter/cyl_cronet/example
+          printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
+          flutter pub get --enforce-lockfile
+          flutter build apk --debug
+      - name: React Native Android bridge with the engines (cylEnginesVersion)
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/rn.XXXXXX")
+          (cd packages/react-native && npm pack --ignore-scripts --pack-destination "$work" > /dev/null)
+          cd "$work"
+          npx --yes --ignore-scripts @react-native-community/cli@latest init CylVerify --skip-git-init --skip-install > init.log
+          cd CylVerify
+          # The generated app has no lock file: lock what the template resolves, then install exactly that.
+          npm install --package-lock-only --ignore-scripts > ../npm.log
+          npm ci --ignore-scripts >> ../npm.log
+          npm install --ignore-scripts --no-audit ../cyl-curl-networking-react-native-*.tgz >> ../npm.log
+          printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
+          sed -i 's|mavenCentral()|mavenLocal()\n        mavenCentral()|' android/build.gradle || true
+          (cd android && ./gradlew --no-daemon :app:assembleDebug)
 
   android:
     runs-on: ubuntu-latest

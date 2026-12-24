@@ -6,11 +6,11 @@
   "types": "src/index.ts",
   "react-native": "src/index.ts",
   "source": "src/index.ts",
-  "files": ["src", "lib", "android/build.gradle", "android/src", "ios", "cyl-curl-networking-react-native.podspec"],
+  "files": ["src", "lib", "android/build.gradle", "android/src", "android/consumer-rules.pro", "ios", "cyl-curl-networking-react-native.podspec"],
   "scripts": {
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
-    "test": "tsc -p . && node --test test/index.test.js"
+    "test": "tsc -p . && node --test test/index.test.js test/client.test.js"
   },
   "repository": "https://github.com/ChenYilong/CYLCURLNetworking",
   "license": "MIT",

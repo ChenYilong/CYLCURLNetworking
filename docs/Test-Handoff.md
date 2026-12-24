@@ -1,6 +1,6 @@
 # Verification / 验证
 
-中英文对照。`ci.yml` 在每个 PR 上跑 Linux（脚本、Android 单测与模拟器）和 macOS（iOS 模拟器）检查，鸿蒙编译与真机测试只在本地；PR 另由 SonarCloud 分析。 / `ci.yml` checks every pull request (Linux: scripts, Android unit and emulator tests; macOS: iOS simulator); HarmonyOS compile and device tests are local only; SonarCloud also analyzes pull requests.
+中英文对照。`ci.yml` 在每个 PR 上跑 Linux（脚本、Android 单测与模拟器、三个包的测试）和 macOS（iOS 模拟器）检查，鸿蒙编译与真机测试以及两个 iOS 桥（verify-react-native、verify-flutter）只在本地；PR 另由 SonarCloud 分析。 / `ci.yml` checks every pull request (Linux: scripts, Android unit and emulator tests, the three packages' tests; macOS: iOS simulator); HarmonyOS compile and device tests and the two iOS bridges (verify-react-native, verify-flutter) are local only; SonarCloud also analyzes pull requests.
 
 Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet platform state: the table in the README.
 
@@ -10,12 +10,51 @@ Cronet 各平台状态见 [README.md](../README.md) 的平台表。 / Cronet pla
 scripts/verify-ios/run.sh <your booted simulator UDID>   # 模拟器会装入测试根证书 / gets a test root certificate
 scripts/verify-ios/unit.sh <your booted simulator UDID>  # libcurl 引擎与 Session 引擎测试，本机服务器 / libcurl engine and Session engine tests, local server
 ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
-scripts/verify-flutter/run.sh <your booted simulator UDID>
-scripts/verify-react-native/run.sh <your booted simulator UDID>
+scripts/verify-flutter/run.sh <your booted simulator UDID> [libcurl|cronet]        # 默认 / default libcurl
+scripts/verify-react-native/run.sh <your booted simulator UDID> [libcurl|cronet]
+# env: CYL_VERIFY_PORT=<port>（默认 / default 18443）, ENGINES=0（不开引擎 / engines off）
 scripts/verify-harmonyos/run.sh                          # DevEco Studio: compile and package
 scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (tested on an x86_64 emulator; arm64-v8a and real devices never ran)
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
+
+## React Native、Flutter、小程序的验证 / Verification of React Native, Flutter and the mini program
+
+2026-12-23，Windows 11。100 = 下表全部通过。 / 2026-12-23, Windows 11. 100 = every row passes.
+
+| 平台 / Platform | 命令 / Command | 状态 / State |
+|:---|:---|:---|
+| React Native JS | `cd packages/react-native && npm install && npm test` | ✔ 17 |
+| Mini program | `cd packages/miniprogram && npm test` | ✔ 12（模拟的 / mocked `wx`） |
+| Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | ✔ 14，analyze 无问题 / clean (Flutter 3.50.0) |
+| Flutter Android | 见下 / below, `flutter build apk --release` | ✔ API 34 模拟器上跑通 / ran on an API 34 emulator (R8) |
+| RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1 与 0.79.2（0.79 需 Kotlin 2.1.21），同上 / same; 0.79 needs Kotlin 2.1.21 |
+| RN iOS | `scripts/verify-react-native/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ iOS 27.2 模拟器，叠加 PR #29 的库（`5c2d1ef`）：libcurl 12/12、Cronet 12/12 / iOS 27.2 simulator with the library of PR #29 laid over it |
+| Flutter iOS | `scripts/verify-flutter/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 同上 / same: libcurl 13/13，Cronet 通过 / passed |
+| Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | ✔ 模拟器，对本地服务器（域名校验关闭）；**未在手机上运行** / simulator against a local server (domain check off); **not run on a phone** |
+
+iOS 结果由 iOS 侧在本地叠加 [PR #29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) 的库（`5c2d1ef`）后得到。PR #29 已合并（master `a28e5bf`），两个 iOS 清单现在固定在含该修复的提交上（libcurl 用 `CURLOPT_CONNECT_TO`）；合并后的代码没有重跑模拟器用例。未运行：React Native 真实 reload、Flutter hot restart、真机 iPhone。
+The iOS side ran these with the library of PR #29 (`5c2d1ef`) laid over locally. PR #29 is merged (master `a28e5bf`), and both iOS manifests now pin a commit that has the fix (libcurl uses `CURLOPT_CONNECT_TO`); the simulator cases were not rerun on the merged code. Not run: a real React Native reload, a Flutter hot restart, a real iPhone.
+
+### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
+
+引擎制品不在 0.3.0 发布版里，先从本仓库发布到 `Binaries\android\maven`。请在仓库副本里做，因为会改动受版本控制的目录；需要 JDK 17、Android SDK/NDK、Gradle 8.14。
+The engine artifacts are not in release 0.3.0: publish them from this repository into `Binaries\android\maven` first. Use a copy of the repository, because that directory is tracked. Needs JDK 17, the Android SDK and NDK, and Gradle 8.14.
+
+```powershell
+cd <copy>\android
+gradle :cylnetworking:publishAllPublicationsToRepoRepository :cylnetworking-curl:publishAllPublicationsToRepoRepository :cylnetworking-cronet:publishAllPublicationsToRepoRepository
+```
+
+- Flutter：在 `packages\flutter\cyl_cronet\example\android\gradle.properties` 加 `cylEnginesVersion=0.3.0`，再到 `example` 目录运行 `flutter build apk --release`。 / Add that line, then build in `example`.
+- React Native：在应用里 `npm install <copy>\packages\react-native`（或 `npm pack` 的包），在应用的 `android\gradle.properties` 加下面两行，再运行 `.\gradlew.bat assembleRelease`。 / Install the package in an app, add the two lines, build:
+
+```properties
+cylEnginesVersion=0.3.0
+cylCronetMavenUrl=file:///C:/path/to/copy/Binaries/android/maven
+```
+
+“Windows / other” 没有指定平台和技术栈，没有为它写代码。 / "Windows / other" named no platform or stack, so no code was written for it.
 
 ## Demo
 
@@ -40,3 +79,4 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 25 tests (15 `CYLCurlTests`, 10 protocol), 1 skipped (needs internet), also with Thread Sanitizer; `CYL_TEST_LIVE=1`: 25 tests, 3 skipped |
 | 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
 | 2026-12-22 | iOS 26.5 simulator (CI runner) | 两个 WKWebView 用例在 iOS 27 以下跳过 / both WKWebView cases are skipped below iOS 27 (proxy case fails; the direct control passed once and timed out once); iOS 27.2 runs them |
+| 2026-12-23 | iOS 27.2 simulator, `c9fc36c` + PR #29 (`5c2d1ef`) | React Native：libcurl 12/12、Cronet 12/12；Flutter：libcurl 13/13、Cronet 通过 / passed |
