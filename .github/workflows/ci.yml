@@ -65,13 +65,22 @@ jobs:
           gradle-version: '8.14'
       - name: libcurl headers
         run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
-      - name: Unit tests of the client and the libcurl engine (JNI on the host's libcurl)
+      - name: Unit tests of the client, the local proxy and the libcurl engine (JNI on the host's libcurl)
         env:
           GRADLE: gradle
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          (cd android && gradle --no-daemon :cylnetworking:testDebugUnitTest)
+          (cd android && gradle --no-daemon :cylnetworking:testDebugUnitTest \
+            :cyllocalproxy:testDebugUnitTest :cyllocalproxy:assembleRelease :cyllocalproxy:lintRelease)
           scripts/verify-android/curl-host.sh
+      - name: Number of tests per module
+        run: |
+          for dir in android/*/build/test-results; do
+            module=$(basename "$(dirname "$(dirname "$dir")")")
+            files=$(find "$dir" -name 'TEST-*.xml' | wc -l)
+            tests=$(find "$dir" -name 'TEST-*.xml' -exec grep -h -m1 -o ' tests="[0-9]*"' {} + | tr -dc '0-9\n' | awk '{n+=$1} END {print n+0}')
+            echo "$module: $tests tests in $files result files"
+          done
 
   android-emulator:
     runs-on: ubuntu-latest
