@@ -37,7 +37,20 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
     private val calls = ConcurrentHashMap<Int, CYLCall>()
     private val nextClient = AtomicInteger(1)
 
-    fun dispose() = channel.setMethodCallHandler(null)
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        cancelAll()
+    }
+
+    /**
+     * Cancels the running calls and drops the clients: the Dart code that asked for them is gone. CylCronetPlugin calls
+     * this before a hot restart, which keeps this handler while Dart starts its call numbers at 1 again.
+     */
+    fun cancelAll() {
+        calls.values.forEach { it.cancel() }
+        calls.clear()
+        clients.clear()
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
@@ -102,12 +115,12 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
         calls[callId] = cylCall
         cylCall.enqueue(object : CYLCallback {
             override fun onFailure(call: CYLCall, e: IOException) {
-                calls.remove(callId)
+                calls.remove(callId, cylCall) // not a newer call that has the same number
                 main.post { result.error(if (call.isCanceled()) "canceled" else "network", e.message ?: "request failed", null) }
             }
 
             override fun onResponse(call: CYLCall, response: CYLResponse) {
-                calls.remove(callId)
+                calls.remove(callId, cylCall)
                 main.post { result.success(response.toMap()) }
             }
         })
