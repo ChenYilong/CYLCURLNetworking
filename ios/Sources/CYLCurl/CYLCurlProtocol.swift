@@ -31,9 +31,8 @@ private let kCYLCurlIdleTimeoutKey = "kCYLCurlIdleTimeoutKey"
 
 private let kCYLCurlMaxConnectionIdleAgeSeconds = 30
 
-// 下发给 libcurl 的空闲超时上限。libcurl 判定低速超时时会计算 low_speed_time * 1000
-// 换算成毫秒，秒数过大会让该乘法溢出成负值，导致任意等待时长都满足超时条件。
-private let kCYLCurlMaxIdleTimeoutSeconds = 86400
+// 下发给 libcurl 的空闲超时上限。libcurl 8.24.0 用 16 位保存 CURLOPT_LOW_SPEED_TIME，更大的值会被它截到 65535。
+private let kCYLCurlMaxIdleTimeoutSeconds = 65535
 
 // RFC 7234 可能可缓存的状态码（实际可缓存性由 cylCachedResponse 决定）
 private func isPotentiallyCacheableStatusCode(_ statusCode: Int) -> Bool {
@@ -288,6 +287,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var heldEnd: (succeed: Bool, error: NSError?)?  // client thread only: the transfer ended before it was decided
     private var followedHop: CYLCurlProtocol?          // client thread only: the hop that follows this one inside the protocol
     private var redirectDepth = 0
+    // network thread only: a `Location` that libcurl followed had a user or password
+    private var redirectCarriedCredentials = false
     // The request body as far as it was read (network thread only), for `seekBody`.
     private var bodyReplay = Data()
     private var bodyPosition = 0
@@ -439,6 +440,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     // 公钥固定(Public Key Pinning)使用的 PEM 公钥文件路径，传入nil时清除。
+    // 支持 RSA 2048、RSA 4096、EC P-256、EC P-384；其他密钥（如 RSA 3072）即使固定值正确也会被拒绝。
+    // Supported keys: RSA 2048, RSA 4096, EC P-256, EC P-384. A correct pin for another key (RSA 3072) is refused.
     // 从证书提取公钥: openssl x509 -in your-cert.pem -pubkey -noout -out publickey.pem
     @objc(setPublicKeyPinningKeyPath:)
     open class func setPublicKeyPinningKeyPath(_ publicKeyPath: String?) {
@@ -746,6 +749,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         populateRequestHeader(easyHandle)
         populateRequestBody(easyHandle)
+        // Set once the list is complete: libcurl 8.24.0 copies it here, and the body setup appends `Expect:` to it.
+        cylcurl_easy_setopt_slist(easyHandle, CURLOPT_HTTPHEADER, requestHeaderFields)
 
         if let error = configEasyHandle(easyHandle) {
             cylLogError("EC-Protocol", "Failed to configure easy handle: \(error.localizedDescription)")
@@ -757,7 +762,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
-        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle) { succeed, error, metrics in
+        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -791,7 +796,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 如果请求成功且状态码可缓存，则尝试缓存响应（仅在内存中曾经缓冲成功时）
+        // libcurl leaves user and password out of the effective URL, which is the cache key after a redirect: an answer
+        // that was fetched with them would be given to a request without them.
+        let answersCredentials = redirectCount > 0 && (redirectCarriedCredentials || hasUserInfo(frozenRequest.url))
+
         if succeed,
+           !answersCredentials,
            isPotentiallyCacheableStatusCode(currentResponse.statusCode),
            cacheUsable,
            let data = receivedResponseData,
@@ -1213,6 +1223,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 配置URL
         cylcurl_easy_setopt_string(easyHandle, CURLOPT_URL, request.url?.absoluteString)
+        // libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would
+        // lose it. Given as options it goes on to the same origin, and only there. A login with `%00`, which an option cannot
+        // hold, is left to the URL, which ends the request as before (other control characters are accepted for HTTP).
+        if let login = urlLogin(request.url) {
+            cylcurl_easy_setopt_string(easyHandle, CURLOPT_USERNAME, login.user)
+            cylcurl_easy_setopt_string(easyHandle, CURLOPT_PASSWORD, login.password)
+        }
 
         // 配置 http version
         let version11 = Int(CURL_HTTP_VERSION_1_1)
@@ -1276,8 +1293,6 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 }
             }
         }
-
-        cylcurl_easy_setopt_slist(easyHandle, CURLOPT_HTTPHEADER, requestHeaderFields)
     }
 
     private func populateRequestBody(_ easyHandle: UnsafeMutableRawPointer) {
@@ -1500,10 +1515,6 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 为了线程安全，设置NOSIGNAL
         cylcurl_easy_setopt_long(easyHandle, CURLOPT_NOSIGNAL, 1)
-        // libcurl's threaded resolver: curl_easy_cleanup waits for a resolver thread whose lookup is still running, which
-        // would stop the single network thread (and every transfer) for as long as the lookup hangs. With QUICK_EXIT it
-        // detaches that thread, which frees its own data when the lookup returns (lib/asyn-thrdd.c, async_thrdd_destroy).
-        cylcurl_easy_setopt_long(easyHandle, CURLOPT_QUICK_EXIT, 1)
         // Only http and https, for the request and for every redirect: a server must not send the client to file:, gopher:,
         // dict: or another protocol the library was built with.
         cylcurl_easy_setopt_string(easyHandle, CURLOPT_PROTOCOLS_STR, "http,https")
@@ -1547,10 +1558,44 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         return from == "http" && to == "https" && port(source) == 80 && port(target) == 443
     }
 
+    private func hasUserInfo(_ url: URL?) -> Bool {
+        url?.user != nil || url?.password != nil
+    }
+
+    /// The percent-decoded user and password of a URL, or nil when it has neither or one that cannot be passed on.
+    private func urlLogin(_ url: URL?) -> (user: String, password: String)? {
+        guard hasUserInfo(url), let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return nil }
+        func decoded(_ part: String?) -> String? {
+            guard let text = (part ?? "").removingPercentEncoding, !text.contains("\0") else { return nil }
+            return text
+        }
+        guard let user = decoded(parts.percentEncodedUser), let password = decoded(parts.percentEncodedPassword) else { return nil }
+        return (user, password)
+    }
+
+    /// `target` with the login of `source`, when both have the same origin and `target` names none itself.
+    private func keepingLogin(of source: URL?, in target: URL) -> URL {
+        guard isSameOrigin(source, target), !hasUserInfo(target), hasUserInfo(source), let source,
+              let from = URLComponents(url: source, resolvingAgainstBaseURL: true),
+              var parts = URLComponents(url: target, resolvingAgainstBaseURL: true) else { return target }
+        parts.percentEncodedUser = from.percentEncodedUser
+        parts.percentEncodedPassword = from.percentEncodedPassword
+        return parts.url ?? target
+    }
+
+    /// Scheme, host (as written, case aside) and effective port (80 or 443 when the URL names none). libcurl compares the
+    /// same three, after it has shortened an IPv6 literal.
+    private func isSameOrigin(_ first: URL?, _ second: URL?) -> Bool {
+        guard let first, let second else { return false }
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        return first.scheme?.lowercased() == second.scheme?.lowercased() && first.host?.lowercased() == second.host?.lowercased()
+            && port(first) == port(second)
+    }
+
     private func redirectRequest(to target: URL, status: Int, from source: URL?) -> URLRequest? {
         let redirected = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
         URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: redirected)
-        redirected.url = target
+        redirected.url = keepingLogin(of: source, in: target)
         let method = (frozenRequest.httpMethod ?? kCYLHTTPMethodGet).uppercased()
         if status == 303 && method != kCYLHTTPMethodHead || (status == 301 || status == 302) && method == kCYLHTTPMethodPost {
             redirected.httpMethod = kCYLHTTPMethodGet
@@ -1560,12 +1605,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
         }
         // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed, as in
-        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first host.
+        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first
+        // origin (scheme, host, port): it stays behind when any of the three changes. libcurl 8.24.0 differs on a chain
+        // A, B, A that it follows itself: it compares with the first origin, so it sends the header again on the third hop.
         if !keepsCredentials(from: source, to: target) {
             redirected.setValue(nil, forHTTPHeaderField: "Authorization")
             redirected.setValue(nil, forHTTPHeaderField: "Cookie")
         }
-        if target.host?.lowercased() != source?.host?.lowercased() {
+        if !isSameOrigin(source, target) {
             redirected.setValue(nil, forHTTPHeaderField: "Host")
         }
         // A request that keeps its body, given as a stream that was read (the copy shares it; a body given as `Data` gets a new
@@ -1655,7 +1702,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             // that name gets the resolve entry: the shared DNS cache holds nothing under the real host name.
             // The name hashes the sorted list (a resolver that rotates its answers keeps one name and its connections); the
             // entry keeps the resolver's order. No leading "+": that would make the entry expire (60 s), and a late retry on a
-            // new connection would then look the generated name up in the system DNS (lib/hostip.c, Curl_loadhostpairs).
+            // new connection would then look the generated name up in the system DNS (lib/vdns/dnscache.c, Curl_loadhostpairs).
             target = "cylmap-\(cylStableHash("\(host):\(resolvedPort):\(addresses.sorted().joined(separator: ","))")).invalid"
             mappedResolveList = curl_slist_append(mappedResolveList, "\(target):\(resolvedPort):\(addresses.joined(separator: ","))")
             guard mappedResolveList != nil else { return false }
@@ -1804,13 +1851,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     /// [EN] The URL cookies are kept under: with a Host header of the caller (an IP address in the URL, the name in the header,
-    /// the HTTPDNS form) the host of the header, as libcurl's cookie engine matches by it. After a redirect to another host
-    /// the header is gone and the URL itself counts.
+    /// the HTTPDNS form) the host of the header, as libcurl's cookie engine matches by it. After a redirect to another origin
+    /// (scheme, host or port) the header is gone and the URL itself counts.
     /// [CN] Cookie 的归属 URL：调用方带 Host 头（URL 是 IP、头里是域名，即 HTTPDNS 的用法）时用头里的主机，libcurl 的
-    /// Cookie 引擎也按它匹配；重定向到其他主机后该头已去掉，直接用 URL。
+    /// Cookie 引擎也按它匹配；重定向到其他源（协议、主机或端口不同）后该头已去掉，直接用 URL。
     private func cookieURL(_ url: URL?) -> URL? {
         guard let url, let header = frozenRequest.value(forHTTPHeaderField: "Host"), !header.isEmpty,
-              url.host?.lowercased() == frozenRequest.url?.host?.lowercased(),
+              isSameOrigin(url, frozenRequest.url),
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         let parts = header.split(separator: ":", maxSplits: 1).map(String.init)
         guard let name = parts.first, !name.isEmpty, !name.contains("[") else { return url }
@@ -1867,6 +1914,14 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }?.value.trimmingCharacters(in: .whitespaces)
         // libcurl follows any 3xx that has a Location with a value; an empty one is no Location, and the 3xx is the response.
         if let location, !location.isEmpty, followsRedirectsItself, (300..<400).contains(statusCode) {
+            if hasUserInfo(redirectTarget(location, relativeTo: url)) {
+                redirectCarriedCredentials = true
+                // The options would win over the login of this Location; without them libcurl reads it from the URL.
+                if let easyHandle {
+                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_USERNAME, nil)
+                    cylcurl_easy_setopt_string(easyHandle, CURLOPT_PASSWORD, nil)
+                }
+            }
             currentResponse.reset()
             return
         }

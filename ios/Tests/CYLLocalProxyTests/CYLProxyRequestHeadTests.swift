@@ -59,6 +59,8 @@ final class CYLProxyRequestHeadTests: XCTestCase {
         XCTAssertFalse(CYLProxyRequestHead.isIPLiteral("example.com"))
         XCTAssertFalse(CYLProxyRequestHead.isIPLiteral("evil.com:80"))
         XCTAssertFalse(CYLProxyRequestHead.isIPLiteral("1::2::3"))
+        // A full-width 4 (U+FF14) is a number to `isNumber` and not to `Int`: not an address, and no crash.
+        XCTAssertFalse(CYLProxyRequestHead.isIPLiteral("1.2.3.\u{FF14}"))
     }
 
     func testHostTable() {

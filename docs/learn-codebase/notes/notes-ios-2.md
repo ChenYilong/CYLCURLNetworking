@@ -13,7 +13,7 @@ None of this is in a release: tag 0.3.0 has only `CYLCronet`, `CYLCURLNetworking
 - `ios/Sources/CYLCurlShim/`: typed C wrappers of libcurl's variadic functions.
 - `ios/Sources/CYLCurl/` (Swift port of EMASCurl, Apache-2.0):
   - `CYLCurlProtocol.swift`: the `URLProtocol`; public class methods for install, register, per-request properties, global setters; `canInit` filters; request setup, callbacks, cache use, metrics.
-  - `CYLCurlManager.swift`: one multi handle and network thread; share handle for DNS, TLS sessions, connections; CURLcode to `NSURLError` map.
+  - `CYLCurlManager.swift`: one multi handle and network thread; share handle for DNS and TLS sessions (connections are the multi handle's own, not reused after a timeout); CURLcode to `NSURLError` map.
   - `CYLCurlConfiguration.swift` (configuration, resolver protocol, metrics class), `CYLCurlConfigurationManager.swift` (configurations by id), `CYLCurlLogger.swift` (`CYLCURL_SDK_VERSION` "1.5.7", default level error), `CYLCurlProxySetting.swift` (system proxy, Darwin network notification; PAC entries are skipped), `CYLCurlResponseCache.swift` + `NSCachedURLResponse+CYLCurl.swift` (HTTP cache on `URLCache.shared`), `CYLCurlCacheConstants.swift`, `CYLCurlCookieStorage.swift` (`HTTPCookieStorage.shared`).
 - `ios/Tests/CYLCurlTests/`: `CYLCurlTests.swift` (CYLCurl directly; several tests only print results) and `CYLNetworkEngineProtocolTests.swift` (libcurl class, and a small `CYLCronetEngineProtocolTests` under `#if Cronet`).
 - `scripts/build-libcurl.sh` (read for the binary's features): curl with Secure Transport (patch restoring it) and nghttp2, zlib on, brotli and zstd off, iOS 15, device and simulator slices. No HTTP/3 backend is configured.

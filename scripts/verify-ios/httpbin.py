@@ -1,4 +1,5 @@
 """Plain HTTP stand-in for example.com and httpbin.org: only the routes `CYLCurlTests` calls. Run by unit.sh."""
+import base64
 import gzip
 import html
 import json
@@ -21,6 +22,10 @@ class Answer:
         self.status, self.headers, self.body, self.raw = 200, [], b"", []
         self.pause = 0.0  # between the header block and the body
         self.wait = 0.0  # before the header block
+
+
+EARLY_REDIRECT = "/early-redirect"
+TEXT_PLAIN = "text/plain; charset=utf-8"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -94,8 +99,21 @@ class Handler(BaseHTTPRequestHandler):
         else:
             answer.headers, answer.body = [("Cache-Control", "max-age=0"), ("ETag", '"v1"')], b"body"
 
+    def route_basic_auth(self, answer, query, received):  # ?login=user:password: 401 unless that Basic login came
+        sent = self.headers.get("Authorization", "")
+        if sent != "Basic " + base64.b64encode(query["login"][0].encode()).decode():
+            answer.status, answer.headers = 401, [("WWW-Authenticate", 'Basic realm="cyl"')]
+        answer.body = sent.encode()
+
+    def route_cut_gzip(self, answer, query, received):  # a gzip answer without its last 8 bytes: all data, no end
+        answer.headers, answer.body = [("Content-Encoding", "gzip")], gzip.compress(b"the whole body")[:-8]
+
     def route_hits(self, answer, query, received):  # ?of=/path?query: how many requests it got
         answer.body = str(HITS.get(query["of"][0], 0)).encode()
+
+    def route_host_cookie(self, answer, query, received):  # sets a cookie and says which Host and Cookie arrived
+        answer.headers = [("Set-Cookie", "cylhost=new; Path=/")]
+        answer.body = json.dumps({"host": self.headers.get("Host"), "cookie": self.headers.get("Cookie", "")}).encode()
 
     def route_loop(self, answer, query, received):  # redirects to itself, for ever
         answer.status, answer.headers = 302, [("Location", "/loop")]
@@ -149,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, "/early-redirect": route_early_redirect, "/loop": route_loop, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, EARLY_REDIRECT: route_early_redirect, "/basic-auth": route_basic_auth, "/cut-gzip": route_cut_gzip, "/loop": route_loop, "/host-cookie": route_host_cookie, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
@@ -160,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
     def read_late(self):
         """Sends 200 and its headers first, waits, then reads the request body and answers with its size (12 digits)."""
         self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", TEXT_PLAIN)
         self.send_header("Content-Length", "12")
         self.end_headers()
         self.wfile.flush()
@@ -187,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
     def early_413(self):
         """Answers 413 and closes, before it reads the request body; the answer's body follows 0.3 s after its headers."""
         self.send_response(413)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", TEXT_PLAIN)
         self.send_header("Content-Length", "9")
         self.send_header("Connection", "close")
         self.end_headers()
@@ -208,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.slow_sink()
         if path == "/early-413":
             return self.early_413()
-        received = b"" if path == "/early-redirect" else self.body()  # that route answers before the body is read
+        received = b"" if path == EARLY_REDIRECT else self.body()  # that route answers before the body is read
         answer = Answer()
         handler = self.EXACT.get(path) or next((route for prefix, route in self.PREFIXES if path.startswith(prefix)), None)
         if handler:
@@ -218,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
         if answer.wait:
             time.sleep(answer.wait)
         self.send_response(answer.status)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", TEXT_PLAIN)
         self.send_header("X-Content-Type-Options", "nosniff")
         for header, value in answer.headers:
             self.send_header(header, value)
@@ -229,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
         if answer.pause:
             time.sleep(answer.pause)
         self.wfile.write(answer.body)
-        if path == "/early-redirect":  # now take the rest of the upload the client may still send
+        if path == EARLY_REDIRECT:  # now take the rest of the upload the client may still send
             try:
                 self.body()
             except (ValueError, OSError):
@@ -254,6 +272,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     """Loopback only: `localhost` is ::1 or 127.0.0.1."""
+
+    request_queue_size = 128  # 40 connections at once
 
     def handle_error(self, request, client_address):
         """A test that times out or cancels closes the connection early; that is not an error here."""

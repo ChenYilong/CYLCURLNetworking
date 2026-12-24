@@ -103,7 +103,7 @@ public struct CYLProxyRequestHead: Equatable {
         var v = s.trimmingCharacters(in: .whitespaces)
         if v.hasPrefix("[") && v.hasSuffix("]") { v = String(v.dropFirst().dropLast()) }
         let octets = v.split(separator: ".", omittingEmptySubsequences: false)
-        if octets.count == 4, octets.allSatisfy({ !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isNumber) && Int($0)! <= 255 }) {
+        if octets.count == 4, octets.allSatisfy({ !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isNumber) && (Int($0) ?? 256) <= 255 }) {
             return true
         }
         let core = v.split(separator: "%", maxSplits: 1).first.map(String.init) ?? ""
