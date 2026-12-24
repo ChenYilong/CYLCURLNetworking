@@ -77,7 +77,7 @@ if [[ "$compile_only" = true ]]; then
     tasks=(compileDebugUnitTestSources assembleDebugAndroidTest cylLoadUnifiedTestPlatform)
     init=(-I "$here/load-utp.init.gradle")
   fi
-  (cd android && "$GRADLE" --no-daemon --continue "${init[@]}" "${tasks[@]}") > "$work/test.log" 2>&1 || status=$?
+  (cd android && "$GRADLE" --no-daemon --continue ${init[@]+"${init[@]}"} "${tasks[@]}") > "$work/test.log" 2>&1 || status=$?
   grep -E "FAILED|^e: |BUILD " "$work/test.log" || true
   grep -A15 " FAILED$" "$work/test.log" || true   # the exception under each failed test
   "$here/gradle-failure.sh" "$work/test.log" "$status"
