@@ -6,6 +6,10 @@ name: CI
 
 on:
   pull_request:
+  # A push to master runs only the android job: it writes the Gradle cache that pull requests read (setup-gradle writes
+  # only on the default branch). See docs/instructions/ci-cd.md.
+  push:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +21,7 @@ concurrency:
 
 jobs:
   scripts:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -73,6 +78,13 @@ jobs:
           (cd android && gradle --no-daemon :cylnetworking:testDebugUnitTest \
             :cyllocalproxy:testDebugUnitTest :cyllocalproxy:assembleRelease :cyllocalproxy:lintRelease)
           scripts/verify-android/curl-host.sh
+      - name: Load the libraries of the emulator tests (on master, fills the Gradle cache for pull requests)
+        if: github.event_name == 'push'
+        env:
+          GRADLE: gradle
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          scripts/verify-android/load-dependencies.sh
       - name: Number of tests per module
         run: |
           for dir in android/*/build/test-results; do
@@ -83,6 +95,7 @@ jobs:
           done
 
   android-emulator:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -101,6 +114,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
+      - name: Load the Gradle libraries, up to 3 tries, before the emulator starts (tests are not retried)
+        env:
+          GRADLE: gradle
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          scripts/verify-android/load-dependencies.sh
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -120,6 +139,7 @@ jobs:
           script: scripts/verify-android/run.sh emulator-5554
 
   ios:
+    if: github.event_name != 'push'
     # macos-26-intel, not macos-latest: GitHub had no free arm64 Mac for this repository on 2026-12-24 (the job was cancelled
     # three times without a step). The tests here run the x86_64 simulator slice; the arm64 slice is tested on the maintainer's
     # Mac. macos-latest can come back when arm64 Macs are available again.
