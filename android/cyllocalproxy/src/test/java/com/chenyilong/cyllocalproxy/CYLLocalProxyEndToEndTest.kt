@@ -4,6 +4,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
 import java.net.InetAddress
@@ -32,9 +34,25 @@ class CYLLocalProxyEndToEndTest {
         closeables.forEach { runCatching { it.close() } }
     }
 
+    /** Reads one byte at a time: bytes after the blank line stay in the socket for the caller. */
     private fun readHead(socket: Socket): String {
-        val (head, _) = CYLLocalProxy.readHead(socket.getInputStream())!!
-        return String(head, Charsets.ISO_8859_1)
+        val head = StringBuilder()
+        while (!head.endsWith("\r\n\r\n")) {
+            val b = socket.getInputStream().read()
+            check(b >= 0) { "the stream ended after: $head" }
+            head.append(b.toChar())
+        }
+        return head.toString()
+    }
+
+    private fun readText(socket: Socket, length: Int): String {
+        val bytes = ByteArray(length)
+        try {
+            DataInputStream(socket.getInputStream()).readFully(bytes)
+        } catch (e: EOFException) {
+            throw AssertionError("the stream ended before $length bytes arrived", e)
+        }
+        return String(bytes, Charsets.ISO_8859_1)
     }
 
     @Test
@@ -42,23 +60,19 @@ class CYLLocalProxyEndToEndTest {
         val origin = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).also { closeables += it }
         val echoed = CompletableFuture.runAsync {
             origin.accept().use { s ->
-                val buf = ByteArray(4)
-                var read = 0
-                while (read < 4) read += s.getInputStream().read(buf, read, 4 - read)
-                s.getOutputStream().write(buf)
+                s.soTimeout = 5_000
+                s.getOutputStream().write(readText(s, 4).toByteArray())
             }
         }
         proxy.setHostMappings(mapOf("echo.cyl.invalid" to "127.0.0.1"))
         val port = proxy.start()
 
         Socket("127.0.0.1", port).use { c ->
+            c.soTimeout = 5_000
             c.getOutputStream().write("CONNECT echo.cyl.invalid:${origin.localPort} HTTP/1.1\r\n\r\nping".toByteArray())
             val head = readHead(c)
             assertTrue(head, head.startsWith("HTTP/1.1 200"))
-            val buf = ByteArray(4)
-            var read = 0
-            while (read < 4) read += c.getInputStream().read(buf, read, 4 - read)
-            assertEquals("ping", String(buf))
+            assertEquals("ping", readText(c, 4))
         }
         echoed.get(5, TimeUnit.SECONDS)
     }
