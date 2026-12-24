@@ -19,10 +19,21 @@ class CylCronetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         context = binding.applicationContext
         channel = MethodChannel(binding.binaryMessenger, "cyl_cronet")
         channel.setMethodCallHandler(this)
+        // Present only when the app set the Gradle property cylEnginesVersion (the engines are then compiled in).
+        engineHandler = try {
+            Class.forName("com.chenyilong.cyl_cronet.CylHttpClientHandler")
+                .getConstructor(io.flutter.plugin.common.BinaryMessenger::class.java).newInstance(binding.binaryMessenger)
+        } catch (_: ClassNotFoundException) {
+            null
+        }
     }
+
+    private var engineHandler: Any? = null
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        engineHandler?.let { it.javaClass.getMethod("dispose").invoke(it) }
+        engineHandler = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
