@@ -19,6 +19,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
@@ -173,6 +174,16 @@ class CYLLocalProxyFailureTest {
         proxy.stop()
 
         assertTrue("stop() returned while the accept thread still held the port", began)
+    }
+
+    @Test
+    fun stopWarnsWhenTheAcceptThreadDoesNotEnd() {
+        proxy.newThreadPool = { object : HeldExecutor() {} } // the accept task is kept and never runs
+        proxy.start()
+
+        proxy.stop()
+
+        assertTrue(logged.toString(), logged.any { it is TimeoutException })
     }
 
     @Test
