@@ -732,7 +732,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 解析此请求应使用的配置
         guard let configuration = resolveConfiguration() else {
-            resolvedConfiguration = defaultConfig  // only for what reports the failure
+            resolvedConfiguration = CYLCurlConfiguration.defaultConfiguration()  // blank: the default one did not run this
             fail(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled,
                                userInfo: [NSLocalizedDescriptionKey: "The configuration of this request is gone"]))
             return
@@ -1026,6 +1026,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     // MARK: - 性能指标
 
+    /// The request as the app's observers get it: without the marks of this protocol, so that sending it once more goes
+    /// through CYLCurl again, with the pins, CA and mapping of its configuration.
+    private var observedRequest: URLRequest {
+        let request = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+        URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: request)
+        URLProtocol.removeProperty(forKey: kCYLCurlHopMarkKey, in: request)
+        return request as URLRequest
+    }
+
     private func notifyObservers(success: Bool, error: Error?, metrics: () -> CYLCurlTransactionMetrics) {
         let global = CYLCurlGlobal.metricsObserver
         let instance = resolvedConfiguration.transactionMetricsObserver
@@ -1033,32 +1042,33 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         let value = metrics()
-        global?(frozenRequest, success, error, value)
-        instance?(frozenRequest, success, error, value)
+        let request = observedRequest
+        global?(request, success, error, value)
+        instance?(request, success, error, value)
     }
 
     // 早期错误时通知 observer，metrics 全为 0（无网络活动）
     private func reportEarlyFailure(_ error: NSError) {
         notifyObservers(success: false, error: error) {
             let metrics = CYLCurlTransactionMetrics()
-            metrics.request = frozenRequest
+            metrics.request = observedRequest
             metrics.fetchStartDate = fetchStartDate
             return metrics
         }
-        metricsObserverBlock?(frozenRequest, false, error, 0, 0, 0, 0, 0, 0)
+        metricsObserverBlock?(observedRequest, false, error, 0, 0, 0, 0, 0, 0)
     }
 
     // 缓存命中时通知 observer，所有网络时间为 0
     private func reportCacheHitMetrics(with cachedResponse: CachedURLResponse) {
         notifyObservers(success: true, error: nil) {
             let metrics = CYLCurlTransactionMetrics()
-            metrics.request = frozenRequest
+            metrics.request = observedRequest
             metrics.response = cachedResponse.response
             metrics.fetchStartDate = fetchStartDate
             metrics.responseEndDate = Date()
             return metrics
         }
-        metricsObserverBlock?(frozenRequest, true, nil, 0, 0, 0, 0, 0, 0)
+        metricsObserverBlock?(observedRequest, true, nil, 0, 0, 0, 0, 0, 0)
     }
 
     // 使用 Manager 传入的 metrics 数据，避免访问已释放的 easyHandle
@@ -1094,7 +1104,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 检查简单性能指标回调（向下兼容）
-        metricsObserverBlock?(frozenRequest,
+        metricsObserverBlock?(observedRequest,
                               success,
                               error,
                               nameLookupTime * 1000,
@@ -1168,7 +1178,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private func createTransactionMetrics(_ metricsData: CYLCurlMetricsData, nameLookupTime: Double) -> CYLCurlTransactionMetrics {
         let metrics = CYLCurlTransactionMetrics()
 
-        metrics.request = frozenRequest
+        metrics.request = observedRequest
         metrics.response = transactionMetricsResponse
         // curl 内部重定向后 URL 可能变化
         if metricsData.redirectCount > 0, let string = metricsData.effectiveURL, !string.isEmpty,
@@ -2170,7 +2180,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 bodyPosition = 0
             }
             totalBytesSent += Int64(count)
-            uploadProgressUpdateBlock?(frozenRequest, Int64(count), totalBytesSent, totalBytesExpected)
+            uploadProgressUpdateBlock?(observedRequest, Int64(count), totalBytesSent, totalBytesExpected)
             return count
         }
 
@@ -2209,7 +2219,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         totalBytesSent += Int64(bytesRead)
 
-        uploadProgressUpdateBlock?(frozenRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
+        uploadProgressUpdateBlock?(observedRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
 
         return bytesRead
     }

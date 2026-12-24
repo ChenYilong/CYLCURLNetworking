@@ -136,15 +136,58 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let before = CYLCurlProtocol.defaultConfiguration()
         let changed = CYLCurlConfiguration.defaultConfiguration()
         nonisolated(unsafe) var asked = false
+        nonisolated(unsafe) var reported = false
         changed.dnsResolveHandler = { _ in asked = true; return nil }
+        changed.transactionMetricsObserver = { _, _, _, _ in reported = true }
         CYLCurlProtocol.setDefaultConfiguration(changed)
         defer { CYLCurlProtocol.setDefaultConfiguration(before) }
         let session = URLSessionConfiguration.ephemeral
-        session.protocolClasses = [CYLCurlProtocol.self]
-        var request = URLRequest(url: Fixtures.httpbin("/"))
-        request.setValue(UUID().uuidString, forHTTPHeaderField: "X-CYLCurl-Config-ID")
-        XCTAssertEqual(answer(URLSession(configuration: session), request).status, NSURLErrorCancelled)
+        CYLCurlProtocol.install(into: session, with: CYLCurlConfiguration.defaultConfiguration())
+        let id = try XCTUnwrap(session.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String)
+        CYLCurlConfigurationManager.shared.removeConfiguration(forID: id)
+        XCTAssertEqual(answer(URLSession(configuration: session), URLRequest(url: Fixtures.httpbin("/"))).status, NSURLErrorCancelled)
         XCTAssertFalse(asked, "the resolver of the default configuration was asked")
+        XCTAssertFalse(reported, "the observer of the default configuration was told")
+    }
+
+    /// An app that sends the observed request once more must not leave CYLCurl, or its pins would not apply.
+    func testTheObservedRequestGoesThroughCYLCurlAgain() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let observed = NSMutableArray()
+        let lock = NSLock()
+        let client = session {
+            $0.transactionMetricsObserver = { request, _, _, metrics in
+                lock.withLock { observed.add(metrics.request ?? request); observed.add(request) }
+            }
+        }
+        XCTAssertEqual(answer(client, URLRequest(url: Fixtures.httpbin("/"))).status, 200)
+        let first = lock.withLock { observed.compactMap { $0 as? URLRequest } }
+        XCTAssertEqual(first.count, 2)
+        for (round, request) in first.enumerated() {
+            XCTAssertEqual(answer(client, request).status, 200)
+            XCTAssertEqual(lock.withLock { observed.count }, 2 * (round + 2), "not sent by CYLCurl")
+        }
+    }
+
+    /// The proxy settings are read on a queue of their own: a log handler must not run on it.
+    func testTheProxyLogLineLeavesTheSettingsReadable() {
+        let readable = expectation(description: "settings read")
+        nonisolated(unsafe) var seen = false
+        let lock = NSLock()
+        CYLCurlProtocol.setLogLevel(.info)
+        CYLCurlProtocol.setLogHandler { _, _, message in
+            guard message == "Try to update proxy config.", lock.withLock({ () -> Bool in defer { seen = true }; return !seen }) else { return }
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                _ = CYLCurlProxySetting.proxyServer(for: URL(string: "http://localhost/"))
+                done.signal()
+            }
+            XCTAssertEqual(done.wait(timeout: .now() + 3), .success, "the handler runs on the queue of the settings")
+            readable.fulfill()
+        }
+        defer { CYLCurlProtocol.setLogHandler(nil) }
+        CYLCurlProxySetting.setManualProxyServer(nil)
+        wait(for: [readable], timeout: 10)
     }
 
     /// The entry changes after its validators left and before the 304 arrives: the log line of the sent header is between

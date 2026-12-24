@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS `CYLCurl`: the request that observers get can be sent again and still goes through CYLCurl; a request of a removed configuration is not reported to the default configuration's observer; a log handler may call the engine on the line "Try to update proxy config.".
+  **[CN]** iOS `CYLCurl`：观察者拿到的请求再次发送时仍经过 CYLCurl；配置已移除的请求不再上报给默认配置的观察者；日志回调在 "Try to update proxy config." 这一行上可以调用引擎。
 - **[EN]** iOS `CYLCurl`: pooled connections are not reused after the device's network path changes; an upload whose reused connection fails while the body is sent is sent once more on a new one; with a system proxy the proxy is chosen for every redirect hop (the protocol follows the redirects); a log line says when libcurl leaves stored cookies out. A 304 is merged into the cached answer whose validators were sent, also when the cache holds another one by then; one for a redirect target that cannot be asked again fails with `NSURLErrorBadServerResponse`.
   **[CN]** iOS `CYLCurl`：设备网络路径变化后不再复用池中连接；复用连接在发送请求体时失败的上传，会在新连接上再发一次；有系统代理时逐跳选择代理（由协议跟随重定向）；libcurl 未发送部分已存 Cookie 时写一条日志。304 并入发出校验值的那份缓存响应（此时缓存里已换成别的响应也一样）；无法再次请求的重定向目标得到的 304 以 `NSURLErrorBadServerResponse` 失败。
 
