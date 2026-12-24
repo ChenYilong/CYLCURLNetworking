@@ -111,7 +111,7 @@ publish)
   [[ -s "$notes" ]] || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
   work=$(mktemp -d /tmp/cylrelease.XXXXXX)
   for package in react-native miniprogram; do
-    rsync -a --exclude '._*' --exclude node_modules "packages/$package/" "$work/$package/"
+    rsync -a --exclude '._*' --exclude node_modules --exclude .build "packages/$package/" "$work/$package/"
     (cd "$work/$package" && npm pack --ignore-scripts --pack-destination "$work" > /dev/null)
   done
   if ! "$root/scripts/verify-harmonyos/run.sh" > "$work/harmony.log" 2>&1; then

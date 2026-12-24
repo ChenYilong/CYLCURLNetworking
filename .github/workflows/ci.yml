@@ -55,6 +55,8 @@ jobs:
       - name: The released Maven files are the same as at their tags (run.sh check-frozen)
         # Fetches only the trees of the version tags (no AAR), then compares git blob ids with HEAD; maven-metadata.xml may change.
         run: scripts/release/run.sh check-frozen
+      - name: The npm packages carry the licence of the repository
+        run: cmp LICENSE packages/react-native/LICENSE && cmp LICENSE packages/miniprogram/LICENSE
 
       - uses: actions/setup-node@v5
         with:
