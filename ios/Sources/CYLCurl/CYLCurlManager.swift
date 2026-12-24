@@ -88,12 +88,15 @@ private func convertCurlCodeToNSURLErrorCode(_ curlCode: CURLcode) -> Int? {
     case CURLE_SSL_CERTPROBLEM: return NSURLErrorClientCertificateRejected            // 58 → -1205
     case CURLE_PEER_FAILED_VERIFICATION: return NSURLErrorServerCertificateUntrusted  // 60 → -1202
     case CURLE_BAD_CONTENT_ENCODING: return NSURLErrorCannotDecodeContentData         // 61 → -1016
+    case CURLE_SEND_FAIL_REWIND: return NSURLErrorRequestBodyStreamExhausted            // 65 → -1021
     case CURLE_FILESIZE_EXCEEDED: return NSURLErrorDataLengthExceedsMaximum           // 63 → -1103
     case CURLE_LOGIN_DENIED: return NSURLErrorUserAuthenticationRequired              // 67 → -1013
+    case CURLE_SSL_CACERT_BADFILE: return NSURLErrorServerCertificateUntrusted        // 77 → -1202
     case CURLE_SSL_PINNEDPUBKEYNOTMATCH: return NSURLErrorServerCertificateUntrusted  // 90 → -1202
     case CURLE_SSL_INVALIDCERTSTATUS: return NSURLErrorServerCertificateUntrusted     // 91 → -1202
     case CURLE_HTTP2_STREAM: return NSURLErrorBadServerResponse                       // 92 → -1011
     case CURLE_HTTP3: return NSURLErrorBadServerResponse                              // 95 → -1011
+    case CURLE_PROXY: return NSURLErrorCannotConnectToHost                            // 97 → -1004
     default: return nil
     }
 }
@@ -200,7 +203,13 @@ final class CYLCurlManager: @unchecked Sendable {
 
                 drainPendingAddQueueLocked()
 
+                // Not under the condition lock, so `enqueue` and `wakeup` (which only take this lock) never wait for the
+                // libcurl calls that finish a transfer. A resolver thread with a hanging lookup does not hold up
+                // `curl_easy_cleanup` either: the easy handles set CURLOPT_QUICK_EXIT (see configEasyHandle).
+                // requestsByHandle belongs to this thread alone.
+                condition.unlock()
                 processCurlMessages()
+                condition.lock()
 
                 if !requestsByHandle.isEmpty {
                     var timeoutMs = -1
@@ -306,7 +315,10 @@ final class CYLCurlManager: @unchecked Sendable {
                 if let nsErrorCode = convertCurlCodeToNSURLErrorCode(code) {
                     error = NSError(domain: NSURLErrorDomain, code: nsErrorCode, userInfo: userInfo)
                 } else {
-                    error = NSError(domain: "CYLCurlManager", code: Int(code.rawValue), userInfo: userInfo)
+                    // An error of the URL loading system, so that `URLError` code checks work; the libcurl code stays inside.
+                    var wrapped = userInfo
+                    wrapped[NSUnderlyingErrorKey] = NSError(domain: "CYLCurlManager", code: Int(code.rawValue), userInfo: userInfo)
+                    error = NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: wrapped)
                 }
             }
 

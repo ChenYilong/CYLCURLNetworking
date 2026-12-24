@@ -71,8 +71,11 @@ class CYLRequest private constructor(builder: Builder) {
     val method: String = builder.method
     val body: CYLRequestBody? = builder.body
 
+    /** The headers the request set itself: [newBuilder] starts from these, so a new body brings its own `Content-Type`. */
+    private val ownHeaders: CYLHeaders = builder.headers.build()
+
     /** The request's own headers, with `Content-Type` from [body] added when absent. */
-    val headers: CYLHeaders = builder.headers.build().let { own ->
+    val headers: CYLHeaders = ownHeaders.let { own ->
         val type = body?.contentType
         if (type == null || own["Content-Type"] != null) own else own.newBuilder().add("Content-Type", type).build()
     }
@@ -93,7 +96,7 @@ class CYLRequest private constructor(builder: Builder) {
             url = request.url
             method = request.method
             body = request.body
-            headers = request.headers.newBuilder()
+            headers = request.ownHeaders.newBuilder()
         }
 
         /** An `http` or `https` URL. */

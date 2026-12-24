@@ -1,6 +1,6 @@
 # CI and CD (tag: `ci-cd`)
 
-**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. `publish-registries.yml` publishes a release; `ci.yml` runs on every pull request on Linux: shellcheck and compile of `scripts/`, the version-floor script, the one-version check (`bump.py --check`), HarmonyOS `verify-harmonyos/host-check.sh`, and the Android unit tests (`:cylnetworking`, and `:cylnetworking-curl` through `verify-android/curl-host.sh`). It does not cover iOS (simulator, live hosts), Cronet, the Android emulator or HarmonyOS: those stay local. SonarCloud analyzes pull requests.
+**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. `publish-registries.yml` publishes a release; `ci.yml` runs on every pull request. Linux: shellcheck and compile of `scripts/`, the version-floor script, the one-version check (`bump.py --check`), HarmonyOS `verify-harmonyos/host-check.sh`, the Android unit tests (`:cylnetworking`, and `:cylnetworking-curl` through `verify-android/curl-host.sh`), and `verify-android/run.sh` on an x86_64 and an x86 emulator (KVM). macOS: `verify-ios/unit.sh` and `verify-ios/run.sh` on a simulator of the runner's newest iOS runtime, against local servers only. HarmonyOS compile and device tests stay local: DevEco Studio is a manual download and its emulator needs a desktop session. SonarCloud analyzes pull requests.
 
 When a task needs build or test results, use these in order; GitHub CI is the last choice (owner, 2026-12-01):
 
@@ -9,6 +9,7 @@ When a task needs build or test results, use these in order; GitHub CI is the la
    begins with `mac`, other platforms to one beginning with `win`. A peer's result is evidence, never an approval.
 3. **Wait for remote results** (SonarCloud, or a workflow once one exists) only when nothing above can replace them.
 
+- **The `ios` job runs on `macos-26-intel`** (GitHub had no free arm64 Mac for this repository on 2026-12-24), so CI tests the x86_64 simulator slice only; the arm64 slice is tested on the maintainer's Mac, and `macos-latest` can come back when arm64 Macs are available.
 - **Local CI dry run on a simulator (iOS).** Prefer `simslim` from the MobAI tap, for simulator debugging and screenshots:
   1. Install it once with the native Homebrew on Apple silicon: `/opt/homebrew/bin/brew install mobai-app/tap/simslim`
      (it needs the tap trusted: `brew trust --formula mobai-app/tap/simslim`; the `brew` in `/usr/local` runs under Rosetta and

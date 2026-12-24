@@ -118,7 +118,7 @@ public protocol CYLNetworkEngineConfiguration: AnyObject {
 /// [CN] 带 libcurl 默认值的配置。引擎在 `makeConfiguration()` 中调整与之不同的默认值。
 public final class CYLNetworkConfiguration: CYLNetworkEngineConfiguration {
     public var httpVersion: CYLNetworkHTTPVersion = .http2
-    public var connectTimeoutInterval: TimeInterval? = 2.5
+    public var connectTimeoutInterval: TimeInterval?
     public var isBuiltInGzipEnabled = true
     public var isBuiltInRedirectionEnabled = true
     public var dnsResolver: (any CYLNetworkDNSResolving)?

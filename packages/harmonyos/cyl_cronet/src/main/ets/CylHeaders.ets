@@ -1,4 +1,3 @@
-// Unverified: written without DevEco Studio (2026-12-18).
 /**
  * [EN] Header lines in order. Names compare case-insensitively; a repeated name keeps every value. Like OkHttp's `Headers`.
  * [CN] 按顺序保存的请求头；名字不区分大小写，重复的名字保留所有值。

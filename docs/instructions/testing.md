@@ -1,6 +1,6 @@
 # Testing (tag: `testing`)
 
-- `.github/workflows/ci.yml` runs the Linux checks on pull requests (scripts, Android unit tests); SonarCloud analyzes them too. iOS, Cronet, emulator and HarmonyOS verification is local.
+- `.github/workflows/ci.yml` runs on pull requests: scripts, Android unit tests, Android emulator tests (API 34 x86_64 and API 30 x86, KVM) and iOS (`verify-ios/unit.sh`, `run.sh` on a macOS simulator); SonarCloud analyzes them too. HarmonyOS compile and device tests, real devices and the Cronet verification of other platforms are local.
 - Before pushing a code change, run the tests of the platform you changed and say what could not be run
   ([`docs/Test-Handoff.md`](../Test-Handoff.md)).
 - The demo app is built and run by `scripts/verify-ios/run.sh`.

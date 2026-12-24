@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(cylcurljni C)
 
-# libcylcurl.so (curl 8.17.0 + OpenSSL + nghttp2) is built by scripts/build-libcurl-android.sh.
+# libcylcurl.so (curl 8.24.0 + OpenSSL + nghttp2) is built by scripts/build-libcurl-android.sh.
 set(CYL_LIBCURL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../Binaries/android/libcurl")
 add_library(cylcurl SHARED IMPORTED)
 set_target_properties(cylcurl PROPERTIES IMPORTED_LOCATION "${CYL_LIBCURL_DIR}/${ANDROID_ABI}/libcylcurl.so")

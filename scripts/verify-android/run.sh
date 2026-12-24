@@ -1,14 +1,15 @@
 #!/bin/bash
 # Verifies cylcronet, cyllocalproxy and the OkHttp, libcurl and Cronet engines on an Android emulator against a local TLS server.
 # Usage: ANDROID_HOME=... JAVA_HOME=<JDK 17> GRADLE=<gradle 8.14> scripts/verify-android/run.sh <emulator serial>
+# Env CYL_TEST_LIVE=1 also runs the tests that need a public host (HTTP/3).
 #        ... scripts/verify-android/run.sh --compile-only   (no emulator: builds the unit and instrumented tests only)
 set -euo pipefail
 compile_only=false
 if [[ "${1:-}" = --compile-only ]]; then compile_only=true; else export ANDROID_SERIAL=${1:?emulator serial}; fi
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GRADLE:?}"
 here=$(cd "$(dirname "$0")" && pwd)
-work=$(mktemp -d /tmp/cylverify.XXXXXX)
-rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here/../../android" "$here/../../Binaries" "$work/"
+work=$(mktemp -d "${TMPDIR:-/tmp}/cylverify.XXXXXX") # Windows: a path with a space loses libcylcurl.so from the APK
+rsync -a --exclude '._*' --exclude .git --exclude build --exclude .gradle "$here/../../android" "$here/../../Binaries" "$here/../../third-party-licenses" "$work/"
 cd "$work"
 "$here/../verify-ios/make-cert.sh"
 
@@ -45,7 +46,15 @@ done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
 cp "$here/ProxyVerifyTest.kt" android/cyllocalproxy/src/androidTest/java/
 cp "$here/OkHttpEngineVerifyTest.kt" android/cylnetworking/src/androidTest/java/
-cp "$here/CurlEngineVerifyTest.kt" android/cylnetworking-curl/src/androidTest/java/
+cp "$here/CurlEngineVerifyTest.kt" "$here/CurlBridgeVerifyTest.kt" android/cylnetworking-curl/src/androidTest/java/
+# CurlBridgeVerifyTest runs its servers on the device.
+cat >> android/cylnetworking-curl/build.gradle.kts <<'KTS'
+dependencies {
+    "androidTestImplementation"("com.squareup.okhttp3:mockwebserver3:$okhttpVersion")
+    "androidTestImplementation"("com.squareup.okhttp3:okhttp-tls:$okhttpVersion")
+}
+android.packaging.resources.excludes += "META-INF/**"
+KTS
 for module in cylnetworking cylnetworking-curl cylnetworking-cronet; do
   cp "$here/EngineVerifyCases.kt" "android/$module/src/androidTest/java/"
 done
@@ -65,8 +74,21 @@ trap 'kill $server' EXIT
 
 status=0
 (cd android && "$GRADLE" --no-daemon --continue testDebugUnitTest connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2) > "$work/test.log" 2>&1 || status=$?
+  -Pandroid.testInstrumentationRunnerArguments.serverIp=10.0.2.2 \
+  -Pandroid.testInstrumentationRunnerArguments.live="${CYL_TEST_LIVE:-0}") > "$work/test.log" 2>&1 || status=$?
 grep -E "FAILED|Exception:|AssertionError|Tests on |Finished [0-9]+ tests|^e: |BUILD " "$work/test.log" || true
+# Skipped tests do not show in Gradle's summary: print each module's counts, and the skipped test names.
+python3 -I - "$work/android" <<'PY'
+import glob, sys
+import xml.etree.ElementTree as ET
+for path in sorted(glob.glob(sys.argv[1] + "/*/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)):
+    suite = ET.parse(path).getroot()
+    print("androidTest %s: %s tests, %s failures, %s errors, %s skipped" % (
+        suite.get("name"), suite.get("tests"), suite.get("failures"), suite.get("errors"), suite.get("skipped")))
+    for case in suite.iter("testcase"):
+        if case.find("skipped") is not None:
+            print("  skipped:", case.get("name"))
+PY
 echo "--- server log"
 sort "$work/server.log" | uniq -c
 echo "work folder: $work (gradle exit $status)"

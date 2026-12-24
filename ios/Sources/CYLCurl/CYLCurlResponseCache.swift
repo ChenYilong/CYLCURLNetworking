@@ -66,6 +66,13 @@ final class CYLCurlResponseCache: @unchecked Sendable {
                     return nil
                 }
 
+                // Entries that this version does not store (older versions left some): a 206, and a response with Vary: Cookie.
+                if let http = cached.response as? HTTPURLResponse,
+                   http.statusCode == 206 || cylVaryNamesCookie(http.value(forHTTPHeaderField: kCYLHTTPHeaderVary)) {
+                    urlCache.removeCachedResponse(for: request)
+                    return nil
+                }
+
                 // 验证Vary头匹配
                 if !cached.cylMatchesVaryHeaders(for: request) {
                     // Vary头不匹配，视为缓存未命中（不移除，可能有其他变体适用）
