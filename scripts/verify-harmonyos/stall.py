@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlunsplit
 
 PORT = int(sys.argv[1])
 
@@ -36,16 +37,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path in ("/login", "/login-away", "/login-other"):
-            host = self.headers.get("Host")
-            if self.path == "/login-away":
-                host = "localhost:%d" % (PORT + 1)
-            elif self.path == "/login-other":
-                host = "x:y@" + host
-            self.send_response(302)
-            self.send_header("Location", "http://%s/auth" % host)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+        if self.path.startswith("/login"):
+            self.redirect_to_auth()
             return
         if self.path in ("/auth", "/gzip-cut"):
             cut = self.path == "/gzip-cut"
@@ -65,6 +58,18 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         time.sleep(30)  # longer than every client waits
         self.close_connection = True
+
+    def redirect_to_auth(self):
+        """An absolute redirect to /auth on this origin, on another one, or with a login of its own."""
+        host = self.headers.get("Host")
+        if self.path == "/login-away":
+            host = "localhost:%d" % (PORT + 1)
+        elif self.path == "/login-other":
+            host = "x:y@" + host
+        self.send_response(302)
+        self.send_header("Location", urlunsplit(("http", host, "/auth", "", "")))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     do_GET = do_POST = reply
 
