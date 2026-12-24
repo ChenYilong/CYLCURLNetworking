@@ -29,14 +29,14 @@ scripts/verify-harmonyos/host-check.sh                   # no DevEco: static che
 | Flutter Dart | `cd packages/flutter/cyl_cronet && flutter pub get && flutter analyze && flutter test` | ✔ 14，analyze 无问题 / clean (Flutter 3.50.0) |
 | Flutter Android | 见下 / below, `flutter build apk --release` | ✔ API 34 模拟器上跑通 / ran on an API 34 emulator (R8) |
 | RN Android | 见下 / below, `gradlew assembleRelease` | ✔ React Native 0.89.1 与 0.79.2（0.79 需 Kotlin 2.1.21），同上 / same; 0.79 needs Kotlin 2.1.21 |
-| RN iOS | `scripts/verify-react-native/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ iOS 27.2 模拟器，合并后的代码（`667089c`）/ iOS 27.2 simulator on the merged code: libcurl 13/13、Cronet 13/13 |
+| RN iOS | `scripts/verify-react-native/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ iOS 27.2 模拟器，合并后的代码（`e4119cc`）/ iOS 27.2 simulator on the merged code: libcurl 13/13、Cronet 13/13 |
 | Flutter iOS | `scripts/verify-flutter/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 同上 / same: libcurl 14 tests，Cronet 14 tests |
 | RN iOS reload | `MODE=reload scripts/verify-react-native/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 真实 reload（Debug 版 + Metro，`DevSettings.reload()`），请求进行中：服务器看到连接被关闭，新 client 与 cancel 通过 / a real reload (Debug build and Metro) with a request in flight: the server saw the connection close, then a new client and a cancel pass; libcurl and Cronet |
 | Flutter iOS restart | `MODE=restart scripts/verify-flutter/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 真实 hot restart（`flutter run --machine`，`app.restart` 完全重启），请求进行中：服务器看到连接被关闭，新 client 与 cancel 通过 / a real full hot restart with a request in flight: the server saw the connection close, then a new client and a cancel pass; libcurl and Cronet |
 | Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | ✔ 模拟器，对本地服务器（域名校验关闭）；**未在手机上运行** / simulator against a local server (domain check off); **not run on a phone** |
 
-iOS 结果在合并后的代码（`667089c`，含 PR #28、#29、#30、#31）上得到，不再叠加任何补丁。两个 iOS 清单固定在 `bd8fc87`（`scripts/verify-bridges/pin.sh` 检查它能从 GitHub 解析）；运行脚本把固定换成工作副本。每个 trait 的用例数含新增的“Cookie 共享”用例。未运行：真机 iPhone。
-The iOS results come from the merged code (`667089c`, with PRs #28, #29, #30 and #31), with nothing laid over it. Both iOS manifests pin `bd8fc87` (`scripts/verify-bridges/pin.sh` checks that it resolves from GitHub); the run scripts swap the pin for the working copy. The case counts include the new cookies-shared case. Not run: a real iPhone.
+iOS 结果在合并后的代码（`e4119cc`，含 PR #28、#29、#30、#31）上得到，不再叠加任何补丁。两个 iOS 清单固定在 `bd8fc87`（`scripts/verify-bridges/pin.sh` 检查它能从 GitHub 解析）；运行脚本把固定换成工作副本。每个 trait 的用例数含新增的“Cookie 共享”用例。未运行：真机 iPhone。
+The iOS results come from the merged code (`e4119cc`, with PRs #28, #29, #30 and #31), with nothing laid over it. Both iOS manifests pin `bd8fc87` (`scripts/verify-bridges/pin.sh` checks that it resolves from GitHub); the run scripts swap the pin for the working copy. The case counts include the new cookies-shared case. Not run: a real iPhone.
 
 ### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
 
@@ -82,4 +82,4 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
 | 2026-12-22 | iOS 26.5 simulator (CI runner) | 两个 WKWebView 用例在 iOS 27 以下跳过 / both WKWebView cases are skipped below iOS 27 (proxy case fails; the direct control passed once and timed out once); iOS 27.2 runs them |
 | 2026-12-23 | iOS 27.2 simulator, `c9fc36c` + PR #29 (`5c2d1ef`) | React Native：libcurl 12/12、Cronet 12/12；Flutter：libcurl 13/13、Cronet 通过 / passed |
-| 2026-12-24 | iOS 27.2 simulator, merged code `667089c` | React Native：libcurl 13/13、Cronet 13/13；Flutter：libcurl 14、Cronet 14 tests（已合并代码上的第一次 Cronet 运行 / the first Cronet run on merged code）；reload 与 restart 检查通过 / the reload and restart checks pass (both engines) |
+| 2026-12-24 | iOS 27.2 simulator, merged code `e4119cc` | React Native：libcurl 13/13、Cronet 13/13；Flutter：libcurl 14、Cronet 14 tests（已合并代码上的第一次 Cronet 运行 / the first Cronet run on merged code）；reload 与 restart 检查通过 / the reload and restart checks pass (both engines) |
