@@ -1,5 +1,6 @@
 // Entry of the cyl_curl module's ohosTest. The builder checks run in RcpList.test.ets only.
 import { describe, it, expect } from '@ohos/hypium';
+import { fileIo } from '@kit.CoreFileKit';
 import {
   CylCall, CylHttpClient, CylHttpClientBuilder, CylNetworkEngine, CylRequest, CylRequestBody, CylRequestBuilder
 } from 'cyl-curl-networking';
@@ -246,6 +247,28 @@ export default function curlListTest(): void {
       expect(await sent('http://a%09b:p@127.0.0.1:18448/login')).assertEqual('Basic YQliOnA=');
       const own = new CylRequestBuilder().url('http://u:p@127.0.0.1:18448/login').addHeader('Authorization', 'Token t').build();
       expect((await client.newCall(own).execute()).body.string()).assertEqual('Token t');
+    });
+
+    it('libcurl_slow_requests_leave_the_async_work_pool_free', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(60000);
+      const calls: CylCall[] = [];
+      const pending: Promise<Ended>[] = [];
+      for (let i = 0; i < 20; i++) {
+        calls.push(client.newCall(new CylRequestBuilder().url('http://127.0.0.1:18448/silent').build()));
+        pending.push(end(calls[i]));
+      }
+      // Ends the slow calls also when the other work waits for one of them.
+      setTimeout((): void => {
+        calls.forEach((call: CylCall) => call.cancel());
+      }, 3000);
+      const started = Date.now();
+      await fileIo.access('/data'); // async work of another module
+      const millis = Date.now() - started;
+      expect(millis < 1000 ? 0 : millis).assertEqual(0);
+      await Promise.all(pending);
     });
 
     it('libcurl_failed_lookup_closes_the_pooled_connections', 0, async (): Promise<void> => {

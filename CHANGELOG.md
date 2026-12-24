@@ -4,6 +4,8 @@
 
 - **[EN]** iOS `CYLCurl`: pooled connections are not reused after the device's network path changes; an upload whose reused connection fails while the body is sent is sent once more on a new one; with a system proxy the proxy is chosen for every redirect hop (the protocol follows the redirects); a log line says when libcurl leaves stored cookies out. A 304 is merged into the cached answer whose validators were sent, also when the cache holds another one by then; one for a redirect target that cannot be asked again fails with `NSURLErrorBadServerResponse`.
   **[CN]** iOS `CYLCurl`：设备网络路径变化后不再复用池中连接；复用连接在发送请求体时失败的上传，会在新连接上再发一次；有系统代理时逐跳选择代理（由协议跟随重定向）；libcurl 未发送部分已存 Cookie 时写一条日志。304 并入发出校验值的那份缓存响应（此时缓存里已换成别的响应也一样）；无法再次请求的重定向目标得到的 304 以 `NSURLErrorBadServerResponse` 失败。
+- **[EN]** HarmonyOS libcurl: a request no longer holds a thread of the shared async-work pool; slow requests no longer delay other async work of the app.
+  **[CN]** 鸿蒙 libcurl：请求不再占用共享异步线程池的线程，慢请求不再拖慢应用的其他异步任务。
 
 ## 1.101.2 (2026-12-24)
 
