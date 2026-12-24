@@ -4,9 +4,9 @@
   "description": "The CYLCronet API for WeChat mini programs, over wx.request. No Cronet and no IP direct connection: a mini program cannot load native code.",
   "main": "index.js",
   "miniprogram": ".",
-  "files": ["index.js", "index.d.ts"],
+  "files": ["index.js", "client.js", "index.d.ts"],
   "scripts": {
-    "test": "node --test test/index.test.js"
+    "test": "node --test test/index.test.js test/client.test.js"
   },
   "license": "MIT"
 }

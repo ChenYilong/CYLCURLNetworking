@@ -65,7 +65,7 @@ Not read, with reason: `Binaries/android/maven/**` (prebuilt, vendored artifacts
 - Build tools: AGP 8.13.2, Kotlin 2.1.21, JUnit 4.13.2.
 - Permissions: cylcronet `INTERNET`, `ACCESS_NETWORK_STATE`; cyllocalproxy `INTERNET`.
 
-- New modules: minSdk 24, compileSdk 35, Java 17; OkHttp 5.3.2. libcurl binary per the build script: curl 8.24.0, OpenSSL 3.5.10, nghttp2 (pinned commits), NDK zlib, API 24, HTTP only, `CURL_CA_BUNDLE=none`, no brotli or zstd.
+- New modules: minSdk 24, compileSdk 35, Java 17; OkHttp 5.3.2. libcurl binary per the build script: curl 8.24.0, OpenSSL 3.5.10, nghttp2, ngtcp2 and nghttp3 (HTTP/3 by default in the build script; pinned commits), NDK zlib, API 24, `CURL_CA_BUNDLE=none`, no brotli or zstd.
 - Skipped as vendored or generated: `Binaries/android/libcurl/**` (prebuilt `.so` and curl headers), `Binaries/android/maven/**`, the five `gradle.lockfile`s, `third-party-licenses/`. No `cacert.pem` under `android/`.
 
 ## 5. How an integrator uses it
@@ -128,3 +128,5 @@ Paths are under `android/` unless they start with `docs/` or `README.md`.
 
 - HAND-OFF: skills/cylcurlnetworking/references/webview-proxy.md: Android `CYLLocalProxy` API is `start(preferredPort=0): Int`, `stop()`, `setHostMappings`, `setHostAddresses(Map<String,List<String>>)`, `resolver`, `listener`, `fallbackToSystemDns`, `connectTimeoutMillis=10000`, `headTimeoutMillis=30000`; `CYLLocalProxyWebView` has `isSupported()`, `apply(proxy, executor, onApplied): Boolean`, `clear(...)`; `apply` throws `IllegalStateException("start the proxy first")` if the proxy is stopped (read in CYLLocalProxyWebView.kt lines 25-27).
 - HAND-OFF: skills/cylcurlnetworking/references/webview-proxy.md: the local-proxy POM declares androidx.webkit 1.12.1 with runtime scope, minSdk 21 (verified from build.gradle.kts and the published POM).
+
+Updated 2026-12-24 at `1dd48b1` (after #29 to #31): the libcurl build line now names ngtcp2 and nghttp3 (HTTP/3); the rest was not reread.

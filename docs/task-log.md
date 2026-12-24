@@ -1,6 +1,18 @@
 # Task log
 
-## TODO (2026-12-24): Android CYLLocalProxy crashes the app on a closed socket
+## TODO (2026-12-21): OkHttp-style client for React Native, Flutter and the mini program (static code, owner verifies)
+
+- **Context:** branch `feat/rn-flutter-mp-engines` from `master` (576267b; #24 merged as 9fbfd66, #25 as 576267b). macOS 12 Intel: no Flutter or Dart, no RN Gradle plugin, no Xcode 26, no WeChat DevTools.
+- **Prompt (verbatim) / 原文:** "静态编写代码，等符合测试条件时一次性测试。一次性交付合适session进行测试任务。无须等待ci结果，无须等待其他session处理。代码编写优先，测试 CI放最后统一 dry-run the release script for 处理。请advisor制定测试条件满足的标准，并请sonnet执行代码编写与测试任务。继续:能做的是把这些平台的代码也静态写出来,但全是标记未验证 静态编写代码完成我手动验证" (platforms chosen: React Native, Flutter, WeChat mini program, "Windows / other (new)"; test hand-off: handoff doc plus compile checks)
+- **Prompt (English):** Write the code statically, test once at the end, hand the test to a suitable session, do not wait for CI or other sessions, code first and tests and CI last, dry-run the release script, the advisor sets the readiness criteria and Sonnet writes and tests. Write the code for the other platforms too, all marked unverified; the owner verifies by hand.
+- **Rubric:** 100 = every command in the hand-off table of [Test-Handoff.md](Test-Handoff.md) passes on the owner's machines. 90 = API from the Android public source, additive only, complete code with no silent stubs, the checks that run here pass, every unverified item marked in the docs and CHANGELOG, exact commands in Test-Handoff.md. 60 = the JS and Dart clients written.
+- **Done:** React Native `createClient`, mini program `CylHttpClient` and Flutter `CylHttpClient`, with the Android and iOS bridges, docs, CHANGELOG and Test-Handoff.md. Host-mapping rules and request checks are those of Android.
+- **Evidence (2026-12-23, owner's order):** RN 17, mini program 12 and Dart 14 tests; `flutter analyze` clean; Flutter and React Native (0.79.2 with Kotlin 2.1.21, and 0.89.1) release APKs on an API 34 emulator with the engines. The iOS bridges built on an iOS 27.2 simulator (`8ef257e`, on the Mac). Later on the iOS side (`c9fc36c`, with the library of PR #29 at `5c2d1ef` laid over it): React Native libcurl 12/12 and Cronet 12/12, Flutter libcurl 13/13 and Cronet passed. This found and fixed, among others, a Dart compile error, a Flutter Gradle configuration failure and a `fetch` crash in React Native 0.79.
+- **Not done:** a real React Native reload, a Flutter hot restart and a real iPhone; the iOS simulator cases on the merged code (they ran with the library of PR #29 at `5c2d1ef` laid over it); the mini program ran in the WeChat DevTools simulator, not on a phone. "Windows / other (new)" named no platform or stack, so no code was written for it.
+- **Status:** TODO (100 needs those; the score of record is on the pull request).
+- **Round 2 outcome (#24, #25, #26):** #24 merged as `9fbfd66`, #25 merged as `576267b` (the 2026-12-18 HarmonyOS entry stays TODO at 90). #26 (local branch `fix/pr26-review`, commit `3304bcd`) is not pushed: the `gh` token lacks the `workflow` scope (`gh auth refresh -h github.com -s workflow`), and its SonarCloud failure is not yet explained.
+
+## DONE (2026-12-24): Android CYLLocalProxy crashes the app on a closed socket
 
 - **Context:** branch `ChenYilong/localproxy-socket-crash` from `master` (d614282). Orca task `task_b2719e709147`. Reported by a consumer of the proxy 0.1.0: `FATAL EXCEPTION` on thread `CYLLocalProxy-18`, `java.net.SocketException: Socket is closed`.
 - **Prompt (verbatim) / 原文:** "Required: an exception on one connection ends only that connection, never the app. First check whether current master already fixes it. If not, fix it on a new branch with a test that fails first: close the client socket while handle is working on it. Check the other per-connection paths for the same hole, and the iOS/HarmonyOS counterparts only to report (no iOS changes). Open a PR against master (Commitizen commits, English); you own it until it is ready to merge. Do not merge and do not publish a release."
@@ -8,6 +20,7 @@
 - **Rubric:** 100 = a test reproduces the crash and passes after the fix, every per-connection path of the Android proxy is closed against it, all proxy unit tests pass, bilingual documents updated, PR open and ready to merge. 60 = fix and PR without a failing test.
 - **Evidence:** [PR #31](https://github.com/ChenYilong/CYLCURLNetworking/pull/31), merged as df17920. Master had the bug; the first test failed with the reported exception at `CYLLocalProxy.kt:155`. On its final commit cc9a00e the checks `scripts`, `android`, `android-emulator (30, x86)`, `android-emulator (34, x86_64)`, `ios` and SonarCloud passed. Since #29 both emulator jobs run the unit tests of the module and its WebView test. Not run: a real device. Not released.
 - **Review points (2026-12-24):** an independent review of 9936f1e asked for seven changes (CI runs this module, resolver and listener failures, `Error`, a failed `accept()`, a half-closed tunnel with no time limit, tests, texts). They go to [PR #32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32); the proof of each is in its comments.
+- **Status (2026-12-24):** DONE, merged in #31 as df17920; its review points were closed in #30/#31 or moved to #32. Old status lines above stay as written; scores are the owner's.
 
 ## TODO (2026-12-18): HarmonyOS parity with the switchable-engine API (static code, owner verifies)
 
@@ -33,8 +46,9 @@
   - New case `redirectKeepsTheMethodOfAPut` (`server.py`: `/goto307?url=`, `/method`, PUT and PATCH and DELETE).
 - **Evidence:** `host-check.sh` `failed=0` on macOS 12 with Node 22.0.0, tsc 5.9.3 and host libcurl 8.7.1 (tsc, ArkTS rules, NAPI addon 12/12 including the cross-port redirect and the 307 PUT, JSON5, shell); `shellcheck -S warning` clean. Still not run: ArkTS compile, any HarmonyOS device, the libcurl binary.
 - **Status:** TODO (90 by the rubric above: code and tests written, the static checks that can run here pass, the unverified items listed). 100 needs the owner's Mac (ArkTS compile, emulator run, libcurl binary) and a device.
+- **Open (2026-12-24):** the ArkTS compile, the emulator run and the libcurl binary on the owner's Mac, and a device; the Mac emulator run is HOS-MAC in #32.
 
-## TODO (2026-12-21): follow the review comments on #24, #25, #26 to 90, dry run the CI locally
+## DONE (2026-12-21): follow the review comments on #24, #25, #26 to 90, dry run the CI locally
 
 - **Context:** branches `claude/open-items-1797633417` (#24), `claude/harmonyos-parity-179755311026327` (#25), `ChenYilong/fix-shared-ci-gap` (#26); work in APFS worktrees under `/tmp/xpr`. macOS 12, Intel, no emulator image run, no NDK, no DevEco.
 - **Prompt (verbatim) / 原文:** "git pull then find all open PRs   which are  mark as draft., not ready to review. and start following review comments  to fix to 90scores to make it ready to review. dry run local ci to test and fix code."
@@ -43,6 +57,7 @@
 - **Rubric:** 100 = every review point fixed or marked owner-only with evidence on each of the three PRs. 60 = #24 fixed.
 - **Outcome / 结果 (2026-12-21):** #24 9dd8889, 90 (`curl-host.sh` 15/15, `:cylnetworking` 12/12). #25 4c05bbc and a docs commit, 90 (`host-check.sh` 12/12). #26 3304bcd committed locally, push blocked: the `gh` token lacks the `workflow` scope; 80 until pushed and run. Not verified: Sonar, emulator, NDK build, DevEco/ArkTS, a HarmonyOS device, CI on Node 24 and Linux.
 - **Status / 状态:** TODO.
+- **Status (2026-12-24):** DONE, #24 merged as 9fbfd66, #25 as 576267b, #26 as d614282; what is left is tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
 
 ## DONE (2026-12-21): review the open pull requests and say how each reaches 90
 
@@ -54,7 +69,7 @@
 - **Done:** posted on [#24](https://github.com/ChenYilong/CYLCURLNetworking/pull/24#pullrequestreview-6432353951) (82), [#25](https://github.com/ChenYilong/CYLCURLNetworking/pull/25#pullrequestreview-6432354030) (65), [#26](https://github.com/ChenYilong/CYLCURLNetworking/pull/26#pullrequestreview-6432354166) (78). Read only: nothing built; prose docs of #25 not line-reviewed.
 - **Status / 状态:** DONE (100).
 
-## TODO (2026-12-18): merge PRs #23 and #22, track what is left on one branch, do it
+## DONE (2026-12-18): merge PRs #23 and #22, track what is left on one branch, do it
 
 - **Context:** branch `claude/open-items-1797633417`, from `master` after merging #23 (fae86b7) and #22 (dc8117b). SonarCloud, the only check, was green on both; no conflicts.
 - **Prompt (verbatim) / 原文:** "continue, then Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
@@ -80,6 +95,7 @@
 - **Not verified:** X5 and X6 on an emulator, and X7 in Xcode (no KVM, no Xcode here).
 - **Left, all Mac or owner, listed in PR #24 with commands:** X11 (iOS tests on the local server), V2 (emulator rerun), B4, B9, P, M/T, and the decision and owner items.
 - **Status:** TODO (90). Every Linux item is done with evidence; 100 needs the Mac runs.
+- **Status (2026-12-24):** DONE, #23 merged as fae86b7, #22 as dc8117b; the Mac items continue in #29 and #32. Old status lines above stay as written; scores are the owner's.
 
 ## DONE (2026-12-18): example and ci-cd read-first rules, simulator dry run with simslim
 
@@ -99,8 +115,9 @@
   passed on an API 35 emulator (NDK 28.2 in the scratch copy). Mirror `master` at b8deaa9.
 - **Rubric:** 100 = the above, merged by the owner and the mirror synced from `master`. 60 = pushed and checked in pull requests.
 - **Status / 状态:** TODO (80).
+- **Open (2026-12-24):** the mirror `CYLCURLNetworking-Swift` is synced from `master` only on the owner's go; the npm job was not rerun after 0.3.0.
 
-## TODO (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
+## DONE (2026-12-17): git-read rule, platform labels, one version for code, mirror, skills and plugin
 
 - **Context:** branch `chore/owner-tasks-4`. No other session was seen editing this repository.
 - **Prompt (verbatim, as resent; the resend left out the earlier example / WebView / CYL* rules) / 原文:**
@@ -115,8 +132,9 @@
 - **Rubric:** 100 = rules written and scripts enforce them, checked, merged, mirror synced. 60 = in a pull request, checked.
 - **Status / 状态:** TODO (80). Rules and checks pushed in PR #22; mirror `master` synced from this branch (b8deaa9). Waiting: merge,
   then a sync from `master`.
+- **Status (2026-12-24):** DONE, merged in #22 as dc8117b. Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-17): run learn-codebase on the current code, update skills and READMEs, detailed integrator steps
+## DONE (2026-12-17): run learn-codebase on the current code, update skills and READMEs, detailed integrator steps
 
 - **Context:** branch `chore/owner-tasks-4` (master plus its fixes). Guide: `docs/learn-codebase/README.md`. "Image repository" is read as the mirror `CYLCURLNetworking-Swift`.
 - **Prompt (verbatim) / 原文:** "Keep on master / main branch.  Keep on current branch. Follow the instructions in the project documentation (docs/learn-codebase/README.md) to run the `learn-codebase` command on current branch. read code of current branch.. In accordance with this documentation, generate the learning outputs in the specified directory. Once generation is complete, update the files relating to ‘skills’ in the image repository, update the repository’s README, and provide detailed steps for integrators on how to use the ‘skills’ to integrate this project; the more detailed, the better."
@@ -124,8 +142,9 @@
 - **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and checked. 60 = notes written, skills and READMEs updated in a pull request.
 - **Status / 状态:** TODO (90). Notes committed with approval; mirror `master` synced from this branch on the owner's request
   (4b12977). Waiting: merge of PR #22, then one more sync from `master`.
+- **Status (2026-12-24):** DONE, merged in #22 as dc8117b; the mirror sync stays with the owner (see the entry of 2026-12-16 about PR #14). Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-17): merge PRs #18 to #21, track what is left on one branch, do it
+## DONE (2026-12-17): merge PRs #18 to #21, track what is left on one branch, do it
 
 - **Context:** branch `chore/owner-tasks-4`. #20 and #21 were merged into `feat/libcurl-engine`, then #19 was squash-merged, so the commit with the old prebuilt binary is not in `master`.
 - **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
@@ -135,6 +154,7 @@
   API 35 emulator with tests for the two new engines; `curl-host.sh` runs on macOS (11 of 11, JDK 17); the libcurl iOS
   tests passed 21 of 21 with a longer connect timeout; scripts are executable; documents updated. Android was built with
   NDK 28.2 because the pinned 27.2 is not installed. Left: the items in PR #22 that need code work or the owner.
+- **Status (2026-12-24):** DONE, #18 4135ac9, #19 2332df3, #20 d260e2b, #21 609100f merged; the open items continued in #22, #24, #29 and now are tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
 ## DONE (2026-12-18): fix the two Android libcurl bugs found in the review of #23
 
 - **Prompt (verbatim) / 原文:** "fix  android  bugs" (then "a": the two bugs in #23's review).
@@ -155,7 +175,7 @@
 - **Rubric:** 100 = the checklist on #20 is done with evidence, both checks are green, owner-only items are listed. 60 = the checklist is done.
 - **Status / 状态:** 90. #20's checklist is done and its check is green; #21's fix is pushed with a documented false positive. Owner items stay in #18. #21's own unverified Android items are not done.
 
-## TODO (2026-12-17): review PR #19, wrapper protocols covering the CYLCurl interfaces
+## DONE (2026-12-17): review PR #19, wrapper protocols covering the CYLCurl interfaces
 
 - **Context:** `CYLNetworkEngine` exposes only `name` and `data(for:completion:)`; the CYLCurl interfaces in
   CYLWebViewController `docs/nativevsweb.md` cannot be reached through it.
@@ -172,6 +192,7 @@
   Verified on 2026-12-17 on an iOS 26.1 simulator: the build and tests under `libcurl` and `Cronet`, a build with no
   trait, and a `CYLCronetEngine` request with a resolver. Evidence and limits: `docs/Network-Engine-Protocols.md`,
   "Verification". The SonarCloud duplication was removed with `CYLSendOnlyNetworkEngine`.
+- **Status (2026-12-24):** DONE, #20 merged as d260e2b. Old status lines above stay as written; scores are the owner's.
 
 ## DONE (2026-12-15): add an agent skill for third-party integration
 
@@ -375,6 +396,7 @@
   one version under the names the owner's naming rule gives; the skill installs from the registries. 60 = the folder
   is gone and every registry this machine can publish to is published.
 - **Status / 状态:** 60. Folder deleted, 0.3.0 released, pub.dev published and installed fresh. npm (login), ohpm (publish key) and Maven Central (Portal token, GPG passphrase) need the owner.
+- **Open (2026-12-24):** npm login, the ohpm publish key, the Maven Central Portal token and the GPG passphrase (owner).
 
 ## TODO (2026-12-15): copy the publishing secrets and publish npm and Maven Central
 
@@ -384,6 +406,7 @@
 - **Rubric:** 100 = the publishing secrets and the `release` environment are set here without any plaintext leaving
   GitHub, nothing temporary is left behind, and a workflow publishes npm and Maven Central with them. 60 = secrets set.
 - **Status / 状态:** 0.
+- **Open (2026-12-24):** copy the publishing secrets, then publish npm and Maven Central (owner); status 0.
 
 ## DONE (2026-12-15): merge open PRs, track what is left on one branch, do it
 
@@ -409,6 +432,7 @@
 - **Rubric:** 100 = E, G, H, I each done with evidence. 60 = each has a named owner action and nothing doable by an agent is left.
 - **Found 2026-12-16:** the 2026-12-15 publish run failed in `maven-central` ("Sign and upload": `scripts/release/central.sh: Permission denied`, exit 126); `npm` passed. Cause: the scripts were committed as mode 100644. Fixed by making `scripts/release/*` executable (100755); G must be re-run after this merges. WeChat DevTools still logged out (`islogin` → false).
 - **Status / 状态:** TODO. E (WeChat DevTools login), G (approve `release`, Publish on Sonatype), H (ohpm `publish_id` and key), I (real devices) need the owner; no agent action is left.
+- **Open (2026-12-24):** E (WeChat DevTools login), G (approve `release`, Publish on Sonatype), H (ohpm key), I (real devices), all owner.
 
 ## TODO (2026-12-16): learn-codebase guide, skills and Claude plugin (ported from the sibling project's PR #91)
 
@@ -423,6 +447,7 @@
 - **Rubric:** 100 = guide updated (sections 0-11), `.claude-plugin/` valid (`claude plugin validate .` lists exactly `cylcurlnetworking`), `skills/README.md` has the plugin install section, docs index and checks pass, PR open with the owner items listed, unverified items below recorded. 60 = guide and plugin manifests written.
 - **UNVERIFIED (TODO):** (a) `claude plugin marketplace add ChenYilong/CYLCURLNetworking` and the install, on another machine, after this PR is merged, and with `#<tag>` pinned to a tag whose commit has `.claude-plugin/` (0.3.0 does not); (b) a real learn-codebase run with the new request format; (c) the first real sync (the mirror is empty), whether `SWIFT_MIRROR_TOKEN` can push to the new repository (it may be scoped to the sibling's mirror only), and the release workflow calling the script, all owner-approved.
 - **Status / 状态:** TODO.
+- **Open (2026-12-24):** (a) install the plugin from GitHub on another machine, pinned to a tag that has `.claude-plugin/`; nobody has tried it. (b) a real learn-codebase run; (c) the first mirror sync (owner's go).
 
 ## TODO (2026-12-16): merge PR #14, track what is left on one branch
 
@@ -431,6 +456,7 @@
 - **中文:** CI 通过后合并所有打开的 PR；把待办移到唯一的新跟踪分支，合并完后按其描述做待办。
 - **Rubric:** 100 = every item is done with evidence. 60 = each open item has a named owner action and nothing an agent may do alone is left.
 - **Status / 状态:** TODO. Items: E (WeChat DevTools login), G (approve the `release` environment of publish run 49693608748, then Publish on central.sonatype.com), H (ohpm key), I (real devices), J (first real sync to `CYLCURLNetworking-Swift`, only on the owner's go; `SWIFT_MIRROR_TOKEN` may lack access to it), K (install the plugin from GitHub on another machine, pin a tag that has `.claude-plugin/`), L (call `sync-spm-mirror.sh` from the release workflow), M (a real learn-codebase run with the new request format).
+- **Open (2026-12-24):** E, G, H, I (owner), J (first real mirror sync), K (plugin install on another machine), L (call `sync-spm-mirror.sh` from the release workflow), M (a real learn-codebase run).
 
 ## DONE (2026-12-16): release version must be >= the CYLTabBarController master version
 
@@ -451,23 +477,26 @@
 - **Side effects of the preflight (tell the owner):** a watch-root entry for this repository was added to the claude-mem settings file (a backup `settings.json.bak-watchroots-*` sits next to it) and the shared claude-mem worker was restarted; right after, its hooks timed out for a few minutes and some tool calls had to be repeated.
 - **Rubric:** 100 = notes committed with approval, skills and READMEs merged, mirror synced and its front page checked. 60 = notes written, skills and READMEs updated in a pull request.
 - **Status / 状态:** TODO (60).
+- **Open (2026-12-24):** the mirror is not synced (owner's go) and the plugin install from GitHub on another machine is not tried.
 
-## TODO (2026-12-17): merge PRs #16 and #15, track what is left on one branch, do it
+## DONE (2026-12-17): merge PRs #16 and #15, track what is left on one branch, do it
 
 - **Context:** the open PRs were #16 (release version floor) and #15 (tracking); both had CI green, neither had a review or a comment. #16 and #15 conflicted in `docs/task-log.md` (both only appended entries): resolved by keeping both, then merged. Everything unfinished moves to the single tracking branch `chore/owner-tasks-3` (this draft PR); no other tracking branch is created. A pasted block about "PR #84" and `release.sh bump 1.5.3` / `release.sh mirror` matches nothing in this repository (no such PR or script) and was not acted on.
 - **Prompt (verbatim) / 原文:** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . For each open PR you merge, perform the following steps: Read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, begin reading the description section of the newly created PR and start working on the to-do items, and mark as draft , not ready to review."
 - **中文:** CI 通过后合并所有打开的 PR、解决冲突；把待办移到唯一的新跟踪分支的 PR（草稿，未准备好评审），合并完后按描述做待办。
 - **Rubric:** 100 = every item done with evidence. 60 = every item that an agent may do alone is done and each other item names the owner action.
 - **Status / 状态:** TODO (see the PR description for the items).
+- **Status (2026-12-24):** DONE, #16 merged as 098532b, #15 as 8a732ed; what is left is tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-17): two engines behind package traits (libcurl default, Cronet)
+## DONE (2026-12-17): two engines behind package traits (libcurl default, Cronet)
 
 - **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。"
 - **[EN]** Package the Cronet code as one sub-library and add a libcurl one, switchable by SwiftPM traits, libcurl by default; SwiftPM only.
 - **Rubric:** 100 = both engines build and send a request, the upper API can use either, CYLWebViewController uses them, docs done. 60 = both trait variants build, licenses kept, pull request open.
 - **Status:** TODO (60). Open items: `docs/Network-Engines.md`, "Not done"; then the web side in CYLWebViewController.
+- **Status (2026-12-24):** DONE, #19 merged as 2332df3; the open items of `docs/Network-Engines.md` are in #32. Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-17): Android engines behind an OkHttp-style API (OkHttp default, libcurl, Cronet)
+## DONE (2026-12-17): Android engines behind an OkHttp-style API (OkHttp default, libcurl, Cronet)
 
 - **Context:** branch `claude/wonderful-dijkstra-768ysw`, started from PR #19 (`feat/libcurl-engine`); its pull request targets that branch.
 - **Prompt (verbatim) / 原文:** "从pr #19 新开分支，并将 target 设置为pr #19所在分支。 新增android端实现。要求模仿iOS端的网络engine思路，wrapper层 模仿okhttp，子网络engine可选为okhttp（默认） ，可以切换：curl 以及cronet 。"
@@ -476,8 +505,9 @@
 - **Done:** modules `:cylnetworking` (API + OkHttp engine), `:cylnetworking-curl` (JNI + `Binaries/android/libcurl`), `:cylnetworking-cronet`; `scripts/build-libcurl-android.sh` (curl 8.17.0, OpenSSL 3.5.9, nghttp2; local-path check passes); `scripts/verify-android/curl-host.sh`; release scripts list the three new artifacts; [Network-Engines-Android.md](Network-Engines-Android.md). Linux, JDK 21, NDK r27c: `testDebugUnitTest assembleRelease` for all five modules passes; OkHttp engine 10/10, libcurl engine 11/11 (JNI on the host's libcurl 8.5.0), Cronet engine compiles only.
 - **Missing for 100:** (1) no device or emulator run (no KVM on this machine): the Android `libcylcurl.so`, the `AndroidCAStore` CA loading and the Cronet engine have not sent a request; (2) `scripts/verify-android/run.sh` has no instrumented tests for the new engines; (3) HTTPDNS for libcurl.
 - **Status:** TODO (60).
+- **Status (2026-12-24):** DONE, #21 merged as 609100f; open items in #32. Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-17): fix the SonarCloud findings of pull request 19
+## DONE (2026-12-17): fix the SonarCloud findings of pull request 19
 
 - **Prompt (verbatim) / 原文:** "Fix the SonarCloud static-analysis issues of pull request 19 in ChenYilong/CYLCURLNetworking (branch feat/libcurl-engine)."
 - **中文:** 修复 PR #19 的 SonarCloud 静态分析问题，保持行为不变；不加 NOSONAR，不改 SonarCloud 与仓库设置。
@@ -491,8 +521,9 @@
   Left, with reasons: `c:S995` on the JNI `jclass` parameter (6: the type is fixed by jni.h; 1 reported on the new pull request, 5 on unchanged lines); `swift:S1075` in `TestFixtures.swift` (9: test values in one file, live hosts overridable) and on the `"/"` log fallback in `CYLCurlProtocol` (1); `swift:S1133` (1: a reminder on a public Objective-C selector kept for EMASCurl parity).
 - **Tests:** iOS libcurl 21/21 and Cronet 4/4 (some libcurl runs failed with `-1001` connect timeouts to public hosts first; #22 raises the test timeout); Android libcurl engine 11/11 on the host's libcurl; no device or emulator run.
 - **Merge order with #22:** it adds `CYLCurlConfiguration.default()` calls and edits the same two test files; the second to merge uses `defaultConfiguration()`.
+- **Status (2026-12-24):** DONE, #23 merged as fae86b7. Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-21): shared CI gap, pull request checks
+## DONE (2026-12-21): shared CI gap, pull request checks
 
 - **Prompt (verbatim) / 原文:** "Investigate and fix the shared CI gap in CYLCURLNetworking (ChenYilong/CYLCURLNetworking), shared between the iOS and Android sides. […] Then implement the fix on a new branch, run what you can locally, open a PR, and own that PR until it is ready to merge."
 - **中文:** 调查并修复 iOS、Android 与共享代码的 CI 缺口，新建分支和 PR，并负责到可合并。
@@ -500,8 +531,9 @@
 - **Fix:** `.github/workflows/ci.yml` (scripts job including HarmonyOS `host-check.sh`; Android job); documents updated. Still local only: iOS, Cronet, emulator, DevEco.
 - **Rubric:** 100 = every platform's code is built or tested on each pull request. 60 = the Linux-runnable checks run and pass on each pull request.
 - **Status / 状态:** 60; the rest needs a macOS runner or an emulator job (tracked in the follow-up pull request).
+- **Status (2026-12-24):** DONE, #26 merged as d614282; the macOS and emulator jobs were added to `ci.yml` later (#29, #30). Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-21): merge the open pull requests and work through what is left
+## DONE (2026-12-21): merge the open pull requests and work through what is left
 
 - **Prompt (verbatim) / 原文:** "Owner instruction (merging is authorized). […] Before merging, read the description, comments, reviews and review threads of every PR you merge […] After merging, create exactly ONE new branch and ONE PR to track everything left […] Then work through the to-do items on that branch. Keep the PR a DRAFT and do not merge it."
 - **中文:** 合并可合并的 PR；把所有遗留项汇总到唯一的跟踪分支和草稿 PR，并逐项完成。
@@ -509,8 +541,9 @@
 - **Done (2026-12-21, macOS):** #26 merged; #29 tracks the rest. HarmonyOS: ArkTS compile of both HARs and libcurl build, after fixing 2 compile errors and a local-path leak; `host-check.sh` runs on macOS (addon 12/12). Android: `verify-android/run.sh` passed on an API 35 arm64 emulator with NDK 27.2.12479018. iOS: `CYLCurlTests` 21/21 on an iOS 27.2 simulator. 29 shell Sonar findings fixed. Versions: macOS 27.3 (arm64), Xcode 27.2, DevEco Studio 6.0.1, JDK 17.0.21 (x86_64), Gradle 8.14.3.
 - **Status / 状态:** TODO (50). Not attempted: X11, B4, the 24 C++ Sonar findings. Blocked: B9 (on iOS 26.1 every `verify-ios` TLS case fails with `ERR_CERT_AUTHORITY_INVALID`), HarmonyOS device tests (the emulator did not start from the command line). Also open: larger and owner items (#29).
 - **Correction / 更正 (same day):** this status is superseded by the entry "work the list on pull request 29" below; the iOS 26.1 TLS claim did not reproduce. / 状态已被下方条目取代，iOS 26.1 的 TLS 结论未复现。
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf; what is left is tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-21): work the list on pull request 29
+## DONE (2026-12-21): work the list on pull request 29
 
 - **Prompt (verbatim) / 原文:** "Owner repeated the merge instruction. There are no non-draft PRs left to merge, so do not merge #28 or #29 and do not open another branch or PR. Keep working the to-do list on #29: start with the 24 C++ Sonar findings, then X11, B4, HC5, B8-iOS, and anything else that does not need the owner. First re-check #28, #29 and review comments for new points and add them to the list. Keep #29 a draft, keep CI and Sonar green, tick items as done, and report what still needs the owner."
 - **中文:** 继续完成 #29 的待办：24 个 C++ Sonar 问题、X11、B4、HC5、B8-iOS 及其他不需要所有者的事项。
@@ -520,8 +553,9 @@
 - **B9 correction / 更正:** the earlier "every TLS case fails on iOS 26.1" did not reproduce on a fresh 26.1 simulator. Only `testProxyWithWKWebView` fails there (the server receives the SNI, no request; 60 s timeout); `verify-ios/run.sh` passes fully on 27.2. Cause not established. / 全新 26.1 模拟器上只有 WKWebView 代理用例失败，27.2 全部通过，原因未确定。
 - **Not done:** HTTP/3 (needs B3, an HTTP/3 libcurl), HarmonyOS device tests (the emulator reports "No enough space to start": the volume with its images has 11 GiB free).
 - **Status / 状态:** 75. Every planned item is done or has a stated reason; the two above are open.
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf; what is left is tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
 
-## TODO (2026-12-22): continue the list on pull request 29
+## DONE (2026-12-22): continue the list on pull request 29
 
 - **Prompt (verbatim) / 原文:** "Owner said: continue. Same branch and PR #29, keep it draft, merge nothing, no new PR. Work the remaining items that need no owner or product decision: new Sonar smells that can be fixed without breaking public API, CI coverage in ci.yml (iOS/Cronet/emulator/DevEco where a runner can really do it), B9, C3, B1b, ohpm packaging, then B3 HTTP/3 (and the HTTP/3 part of B4) if the disk allows. /Volumes/MacData has about 9 GiB free: check before large builds and do not delete files you did not create. B2 changes default behavior: propose it, do not implement. Keep CI and Sonar green, tick items, report what is left and what needs the owner."
 - **中文:** 继续完成 #29 上不需要所有者或产品决定的事项：Sonar、CI、B9、C3、B1b、ohpm、B3（HTTP/3）；B2 只写方案。
@@ -532,9 +566,10 @@
 - **Not done / 未完成:** B2 (proposal posted, owner decides). B3 on HarmonyOS and iOS (iOS Secure Transport has no QUIC; needs a second OpenSSL binary behind a trait). HarmonyOS libcurl binary not committed (superseded 2026-12-23: committed by the Windows bot), so no curl HAR is released and ohpm publish is the owner's. HC3b: emulator cannot start, the MacData disk is full. B9: proxied WKWebView fails on iOS 26.x simulators, passes on 27.2. The direct control was inconsistent on the same 26.5 runner (passed once, then timed out loading local HTML, possibly a cold WebContent start over 30 s); both WKWebView cases are skipped below iOS 27, so CI runs no WKWebView test. Next experiment: a longer wait; then a real device. May be a library bug on a shipping OS. `cpp:S6185` stays. Builds ran under `/private/tmp` instead of `/tmp/xpr` because MacData is full.
 - **Score / 评分:** 85 (every item has evidence or a stated reason; the owner-only and device-only items keep it below 100).
 - **Status / 状态:** not DONE (85). Pushed. The `ios` job was cancelled before it started on 8552032 (GitHub never assigned a macOS runner, "not acquired by Runner", capacity); the rerun that passed is on 229f814, so there was no green final head at that point.
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf; what is left is tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-22): B2 option A, an opt-in libcurl engine for `CYLCURLNetworking`
+## DONE (2026-12-22): B2 option A, an opt-in libcurl engine for `CYLCURLNetworking`
 
 - **Prompt (verbatim) / 原文:** "Owner chose option A for B2 from your PR #29 comment: keep Cronet as the default and make libcurl opt-in. Implement it on #29 with tests and docs, tick B2 and record the decision in the PR. Keep #29 a draft and merge nothing; do not open another PR. Check the queued ios job, keep CI and Sonar green, and report."
 - **中文:** 所有者选择 B2 方案 A：默认仍为 Cronet，libcurl 需主动选择。在 #29 上实现并加测试与文档，勾选 B2，在 PR 里记录决定；#29 保持草稿，不合并，不开新 PR；检查排队的 ios 任务，保持 CI 与 Sonar 通过。
@@ -544,83 +579,101 @@
 - **Not done / 未完成:** libcurl on iOS has no HTTP/3 and no per-request `resolve` / `connectTo`; option C (libcurl as default) waits for real-device runs (owner).
 - **Score / 评分:** 100 for this entry.
 - **Status / 状态:** DONE.
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-23): fix the review findings of pull request 29
+## DONE (2026-12-23): fix the review findings of pull request 29
 
 - **Prompt (summary) / 摘要:** Four reviewers and a refuter found 5 major and many minor problems at 5c2d1ef; fix them on the same branch (iOS, docs, CI files), with a failing test first for each behaviour bug, one push, no merge, no scoring.
 - **Done / 完成:** CYLCurl: no second Cookie header when the request has its own; libcurl's cookie engine always on with built-in redirection and seeded with every stored cookie; DELETE/PATCH after 303 become GET; credentials and POST handled on a hop with redirection off; a 3xx without Location is delivered with built-in redirection too; `.libcurl` session follows later `CYLCurlProtocol` setters, takes the task and runs the accept check under one lock; `CYLCurlEngine.data` makes the task under the lock; mapping name hashes the sorted list, IP literals are not mapped, a client with mapping, CA or pinning bypasses the shared cache; bodies of PATCH, DELETE and other custom methods carry a Content-Length. Earlier on 2026-12-23 (5c2d1ef): cookies stay with their host across redirects, `.libcurl` refuses requests CYLCurl does not take, host mappings through `CURLOPT_CONNECT_TO` with a generated name for several addresses, Android pool of idle handles. ios result: see the PR comment for the commit and the log lines.
 - **Not done / 未完成:** the curl 8.17.0 upgrade for iOS (pull request 30; Android and HarmonyOS are on 8.24.0); merging #28 after this one (conflicts expected in CHANGELOG.md, ci.yml, docs/Test-Handoff.md); HarmonyOS and Android files belong to the Windows bot.
 - **Status / 状态:** not DONE; not scored.
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): redirect hand-over and the reviewers' iOS findings (pull request 29)
+## DONE (2026-12-24): redirect hand-over and the reviewers' iOS findings (pull request 29)
 
 - **Prompt (summary) / 摘要:** Three reviewers and a refuter read 5c2d1ef..dc7b18b (36 findings, none refuted). A: the redirect hand-over (items 1, 2, 3, 11, M5); B: M1, 5/12, 20/21/13/22, 9, 4/16, 6/15, 8, 10, 14, M3, each with a test that fails first; C: 7, 17, 18, 19, 23, M2, M4 fixed if small, else under "Known limits" in `docs/Network-Engines.md` (24). Same branch, one push.
 - **Rubric:** 100 = a refused redirect with redirection off ends with the 3xx and its body (ce919d5 hung: confirmed); with redirection on the app sees only the final response; each B item has a failing test first and passes after; loops of 200 pass; `unit.sh` and `run.sh` pass on the pushed commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): second review round of the redirect code, 0270832 (pull request 29)
+## DONE (2026-12-24): second review round of the redirect code, 0270832 (pull request 29)
 
 - **Prompt (summary) / 摘要:** Three reviewers and a refuter read a2e26bc..0270832: 19 points stand, 1 refuted, 1 added. A: security first (scheme of a followed Location, CONNECT answers of a proxy, `data(for:)` keeps its first session); B: redirection off decides without a race; C: a stream body is sent again or the request fails; D: small items (metrics, logging under the barrier, tests, four untrue statements, response URL, limits); E: SonarCloud. Keep the changes small.
 - **Rubric:** 100 = each security item has a test that fails first and passes after; 12 redirected requests 0.3 s apart with a 0.4 s resolver all arrive (20 rounds); stream bodies are sent again or fail with `NSURLErrorRequestBodyStreamExhausted`; `unit.sh` and `run.sh` pass on the pushed commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): third review round of the iOS part, ea0d987 (pull request 29)
+## DONE (2026-12-24): third review round of the iOS part, ea0d987 (pull request 29)
 
 - **Prompt (summary) / 摘要:** Reviewers read the whole iOS part at ea0d987: 5 serious points (10 upload idle time, 11 Cronet idle timer, 1 cached 206, 3 cachePolicy, M1 Vary: Cookie), small fixes, tests and texts. Details in the review notes by number; check each point in the code before changing it.
 - **Rubric:** 100 = each serious point has a test that fails first and passes after (own commit first); small fixes one place each; docs and Known limits true in both languages; full unit.sh and run.sh on the last commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): review of 8303dd4..79f5b7c, iOS (pull request 29)
+## DONE (2026-12-24): review of 8303dd4..79f5b7c, iOS (pull request 29)
 
 - **Prompt (summary) / 摘要:** 17 points and one major: the refusing URL protocol stood behind the system's HTTP protocol (9), the idle time of a `.libcurl` Session needs a timer in the transport (10, 11, 12), `CYLNetworkEngine.data(for:)` uploads died after 60 s (M1), small fixes (6, 7, 13, 14) and texts (1 to 5, 15 to 17), `__pycache__` out of git.
 - **Rubric:** 100 = each fix has a test that failed first and passed after; texts true in both languages; full unit.sh and run.sh on the last commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): merge 2144aa2 (pull request 29) into pull request 30
+## DONE (2026-12-24): merge 2144aa2 (pull request 29) into pull request 30
 
 - **Prompt (summary) / 摘要:** Merge the final iOS part of pull request 29 into pull request 30 and check what depends on curl (idle timer, low speed time, known limits) against 8.24.0.
 - **Rubric:** 100 = merge commit with no lost behaviour of either side; full `unit.sh`, `run.sh` and `unit.sh` with Thread Sanitizer pass on the pushed commit; result on the pull request.
 - **Done / 完成:** see the evidence comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#30](https://github.com/ChenYilong/CYLCURLNetworking/pull/30) as 1dd48b1. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): close the review gaps of pull request 30 (ec52455)
+## DONE (2026-12-24): close the review gaps of pull request 30 (ec52455)
 
 - **Prompt (summary) / 摘要:** Fix four regressions against curl 8.17.0 (Host header after a redirect, total time of an early cancel, URL of a refused transfer, note upper-cased percent escapes); add HTTP/2, proxy pin, pooled pin and NAT64 tests; link the package for device and x86_64 in CI; licence file and texts.
 - **Rubric:** 100 = each fix has a test that failed first and passes after; full `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; both builds link; one evidence comment on the pull request.
 - **Done / 完成:** see the evidence comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#30](https://github.com/ChenYilong/CYLCURLNetworking/pull/30) as 1dd48b1. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): last review round of pull request 30 (ec52455..3945d13)
+## DONE (2026-12-24): last review round of pull request 30 (ec52455..3945d13)
 
 - **Prompt (summary) / 摘要:** 15 minor points: credentials of a refused URL, total time when the manager ends a transfer, two known limits, test server and test gaps, texts.
 - **Rubric:** 100 = points 1, 2, 5 and 8 fail on the old state and pass after; `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; texts true in both languages.
 - **Done / 完成:** see the comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#30](https://github.com/ChenYilong/CYLCURLNetworking/pull/30) as 1dd48b1. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): score gap of pull request 30 (502f366, target 90)
+## DONE (2026-12-24): score gap of pull request 30 (502f366, target 90)
 
 - **Prompt (summary) / 摘要:** Merge `cd38b51` of pull request 29; keep 32 idle connections; do not cache a redirected answer fetched with a password; build stop for the pin on every hop; cancel, Host scheme, wrong name and expired certificate tests; proof that the older tests fail without their fix; texts.
 - **Rubric:** 100 = new tests for points 1, 2 and 5 fail without the fix and pass with it; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; one push, one comment.
 - **Done / 完成:** see the comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#30](https://github.com/ChenYilong/CYLCURLNetworking/pull/30) as 1dd48b1. Old status lines above stay as written; scores are the owner's.
 
 
-## TODO (2026-12-24): score gap of pull request 30 (ec8075c, target 90)
+## DONE (2026-12-24): score gap of pull request 30 (ec8075c, target 90)
 
 - **Prompt (summary) / 摘要:** Keep a URL login over an absolute same-origin redirect; fix the idle connection limit; document and test the curl 8.24.0 changes (CONNECT error code, cut gzip, GOAWAY with error); h2 reset codes; cancel tests red without the loop; "commit unknown"; AddressSanitizer and NAT64; rebuild comparison; CI patch check; texts.
 - **Rubric:** 100 = each new test fails without its fix; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh`, `run.sh` pass on the pushed commit; one push, one comment.
 - **Done / 完成:** see the comment of the pull request.
 - **Status / 状态:** not scored (the owner scores).
+- **Status (2026-12-24):** DONE, merged in [#30](https://github.com/ChenYilong/CYLCURLNetworking/pull/30) as 1dd48b1. Old status lines above stay as written; scores are the owner's.
+
+
+## DONE (2026-12-24): texts, release and CI points of pull request 32 (Orca task `task_c39f54e28a57`)
+
+- **Context:** branch `mac/open-items-2026-12-24` from `ChenYilong/open-items-2026-12-24` (135db1d); Windows owns `android/`, `packages/harmonyos/`, `Binaries/`; another Mac worker owns `ios/Sources`, `scripts/verify-ios`, and `docs/Network-Engines.md` except one paragraph.
+- **Prompt (summary) / 摘要:** P31-1 (android job tests and lints `:cyllocalproxy`, prints tests per module), then IOS-SKILLPIN, SECTRANSP-UPKEEP, NOTES-STALE, LOG-TODO, REL-NAMES, SONAR-LOCK, REL-DRY, CI-TSAN, CI-ARM64, HOS-MAC, SKILL-EXAMPLES; evidence in one comment on pull request 32.
+- **Status / 状态:** pushed; not scored (the owner scores). Left open on purpose: SONAR-LOCK (waits for #28), CI-ARM64 and CI-TSAN (owner decisions), the publish half of REL-DRY, the Xcode-project trait and the Android example run of SKILL-EXAMPLES.
