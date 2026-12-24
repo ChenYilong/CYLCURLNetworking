@@ -1,12 +1,18 @@
 import CYLCronet
 import Flutter
 import UIKit
+#if canImport(cyl_http_client)
+import cyl_http_client
+#endif
 
 /// Forwards the `cyl_cronet` channel to `CYLCronet` (the CYLCURLNetworking Swift package).
 public class CylCronetPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "cyl_cronet", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(CylCronetPlugin(), channel: channel)
+    #if canImport(cyl_http_client)
+    CylHttpClientHandler.register(with: registrar) // only when CYL_NETWORKING_ENGINES is set (Package.swift)
+    #endif
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
