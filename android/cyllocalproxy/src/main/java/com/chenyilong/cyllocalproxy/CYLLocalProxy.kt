@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadFactory
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -74,6 +75,9 @@ class CYLLocalProxy {
     internal var serverSocket: ServerSocket? = null
         private set
     private var executor: ExecutorService? = null
+
+    /** Counted down when the accept thread of the running proxy has left [acceptLoop]. */
+    private var acceptEnded: CountDownLatch? = null
     private val threadCount = AtomicInteger()
 
     /** Makes the pool of the accept loop and the connections; a test puts one here that cannot start threads. */
@@ -104,8 +108,15 @@ class CYLLocalProxy {
         val pool = newThreadPool { r ->
             Thread(r, "CYLLocalProxy-${threadCount.incrementAndGet()}").apply { isDaemon = true }
         }
+        val ended = CountDownLatch(1)
         try {
-            pool.execute { acceptLoop(socket, pool) }
+            pool.execute {
+                try {
+                    acceptLoop(socket, pool)
+                } finally {
+                    ended.countDown()
+                }
+            }
         } catch (e: Throwable) {
             socket.closeQuietly()
             pool.shutdown()
@@ -113,16 +124,34 @@ class CYLLocalProxy {
         }
         serverSocket = socket
         executor = pool
+        acceptEnded = ended
         return socket.localPort
     }
 
-    /** Stops listening. Tunnels already open keep running until either side closes. */
+    /**
+     * Stops listening, and returns once the port is free again. Tunnels already open keep running until either side
+     * closes.
+     */
     @Synchronized
     fun stop() {
         serverSocket?.close()
         serverSocket = null
         executor?.shutdown()
         executor = null
+        awaitAcceptEnd()
+    }
+
+    /**
+     * On Linux and Android, closing a socket while a thread is in accept() only wakes that thread: the port stays taken
+     * until it has left the call, and a start() right after stop() would move to another port.
+     */
+    private fun awaitAcceptEnd() {
+        try {
+            acceptEnded?.await(ACCEPT_END_MILLIS, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        acceptEnded = null
     }
 
     /** Replaces the host-to-IP mapping. Takes effect for new connections; open tunnels are not touched. */
@@ -378,6 +407,7 @@ class CYLLocalProxy {
     internal companion object {
         private const val MAX_HEAD = 64 * 1024
         private const val ACCEPT_RETRY_MILLIS = 100L
+        private const val ACCEPT_END_MILLIS = 1_000L
         private val CRLFCRLF = byteArrayOf(13, 10, 13, 10)
 
         /** Reads up to and including the blank line. Returns the head and any bytes read past it, or null on EOF. */

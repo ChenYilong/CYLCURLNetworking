@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.logging.Handler
 import java.util.logging.LogRecord
@@ -154,6 +155,24 @@ class CYLLocalProxyFailureTest {
 
         assertFalse(proxy.isRunning)
         assertEquals(0, proxy.port)
+    }
+
+    @Test
+    fun stopReturnsOnlyAfterTheAcceptThreadHasRun() {
+        var began = false
+        proxy.newThreadPool = { factory ->
+            object : ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, LinkedBlockingQueue(), factory) {
+                override fun beforeExecute(t: Thread, r: Runnable) {
+                    Thread.sleep(300) // a slow accept thread: it still has the socket when stop() is called
+                    began = true
+                }
+            }
+        }
+        proxy.start()
+
+        proxy.stop()
+
+        assertTrue("stop() returned while the accept thread still held the port", began)
     }
 
     @Test
