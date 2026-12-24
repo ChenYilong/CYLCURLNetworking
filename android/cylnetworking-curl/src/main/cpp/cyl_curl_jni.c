@@ -411,20 +411,29 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
     return (*env)->NewStringUTF(env, curl_version());
 }
 
+// Puts the percent-decoded part into *out, which stays NULL when the URL has none. 0 when it cannot be passed on: an
+// option is a C string, so a NUL cannot. CURLU_URLDECODE would refuse every control character.
+static int cyl_url_part(CURL *curl, const CURLU *url, CURLUPart part, CURLUcode none, char **out) {
+    char *raw = NULL;
+    const CURLUcode code = curl_url_get(url, part, &raw, 0);
+    if (code != CURLUE_OK) return code == none;
+    int length = 0;
+    *out = curl_easy_unescape(curl, raw, 0, &length);
+    curl_free(raw);
+    return *out != NULL && memchr(*out, 0, (size_t) length) == NULL;
+}
+
 // libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would lose it.
-// Given as options it goes on to the same origin, and only there. A login that cannot be decoded is left to the URL.
+// Given as options it goes on to the same origin, and only there. A login with %00 is left to the URL.
 static void cyl_set_login(CURL *curl, const char *url) {
     CURLU *parts = curl_url();
     char *user = NULL;
     char *password = NULL;
-    if (parts != NULL && curl_url_set(parts, CURLUPART_URL, url, 0) == CURLUE_OK) {
-        const CURLUcode no_user = curl_url_get(parts, CURLUPART_USER, &user, CURLU_URLDECODE);
-        const CURLUcode no_password = curl_url_get(parts, CURLUPART_PASSWORD, &password, CURLU_URLDECODE);
-        if ((no_user == CURLUE_OK || no_user == CURLUE_NO_USER) &&
-            (no_password == CURLUE_OK || no_password == CURLUE_NO_PASSWORD) && (user != NULL || password != NULL)) {
-            curl_easy_setopt(curl, CURLOPT_USERNAME, user != NULL ? user : "");
-            curl_easy_setopt(curl, CURLOPT_PASSWORD, password != NULL ? password : "");
-        }
+    if (parts != NULL && curl_url_set(parts, CURLUPART_URL, url, 0) == CURLUE_OK &&
+        cyl_url_part(curl, parts, CURLUPART_USER, CURLUE_NO_USER, &user) &&
+        cyl_url_part(curl, parts, CURLUPART_PASSWORD, CURLUE_NO_PASSWORD, &password) && (user != NULL || password != NULL)) {
+        curl_easy_setopt(curl, CURLOPT_USERNAME, user != NULL ? user : "");
+        curl_easy_setopt(curl, CURLOPT_PASSWORD, password != NULL ? password : "");
     }
     curl_free(user);
     curl_free(password);
@@ -443,9 +452,15 @@ static int cyl_location_has_login(const char *line, size_t length) {
     while (at < length && (line[at] == ' ' || line[at] == '\t')) at++;
     const size_t value = at;
     while (at < length && strchr("/?#", line[at]) == NULL && line[at] != ':') at++; // The scheme, if there is one.
-    at = at < length && line[at] == ':' ? at + 1 : value;
-    if (at + 1 >= length || line[at] != '/' || line[at + 1] != '/') return 0;
-    at += 2;
+    const int has_scheme = at < length && line[at] == ':';
+    at = has_scheme ? at + 1 : value;
+    // libcurl reads an authority after one to three slashes; without a scheme a single slash starts a path.
+    int slashes = 0;
+    while (slashes < 3 && at < length && line[at] == '/') {
+        at++;
+        slashes++;
+    }
+    if (slashes < (has_scheme ? 1 : 2)) return 0;
     while (at < length && strchr("@/?#\r\n", line[at]) == NULL) at++; // '@' first: the authority names a login.
     return at < length && line[at] == '@';
 }
