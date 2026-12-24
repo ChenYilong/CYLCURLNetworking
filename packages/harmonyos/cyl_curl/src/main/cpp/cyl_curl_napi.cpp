@@ -16,6 +16,7 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -258,7 +259,7 @@ int Connected(void *user, char *, char *, int, int) {
 }
 
 // Milliseconds left before the read timeout, or 1000 while it is not running.
-long ReadTimeLeft(ReadClock *clock, const std::string &headers, long timeout_ms) {
+long ReadTimeLeft(ReadClock *clock, std::string_view headers, long timeout_ms) {
     long redirects = 0;
     curl_easy_getinfo(clock->curl, CURLINFO_REDIRECT_COUNT, &redirects);
     if (timeout_ms <= 0 || !clock->connected || redirects != clock->redirects) return 1000;
