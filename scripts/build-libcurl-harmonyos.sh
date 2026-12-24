@@ -100,7 +100,8 @@ for abi in $ABIS; do
 
     # One shared library named libcylcurl.so, so it cannot clash with another libcurl.so in the app.
     # OpenSSL and nghttp2 are linked in and hidden, unused sections dropped.
-    cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" \
+    # _GNU_SOURCE: the OHOS toolchain is not "Linux" to curl, and HTTP/3 needs struct mmsghdr and recvmmsg of musl.
+    cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" -DCMAKE_C_FLAGS="$flags -D_GNU_SOURCE" \
         -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcylcurl -DCURL_LIBCURL_SOVERSION=OFF \
         "${only_http[@]}" -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
         -DENABLE_CURL_MANUAL=OFF -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
