@@ -107,8 +107,10 @@ final class CYLCurlResponseCache: @unchecked Sendable {
     func revalidatedResponse(_ sent: CachedURLResponse, headers: [String: String], for request: URLRequest) -> CachedURLResponse {
         return cacheQueue.sync {
             autoreleasepool { () -> CachedURLResponse in
-                let updated = sent.cylUpdatedResponse(headersFrom304: headers)
-                    .map { sanitizedResponseForStorage($0, stage: "revalidatedResponse", request: request) } ?? sent
+                var updated = sent
+                if let merged = sent.cylUpdatedResponse(headersFrom304: headers) {
+                    updated = sanitizedResponseForStorage(merged, stage: "revalidatedResponse", request: request)
+                }
                 if let stored = urlCache.cachedResponse(for: request), stored.cylETag() == sent.cylETag(),
                    stored.cylLastModified() == sent.cylLastModified(), stored.cylMatchesVaryHeaders(for: request) {
                     urlCache.storeCachedResponse(updated, for: request)

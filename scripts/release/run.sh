@@ -17,7 +17,10 @@ if [[ $step = check-frozen ]]; then
   work=$(mktemp -d "${TMPDIR:-/tmp}/cylfrozen.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   # "blob-id<TAB>path" of every file of the Maven folder, without the metadata files, which every release rewrites.
-  list() { git ls-tree -r "$1" -- "$maven_dir" | awk -F'\t' '{ split($1, a, " "); print a[3] "\t" $2 }' | { grep -v '/maven-metadata.xml' || true; } | sort; }
+  list() {
+    local ref=$1
+    git ls-tree -r "$ref" -- "$maven_dir" | awk -F'\t' '{ split($1, a, " "); print a[3] "\t" $2 }' | { grep -v '/maven-metadata.xml' || true; } | sort
+  }
   list HEAD > "$work/head"
   [[ -s "$work/head" ]] || { echo "HEAD has no $maven_dir"; exit 1; }
   tags=$(git ls-remote --tags --refs origin | sed -n 's|.*refs/tags/\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' | sort -V)
