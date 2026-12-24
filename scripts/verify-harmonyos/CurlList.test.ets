@@ -227,22 +227,6 @@ export default function curlListTest(): void {
       expect((await client.newCall(request).execute()).code).assertEqual(200);
     });
 
-    // 18449 drops the second request of a connection; `/probe-cut` is dropped while its body is still being sent.
-    it('libcurl_upload_cut_on_a_reused_connection_is_sent_again', 0, async (): Promise<void> => {
-      if (SERVER_IP !== '127.0.0.1') {
-        return;
-      }
-      const mappings: Record<string, string> = {};
-      mappings['api.cyl.test'] = SERVER_IP;
-      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 8000 });
-      const client = new CylHttpClientBuilder().engine(engine).build();
-      await client.newCall(new CylRequestBuilder().url('https://api.cyl.test:18449/probe').build()).execute();
-      const upload = new CylRequestBuilder().url('https://api.cyl.test:18449/probe-cut')
-        .post(CylRequestBody.create('x'.repeat(4194304), 'text/plain')).build();
-      const answer = (await client.newCall(upload).execute()).body.string();
-      expect(answer).assertEqual('probe:retried:4194304:baa7a6d36ffa957552df230235c2d51d735f28d49c58a5f3438a3a973a25a37d');
-    });
-
     // The behaviour changes of curl 8.24.0 that reach this engine (it has no proxy setting for the fourth).
     it('libcurl_login_in_the_url_is_kept_over_a_redirect_to_the_same_origin', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
@@ -359,6 +343,26 @@ export default function curlListTest(): void {
       const request: CylRequest = new CylRequestBuilder().url('https://api.cyl.test:18449/').build();
       expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
       expect((await client.newCall(request).execute()).body.string()).assertEqual('replaced');
+    });
+
+    // After the test above, which must be the first on 18449. Another host name, so it takes none of that test's
+    // connections. 18449 drops each connection's second request, `/probe-cut` while its body is still being sent. curl
+    // reports a send error only in some rounds, so there are many.
+    it('libcurl_upload_cut_on_a_reused_connection_is_sent_again', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const mappings: Record<string, string> = {};
+      mappings['proxy.cyl.test'] = SERVER_IP;
+      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 8000 });
+      const client = new CylHttpClientBuilder().engine(engine).build();
+      await client.newCall(new CylRequestBuilder().url('https://proxy.cyl.test:18449/probe').build()).execute();
+      const upload = new CylRequestBuilder().url('https://proxy.cyl.test:18449/probe-cut')
+        .post(CylRequestBody.create('x'.repeat(4194304), 'text/plain')).build();
+      for (let round = 0; round < 40; round++) {
+        const answer = (await client.newCall(upload).execute()).body.string();
+        expect(answer).assertEqual('probe:retried:4194304:baa7a6d36ffa957552df230235c2d51d735f28d49c58a5f3438a3a973a25a37d');
+      }
     });
 
     // stall.py, HTTP/2: each connection answers its first request; to every further one 18450 says nothing and 18451

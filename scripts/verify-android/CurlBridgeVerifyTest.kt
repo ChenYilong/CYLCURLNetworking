@@ -369,30 +369,30 @@ class CurlBridgeVerifyTest {
     @Test
     fun anUploadCutOnAReusedConnectionIsSentAgain() {
         ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
-            val connections = AtomicInteger()
             val writer = thread {
                 runCatching {
                     while (true) {
                         val socket = server.accept()
-                        val first = connections.incrementAndGet() == 1
-                        thread { runCatching { socket.use { cutSecondUpload(it, first) } } }
+                        thread { runCatching { socket.use { cutSecondUpload(it) } } }
                     }
                 }
             }
             val client = client(CYLCurlEngine())
             val url = "http://127.0.0.1:${server.localPort}/"
             assertEquals("0", client.get(url).body.string())
-            val body = CYLRequestBody("text/plain", "x".repeat(8 shl 20).toByteArray())
-            val answer = client.newCall(CYLRequest.Builder().url(url).post(body).build()).execute().body.string()
-            assertEquals((8 shl 20).toString(), answer)
-            assertEquals(2, connections.get())
+            val body = CYLRequestBody("text/plain", "x".repeat(4 shl 20).toByteArray())
+            val upload = CYLRequest.Builder().url(url).post(body).build()
+            // curl reports a send error only in some rounds, so there are many.
+            repeat(40) { round ->
+                assertEquals("round $round", (4 shl 20).toString(), client.newCall(upload).execute().body.string())
+            }
             server.close()
             writer.join(5_000)
         }
     }
 
-    /** Answers each request with the length of its body; the [first] connection is reset at its second request. */
-    private fun cutSecondUpload(socket: Socket, first: Boolean) {
+    /** Answers each request with the length of its body; each connection is reset at its second request. */
+    private fun cutSecondUpload(socket: Socket) {
         socket.soTimeout = 10_000
         val input = DataInputStream(socket.getInputStream().buffered())
         var number = 0
@@ -403,7 +403,7 @@ class CurlBridgeVerifyTest {
                 if (line.isEmpty()) break
                 if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
             }
-            if (first && ++number == 2) {
+            if (++number == 2) {
                 socket.setSoLinger(true, 0) // close sends a reset, with the body still on its way
                 return
             }
