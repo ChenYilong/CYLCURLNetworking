@@ -10,6 +10,9 @@ When a task needs build or test results, use these in order; GitHub CI is the la
 3. **Wait for remote results** (SonarCloud, or a workflow once one exists) only when nothing above can replace them.
 
 - **The `ios` job runs on `macos-26-intel`** (GitHub had no free arm64 Mac for this repository on 2026-12-24), so CI tests the x86_64 simulator slice only; the arm64 slice is tested on the maintainer's Mac, and `macos-latest` can come back when arm64 Macs are available.
+- **Two iOS checks are done by hand, not in CI (decided 2026-12-24, the owner may change it).**
+  1. Thread Sanitizer: before pushing a change under `ios/Sources`, run `scripts/verify-ios/unit.sh "$UDID" -enableThreadSanitizer YES` and read its `WARNING: ThreadSanitizer` lines (none is accepted). Suggestion if the owner wants it in CI: a second `unit.sh` step in the `ios` job only when `ios/Sources/**` changed; it runs the unit tests again (113 on 2026-12-24), so it adds the duration of one `unit.sh` run on a runner that is already hard to get, which is why it is not added now.
+  2. The committed `Binaries/ios/libcurl-HTTP2.xcframework` comes from `scripts/build-libcurl.sh`: before a release, run `scripts/build-libcurl.sh <empty work dir>` on a Mac and compare the member lists (`ar -t` of each slice's `libcurl.a`) with the committed ones. Suggestion for CI: a manual (`workflow_dispatch`) job that does the same; it builds curl and nghttp2 for every slice, which is slow (not timed), so it would not run on a pull request.
 - **Local CI dry run on a simulator (iOS).** Prefer `simslim` from the MobAI tap, for simulator debugging and screenshots:
   1. Install it once with the native Homebrew on Apple silicon: `/opt/homebrew/bin/brew install mobai-app/tap/simslim`
      (it needs the tap trusted: `brew trust --formula mobai-app/tap/simslim`; the `brew` in `/usr/local` runs under Rosetta and
