@@ -40,7 +40,7 @@ proxy.portDidChange = { _ in                               // 后台被回收后
 
 - `apply(to:)` 设置的是 `WKWebsiteDataStore.proxyConfigurations`（Network 框架的 `ProxyConfiguration(httpCONNECTProxy:)`）。iOS 16 及以下没有这个属性，继续用 CYLWebViewController 现有的 `NSURLProtocol` 路线。
 - App 进后台被挂起后监听可能失效：回到前台时自动重建，优先同一端口；端口变了会回调 `portDidChange`。
-- `stop()` 之后立即 `start(preferredPort:)`（未发布版本起）：等旧监听释放端口后再启动（最多 1 秒），因此能拿到同一端口；端口报告之前调用 `stop()`，该次启动以 `completion(0, NWError.posix(.ECANCELED))` 结束。 / Since the unreleased version, a `start(preferredPort:)` right after `stop()` waits until the old listener has released its port (at most 1 s), so it gets the same port; a `stop()` before the port is reported ends that start with `completion(0, NWError.posix(.ECANCELED))`.
+- `stop()` 之后立即 `start(preferredPort:)`（1.101.2 之后的版本）：等旧监听释放端口后再启动（最多 1 秒），因此能拿到同一端口；端口报告之前调用 `stop()`，该次启动以 `completion(0, NWError.posix(.ECANCELED))` 结束。 / After release 1.101.2, a `start(preferredPort:)` right after `stop()` waits until the old listener has released its port (at most 1 s), so it gets the same port; a `stop()` before the port is reported ends that start with `completion(0, NWError.posix(.ECANCELED))`.
 - `connectionLogger` 可以记录每个连接用的 IP 或失败原因。
 
 ## Android（`io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`）
