@@ -45,6 +45,7 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 ```
 
 - Other API (checked in `CYLLocalProxy.kt`): `setHostAddresses(Map<String, List<String>>)` (several addresses per host, tried in order), `listener` (called per tunnel or request with the address used, or the error), `fallbackToSystemDns` (default true), `connectTimeoutMillis` (default 10 000), `headTimeoutMillis` (default 30 000; how long a client may take to send the request head), `port` (0 when stopped), `isRunning`, `start(preferredPort = 0)` (returns the port; a taken preferred port falls back to a free one; calling it while running returns the current port), `stop()` (open tunnels keep running until either side closes).
+- If `resolver` throws, the lookup counts as failed: the system DNS is used when `fallbackToSystemDns` is true, otherwise the client gets a 502 and `listener` gets the exception. If `listener` throws, it is logged and the connection goes on. 0.3.0 and earlier do neither and can crash the app; the fix ships after 0.3.0.
 - `CYLLocalProxyWebView.apply(proxy)` throws `IllegalStateException("start the proxy first")` if the proxy is not running. The module needs minSdk 21.
 - Call `apply` on the main thread. It uses `androidx.webkit.ProxyController` and affects every WebView in the process; loopback addresses stay direct. `CYLLocalProxyWebView.clear()` removes it.
 

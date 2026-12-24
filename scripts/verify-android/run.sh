@@ -41,6 +41,10 @@ dependencies {
     "androidTestImplementation"("junit:junit:4.13.2")
 }
 configurations.configureEach { resolutionStrategy.deactivateDependencyLocking() }
+// A failed unit test prints its whole exception: the CI log is all that is kept of a run.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
 KTS
 done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/

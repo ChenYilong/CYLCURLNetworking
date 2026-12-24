@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **[EN]** Android `CYLLocalProxy`: an exception on one connection closes that connection only. A socket closed before the second relay direction started crashed the app (`SocketException: Socket is closed`), as did an exception thrown by `resolver` or `listener`. 0.3.0 and earlier have this bug.
-  **[CN]** Android `CYLLocalProxy`：单个连接上的异常只关闭该连接。此前若套接字在第二个转发方向启动前已关闭，应用会崩溃（`SocketException: Socket is closed`），`resolver`、`listener` 抛出异常也会导致崩溃。0.3.0 及更早版本存在此问题。
+- **[EN]** Android `CYLLocalProxy`: an exception or error on one connection closes that connection only. A socket closed before the second relay direction started crashed the app (`SocketException: Socket is closed`), and an exception from `resolver` or `listener` could too. A resolver that throws now counts as a failed lookup, and a listener that throws is logged while the connection goes on. A failed `accept()` is retried instead of leaving a proxy that hangs its clients, and after one direction of a tunnel ends the other is closed after 60 to 120 s of silence. 0.3.0 and earlier have these bugs.
+  **[CN]** Android `CYLLocalProxy`：单个连接上的异常或错误只关闭该连接。此前若套接字在第二个转发方向启动前已关闭，应用会崩溃（`SocketException: Socket is closed`），`resolver`、`listener` 抛出异常也可能导致崩溃。现在 `resolver` 抛出异常按解析失败处理，`listener` 抛出异常只记日志、连接继续。`accept()` 失败会重试，不再留下让客户端挂起的代理；隧道一个方向结束后，另一方向静默 60 到 120 秒即关闭。0.3.0 及更早版本存在这些问题。
 - **[EN]** iOS `CYLCURLNetworking`: `SessionConfiguration.engine` (`.cronet`, the default, or `.libcurl`, opt-in per `Session`). Nothing changes for existing apps; `.libcurl` needs the `libcurl` trait, which is on by default and links the libcurl library into the product.
   **[CN]** iOS `CYLCURLNetworking`：新增 `SessionConfiguration.engine`（默认 `.cronet`，可按 `Session` 选择 `.libcurl`）。现有 App 不受影响；`.libcurl` 需要默认开启的 `libcurl` trait，并会把 libcurl 链接进该产品。
 - **[EN]** Android libcurl: opt-in HTTP/3 (`CYLCurlEngine(http3 = true)`, with a fallback to HTTP/2): the bundled libcurl is built with ngtcp2 and nghttp3 on OpenSSL 3.5. The default stays HTTP/2. The libraries are about 12 to 19% larger (measured on the 8.17.0 libraries).
