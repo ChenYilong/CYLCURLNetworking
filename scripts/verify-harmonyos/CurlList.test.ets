@@ -221,8 +221,17 @@ export default function curlListTest(): void {
       if (SERVER_IP !== '127.0.0.1') {
         return;
       }
-      const request = new CylRequestBuilder().url('http://u:p@127.0.0.1:18448/login').build();
-      expect((await plainClient(5000).newCall(request).execute()).body.string()).assertEqual('Basic dTpw');
+      const client = plainClient(5000);
+      const sent = async (url: string): Promise<string> =>
+        (await client.newCall(new CylRequestBuilder().url(url).build()).execute()).body.string();
+      expect(await sent('http://u:p@127.0.0.1:18448/auth')).assertEqual('Basic dTpw');
+      expect(await sent('http://u:p@127.0.0.1:18448/login')).assertEqual('Basic dTpw');
+      // u@x and p:q, percent-encoded.
+      expect(await sent('http://u%40x:p%3Aq@127.0.0.1:18448/login')).assertEqual('Basic dUB4OnA6cQ==');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-away')).assertEqual('');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-other')).assertEqual('Basic eDp5');
+      const own = new CylRequestBuilder().url('http://u:p@127.0.0.1:18448/login').addHeader('Authorization', 'Token t').build();
+      expect((await client.newCall(own).execute()).body.string()).assertEqual('Token t');
     });
 
     it('libcurl_gzip_answer_without_its_end_fails', 0, async (): Promise<void> => {

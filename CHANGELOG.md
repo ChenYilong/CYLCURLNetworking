@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android and HarmonyOS libcurl: a login in the request URL is no longer lost on an absolute redirect to the same origin (curl 8.24.0).
+  **[CN]** Android、鸿蒙 libcurl：同源的绝对地址重定向不再丢失请求 URL 里的账号密码（curl 8.24.0 的行为变化）。
 - **[EN]** iOS `CYLCurl`: a `.libcurl` `Session` no longer keeps using an HTTP/2 connection that died (every request ended with a timeout); a connection that resets its streams (errors 16, 92) is not reused; a request body stream with no bytes yet pauses its upload instead of blocking all transfers.
   **[CN]** iOS `CYLCurl`：`.libcurl` `Session` 不再持续使用已经失效的 HTTP/2 连接（此前每个请求都超时）；重置流的连接（错误 16、92）不再复用；暂时没有数据的请求体流只暂停自己的上传，不再阻塞所有传输。
 - **[EN]** Android `CYLLocalProxy`: an exception or error on one connection closes that connection only. A socket closed before the second relay direction started crashed the app (`SocketException: Socket is closed`), and an exception from `resolver` or `listener` could too. A resolver that throws now counts as a failed lookup, and a listener that throws is logged while the connection goes on. A failed `accept()` is retried instead of leaving a proxy that hangs its clients, and after one direction of a tunnel ends the other is closed after 60 to 120 s of silence. 0.3.0 and earlier have these bugs.

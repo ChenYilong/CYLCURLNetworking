@@ -7,8 +7,8 @@ the first connection answers its first request and is closed at its second; late
 answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
 answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
 <port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR). On the HTTP port `/login`
-redirects to `/auth` on the same origin, which answers with the Authorization header, and `/gzip-cut` sends a gzip body
-without its trailer.
+redirects to `/auth` on the same origin, which answers with the Authorization header; `/login-away` redirects to it on
+another origin (localhost), `/login-other` to it with the login x:y. `/gzip-cut` sends a gzip body without its trailer.
 """
 import gzip
 import socket
@@ -36,9 +36,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path == "/login":
+        if self.path in ("/login", "/login-away", "/login-other"):
+            host = self.headers.get("Host")
+            if self.path == "/login-away":
+                host = "localhost:%d" % (PORT + 1)
+            elif self.path == "/login-other":
+                host = "x:y@" + host
             self.send_response(302)
-            self.send_header("Location", "http://%s/auth" % self.headers.get("Host"))
+            self.send_header("Location", "http://%s/auth" % host)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return

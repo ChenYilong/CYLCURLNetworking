@@ -142,6 +142,57 @@ void Close(const Connection &connection) {
     if (connection.multi != nullptr) curl_multi_cleanup(connection.multi);
 }
 
+// libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would lose it.
+// Given as options it goes on to the same origin, and only there. A login that cannot be decoded is left to the URL.
+void SetLogin(CURL *curl, const std::string &url) {
+    const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parts(curl_url(), &curl_url_cleanup);
+    if (parts == nullptr || curl_url_set(parts.get(), CURLUPART_URL, url.c_str(), 0) != CURLUE_OK) return;
+    char *user = nullptr;
+    char *password = nullptr;
+    const CURLUcode no_user = curl_url_get(parts.get(), CURLUPART_USER, &user, CURLU_URLDECODE);
+    const CURLUcode no_password = curl_url_get(parts.get(), CURLUPART_PASSWORD, &password, CURLU_URLDECODE);
+    if ((no_user == CURLUE_OK || no_user == CURLUE_NO_USER) &&
+        (no_password == CURLUE_OK || no_password == CURLUE_NO_PASSWORD) && (user != nullptr || password != nullptr)) {
+        curl_easy_setopt(curl, CURLOPT_USERNAME, user != nullptr ? user : "");
+        curl_easy_setopt(curl, CURLOPT_PASSWORD, password != nullptr ? password : "");
+    }
+    curl_free(user);
+    curl_free(password);
+}
+
+struct HeaderSink {
+    std::string *headers;
+    CURL *curl;
+};
+
+// Whether a Location line names a login of its own.
+bool LocationHasLogin(std::string_view line) {
+    constexpr std::string_view kName = "location:";
+    if (line.size() <= kName.size() || !std::equal(kName.begin(), kName.end(), line.begin(), [](char expected, char actual) {
+            return expected == (actual >= 'A' && actual <= 'Z' ? static_cast<char>(actual - 'A' + 'a') : actual);
+        })) {
+        return false;
+    }
+    line.remove_prefix(kName.size());
+    line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
+    if (const size_t scheme = line.find_first_of(":/?#"); scheme != std::string_view::npos && line[scheme] == ':') {
+        line.remove_prefix(scheme + 1);
+    }
+    if (line.substr(0, 2) != "//") return false;
+    line.remove_prefix(2);
+    return line.substr(0, line.find_first_of("/?#\r\n")).find('@') != std::string_view::npos;
+}
+
+// Collects the header lines. A Location with a login of its own takes the options away, which would win over it.
+size_t Header(char *chunk, size_t size, size_t count, void *user) {
+    const auto *sink = static_cast<const HeaderSink *>(user);
+    if (LocationHasLogin(std::string_view(chunk, size * count))) {
+        curl_easy_setopt(sink->curl, CURLOPT_USERNAME, nullptr);
+        curl_easy_setopt(sink->curl, CURLOPT_PASSWORD, nullptr);
+    }
+    return Append(chunk, size, count, sink->headers);
+}
+
 // The pooled handle, or a new one when it is nullptr; nullptr when that fails. TLS 1.2 is set as the minimum before
 // anyone else sees it, on pooled ones too: curl_easy_reset in Release clears it.
 CURL *Easy(CURL *pooled) {
@@ -368,6 +419,7 @@ void Perform(Call *call) {
     }
 
     curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
+    SetLogin(curl, request.url);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error.data());
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
@@ -406,8 +458,9 @@ void Perform(Call *call) {
 
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, Append);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response.body);
-    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, Append);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response.headers);
+    HeaderSink sink{&response.headers, curl};
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, Header);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
 
     bool keep = true;
     if (const CURLcode code =

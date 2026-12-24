@@ -79,6 +79,15 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   A request still queued for a thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its
   thread (`CURLMOPT_QUICK_EXIT`), so it cannot hold up cancel or a timeout.
   [CN] libcurl：取消与 `callTimeout` 在任何阶段（含 DNS、TCP 连接与 TLS 握手）约 1 秒内生效：每个请求由自己的 `curl_multi` 循环驱动，`cancel` 会唤醒它。仍在排队的请求立即移出队列。卡住的 DNS 查询会留在其线程中。
+- [EN] libcurl: a login in the request URL is sent, and is kept over redirects to the same origin (not to another one).
+  An `Authorization` header of the request wins, and so does a login that a `Location` names itself.
+  [CN] libcurl：请求 URL 里的账号密码会发送，并在同源重定向后保留（跨源不带）。请求自带的 `Authorization` 头优先，`Location`
+  里自带的账号密码也优先。
+- [EN] libcurl: a gzip answer that ends early and an HTTP/2 GOAWAY with an error code fail the request. The engine has no
+  proxy setting and does not read the system proxy; libcurl itself still reads the process's `http_proxy`,
+  `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
+  [CN] libcurl：不完整的 gzip 响应、带错误码的 HTTP/2 GOAWAY 都会使请求失败。引擎没有代理设置，也不读取系统代理；但如果进程里设置了
+  `http_proxy`、`https_proxy`、`all_proxy` 环境变量，libcurl 仍会读取；`CONNECT` 被拒绝的情况未测试。
 - [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
   `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
   It applies also when `callTimeout` is longer or 0.
