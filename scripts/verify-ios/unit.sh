@@ -9,6 +9,7 @@
 # (a target, class or test) runs just that instead of both test targets.
 # Thread Sanitizer: Xcode sets halt_on_error=1, so one report ends the test process. A report about `followedHop` of
 # CYLCurlProtocol against its deallocation is a false positive (a small correct program of that shape gives it too).
+# TEST_RUNNER_TSAN_OPTIONS=halt_on_error=0 in front of this script keeps the process running and lists every report.
 set -euo pipefail
 udid=${1:?simulator UDID}
 shift
