@@ -108,6 +108,17 @@ private func wrappedError(code: Int, userInfo: [String: Any]) -> NSError {
     return NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: wrapped)
 }
 
+/// The request body of a transfer, as far as the network thread has to act on it.
+enum CYLCurlBodyState {
+    case flowing
+    /// Paused: the stream has nothing.
+    case waiting
+    /// Paused, and the stream has something again.
+    case ready
+    /// Paused for the whole idle time.
+    case expired
+}
+
 // MARK: - CYLCurlRequest
 
 private final class CYLCurlRequest {
@@ -120,16 +131,17 @@ private final class CYLCurlRequest {
     let isCancelled: () -> Bool
     /// The owner of the task cancelled it because its own timer ran out.
     let ownerTimedOut: () -> Bool
-    /// `nil` while the request body flows. While it is paused: whether its stream has something now (the pause is then
-    /// taken as ended by the caller).
-    let pausedBody: () -> Bool?
+    /// A question only; `resumeBody` says that the pause ends.
+    let bodyState: () -> CYLCurlBodyState
+    let resumeBody: () -> Void
     let completion: CYLCurlManager.Completion
 
     init(easy: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval, isCancelled: @escaping () -> Bool, ownerTimedOut: @escaping () -> Bool,
-         pausedBody: @escaping () -> Bool?, completion: @escaping CYLCurlManager.Completion) {
+         bodyState: @escaping () -> CYLCurlBodyState, resumeBody: @escaping () -> Void, completion: @escaping CYLCurlManager.Completion) {
         self.easy = easy
         self.ownerTimedOut = ownerTimedOut
-        self.pausedBody = pausedBody
+        self.bodyState = bodyState
+        self.resumeBody = resumeBody
         // It goes into the log and the error, and libcurl never names a password there either.
         self.loaderTimeout = loaderTimeout
         self.url = url.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@", with: "$1", options: .regularExpression)
@@ -213,12 +225,12 @@ final class CYLCurlManager: @unchecked Sendable {
     }
 
     func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval = 0, isCancelled: @escaping () -> Bool,
-                 ownerTimedOut: @escaping () -> Bool = { false }, pausedBody: @escaping () -> Bool? = { nil },
+                 ownerTimedOut: @escaping () -> Bool = { false }, bodyState: @escaping () -> CYLCurlBodyState = { .flowing }, resumeBody: @escaping () -> Void = {},
                  completion: @escaping Completion) {
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SHARE, shareHandle)
 
         let request = CYLCurlRequest(easy: easyHandle, url: url, loaderTimeout: loaderTimeout, isCancelled: isCancelled,
-                                     ownerTimedOut: ownerTimedOut, pausedBody: pausedBody, completion: completion)
+                                     ownerTimedOut: ownerTimedOut, bodyState: bodyState, resumeBody: resumeBody, completion: completion)
 
         condition.lock()
         pendingAddQueue.append(request)
@@ -266,7 +278,7 @@ final class CYLCurlManager: @unchecked Sendable {
                 // Before the new ones are added: a request that follows a timeout must not be handed the pool it left.
                 endCancelledTransfers()
                 addRequests(added)
-                let waitsForBody = resumePausedBodies()
+                resumePausedBodies()
                 processCurlMessages()
 
                 if !requestsByHandle.isEmpty {
@@ -287,9 +299,11 @@ final class CYLCurlManager: @unchecked Sendable {
                     }
 
                     // Nothing tells this thread that a paused body stream has bytes again, so it looks.
-                    let pausedNow = waitsForBody || requestsByHandle.values.contains { $0.pausedBody() == false }
+                    let pausedNow = requestsByHandle.values.contains { $0.bodyState() != .flowing }
                     var numfds: Int32 = 0
-                    let result = curl_multi_poll(multiHandle, nil, 0, pausedNow ? min(waitMs, 20) : waitMs, &numfds)
+                    // A producer usually refills at once; one that is silent is looked at ever more rarely.
+                    bodyWaitMs = pausedNow ? min(bodyWaitMs * 2, 20) : 1
+                    let result = curl_multi_poll(multiHandle, nil, 0, pausedNow ? min(waitMs, bodyWaitMs) : waitMs, &numfds)
                     if result != CURLM_OK {
                         cylLogError("EC-Manager", "curl_multi_poll failed: \(String(cString: curl_multi_strerror(result)))")
                     }
@@ -366,17 +380,22 @@ final class CYLCurlManager: @unchecked Sendable {
         endCancelledTransfers()
     }
 
-    // Returns whether a body is still paused.
-    private func resumePausedBodies() -> Bool {
-        var waiting = false
+    private var bodyWaitMs: Int32 = 1  // network thread only: how long to wait before looking at a paused body again
+
+    private func resumePausedBodies() {
+        var expired: [UnsafeMutableRawPointer] = []
         for request in requestsByHandle.values {
-            switch request.pausedBody() {
-            case true?: curl_easy_pause(request.easy, CURLPAUSE_CONT)  // it may call the read callback at once
-            case false?: waiting = true
-            case nil: break
+            switch request.bodyState() {
+            case .ready:
+                bodyWaitMs = 1
+                request.resumeBody()
+                curl_easy_pause(request.easy, CURLPAUSE_CONT)  // it may call the read callback at once
+            case .expired: expired.append(request.easy)
+            case .flowing, .waiting: break
             }
         }
-        return waiting
+        // libcurl does not check the low speed while a direction is paused.
+        for easy in expired { finish(easy, code: CURLE_OPERATION_TIMEDOUT, endedHere: true, bodyStalled: true) }
     }
 
     // libcurl 8.24.0 calls the progress callback only once a connection is up, so a transfer cancelled during DNS,
@@ -387,7 +406,7 @@ final class CYLCurlManager: @unchecked Sendable {
         }
     }
 
-    private func finish(_ easy: UnsafeMutableRawPointer, code: CURLcode, endedHere: Bool = false) {
+    private func finish(_ easy: UnsafeMutableRawPointer, code: CURLcode, endedHere: Bool = false, bodyStalled: Bool = false) {
         let request = requestsByHandle.removeValue(forKey: easy)
 
         let succeeded = (code == CURLE_OK)
@@ -438,7 +457,8 @@ final class CYLCurlManager: @unchecked Sendable {
         cylcurl_easy_getinfo_double(easy, CURLINFO_PRETRANSFER_TIME, &preTransfer)
         let timedOut = code == CURLE_OPERATION_TIMEDOUT || gaveUp || request?.ownerTimedOut() == true
         // A server can reset each further stream of one connection (92, 16): the connection is not used again either.
-        if (timedOut && preTransfer > 0) || code == CURLE_HTTP2_STREAM || code == CURLE_HTTP2 {
+        // An app that stopped writing its body says nothing about the connection.
+        if (timedOut && !bodyStalled && preTransfer > 0) || code == CURLE_HTTP2_STREAM || code == CURLE_HTTP2 {
             dropPooledConnections()
         }
         // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁

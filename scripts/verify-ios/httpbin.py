@@ -108,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
     def route_cut_gzip(self, answer, query, received):  # a gzip answer without its last 8 bytes: all data, no end
         answer.headers, answer.body = [("Content-Encoding", "gzip")], gzip.compress(b"the whole body")[:-8]
 
+    def route_count(self, answer, query, received):  # the length of the request body
+        answer.body = str(len(received)).encode()
+
     def route_hits(self, answer, query, received):  # ?of=/path?query: how many requests it got
         answer.body = str(HITS.get(query["of"][0], 0)).encode()
 
@@ -167,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
 
     EXACT = {"/": route_root, "/redirect-to": route_redirect_to, "/cookie-count": route_cookie_count,
              "/method": route_method, "/redirect-code": route_redirect_code, "/late-redirect": route_late_redirect,
-             "/hop-cookie": route_hop_cookie, "/location": route_location, EARLY_REDIRECT: route_early_redirect, "/basic-auth": route_basic_auth, "/cut-gzip": route_cut_gzip, "/loop": route_loop, "/host-cookie": route_host_cookie, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits,
+             "/hop-cookie": route_hop_cookie, "/location": route_location, EARLY_REDIRECT: route_early_redirect, "/basic-auth": route_basic_auth, "/cut-gzip": route_cut_gzip, "/loop": route_loop, "/host-cookie": route_host_cookie, "/vary-cookie": route_vary_cookie, "/vary-star": route_vary_star, "/stale-etag": route_stale_etag, "/ranged": route_ranged, "/reval-lower": route_reval_lower, "/hits": route_hits, "/count": route_count,
              "/empty-location": route_empty_location, "/raw-headers": route_raw_headers,
              "/not-modified": route_not_modified, "/gzip": route_gzip, "/cookies": route_cookies,
              "/headers": route_echo, "/post": route_echo, "/put": route_echo, "/patch": route_echo, "/delete": route_echo}
