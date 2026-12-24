@@ -408,9 +408,9 @@ class CurlBridgeVerifyTest {
     private fun answerAndWait(socket: Socket, received: CountDownLatch, answer: CountDownLatch, closed: CountDownLatch) {
         socket.soTimeout = 180_000
         val input = DataInputStream(socket.getInputStream())
-        while (!input.readLine().isNullOrEmpty()) Unit
+        while (!readHeadLine(input).isNullOrEmpty()) Unit
         received.countDown()
-        answer.await(10, TimeUnit.SECONDS)
+        check(answer.await(10, TimeUnit.SECONDS)) { "never allowed to answer" }
         socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
         runCatching { while (input.read() != -1) Unit }
         closed.countDown()
@@ -441,6 +441,17 @@ class CurlBridgeVerifyTest {
         }
     }
 
+    /** One line of a request head without its CR LF, or null at the end of the stream. */
+    private fun readHeadLine(input: DataInputStream): String? {
+        val line = StringBuilder()
+        while (true) {
+            val byte = input.read()
+            if (byte < 0) return null
+            if (byte == '\n'.code) return line.toString().trimEnd('\r')
+            line.append(byte.toChar())
+        }
+    }
+
     /** Answers each request with the length of its body; each connection is reset at its second request. */
     private fun cutSecondUpload(socket: Socket) {
         socket.soTimeout = 10_000
@@ -449,7 +460,7 @@ class CurlBridgeVerifyTest {
         while (true) {
             var length = 0
             while (true) {
-                val line = input.readLine() ?: return
+                val line = readHeadLine(input) ?: return
                 if (line.isEmpty()) break
                 if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
             }
