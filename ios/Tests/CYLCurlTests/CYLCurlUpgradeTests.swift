@@ -872,7 +872,7 @@ private final class LateStream: InputStream, @unchecked Sendable {
     private var sent = 0
     private var opened = false
     override func open() { opened = true }
-    override func close() {}
+    override func close() { /* nothing to release */ }
     override var streamStatus: Stream.Status { !opened ? .notOpen : sent == 4 ? .atEnd : .open }
     override var streamError: Error? { nil }
     override var hasBytesAvailable: Bool {

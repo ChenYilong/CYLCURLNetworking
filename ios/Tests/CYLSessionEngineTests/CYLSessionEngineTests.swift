@@ -17,6 +17,15 @@ private final class CYLCounter: @unchecked Sendable {
 final class CYLSessionEngineTests: XCTestCase {
     private let base = URL(string: ProcessInfo.processInfo.environment["CYL_TEST_HTTPBIN"] ?? "http://localhost:8080/")!
 
+    // [EN] The `testLibcurl…` tests use the libcurl engine, which a build with only the Cronet trait leaves out (unit.sh with
+    // CYL_TRAITS=Cronet): they skip there. [CN] `testLibcurl…` 用例需要 libcurl 引擎，仅 Cronet trait 的构建不含它：此时跳过。
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        if name.contains(" testLibcurl") {
+            try XCTSkipUnless(CYLNetworkEngine.current.name == "libcurl", "needs the libcurl trait")
+        }
+    }
+
     private func url(_ path: String) -> URL { URL(string: path, relativeTo: base)!.absoluteURL }
 
     private func session(cookies: Bool = true) -> Session {

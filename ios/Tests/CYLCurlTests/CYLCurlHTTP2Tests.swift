@@ -180,7 +180,10 @@ final class CYLCurlHTTP2Tests: XCTestCase {
     }
 
     /// REFUSED_STREAM and HTTP_1_1_REQUIRED, the codes of CVE-2026-92392: the refused upload is sent again and arrives
-    /// complete, the other uploads on the connection are unharmed.
+    /// complete, the other uploads on the connection are unharmed. These tests do not reproduce CVE-2026-92392: this one
+    /// passes on curl 8.17.0 too, and the same reset round run with the curl tool built with AddressSanitizer (about 20
+    /// runs per code) shows no memory error and the same answers on 8.17.0 and 8.24.0. They check the behaviour on
+    /// 8.24.0, not the fix.
     func testRefusedUploadsArriveCompleteAndTheOthersAreUnharmed() {
         // Its own origin: the HTTP/1.1 connection that HTTP_1_1_REQUIRED leaves in the pool must not serve other tests.
         host = "127.0.0.1"
@@ -373,6 +376,28 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         }.resume()
         wait(for: [done], timeout: 30)
         XCTAssertEqual(blockingSession("hello"), session, "the connection was dropped for the app's silence")
+    }
+
+    /// A pause after an answer has arrived is not the app's alone: its timeout counts against the connection.
+    func testAPausedUploadThatWasAnsweredLeavesItsConnectionOnTimeout() {
+        let session = load("hello").session
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        defer { output!.close() }
+        let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/refuse")!)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        request.timeoutInterval = 60
+        CYLCurlProtocol.setIdleTimeout(2, for: request)
+        let done = expectation(description: "timed out")
+        client.dataTask(with: request as URLRequest) { _, _, error in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorTimedOut)
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertNotEqual(blockingSession("hello"), session, "the connection of the unfinished answer was kept")
     }
 
     private func blockingSession(_ path: String) -> String {

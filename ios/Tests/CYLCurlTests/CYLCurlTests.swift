@@ -1176,7 +1176,6 @@ final class CYLCurlTests: XCTestCase {
         wait(for: [done], timeout: 20)
     }
 }
-#endif
 
 /// A body stream whose first read fails.
 private final class FailingStream: InputStream, @unchecked Sendable {
@@ -1226,3 +1225,4 @@ private final class ConnectionCounter {
         }
     }
 }
+#endif

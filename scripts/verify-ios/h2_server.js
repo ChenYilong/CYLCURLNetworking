@@ -108,6 +108,11 @@ server.on('stream', (stream, headers) => {
     return;
   }
   if (url.pathname === '/never') return;
+  if (url.pathname === '/refuse') {   // an early 403 whose body never ends, and the upload is never read
+    stream.respond({ ':status': 403, 'content-length': 100 });
+    stream.write('refused');
+    return;
+  }
   if (url.pathname === '/later-reset') {   // no answer, then a reset after `ms`
     setTimeout(() => { if (!stream.closed) stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); }, Number(url.searchParams.get('ms')));
     return;
