@@ -732,7 +732,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 解析此请求应使用的配置
         guard let configuration = resolveConfiguration() else {
-            resolvedConfiguration = defaultConfig  // only for what reports the failure
+            resolvedConfiguration = CYLCurlConfiguration.defaultConfiguration()  // blank: the default one did not run this
             fail(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled,
                                userInfo: [NSLocalizedDescriptionKey: "The configuration of this request is gone"]))
             return
@@ -815,7 +815,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                                          body: CYLCurlUploadBody(state: { self.bodyState }, resume: { self.bodyPaused = false },
                                                                  answered: { self.hopAnswered }, rewind: {
                                                                      self.inputStream != nil && self.seekBody(offset: 0, origin: SEEK_SET) == CURL_SEEKFUNC_OK
-                                                                 }),
+                                                                 }, readToEnd: { self.bodyReached }),
                                          lastHeard: { self.lastHeard })
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval,
                                        hooks: hooks) { succeed, error, metrics in
@@ -1026,6 +1026,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     // MARK: - 性能指标
 
+    /// The request as the app's observers get it: without the marks of this protocol, so that sending it once more goes
+    /// through CYLCurl again, with the pins, CA and mapping of its configuration.
+    private var observedRequest: URLRequest {
+        let request = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+        URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: request)
+        URLProtocol.removeProperty(forKey: kCYLCurlHopMarkKey, in: request)
+        return request as URLRequest
+    }
+
     private func notifyObservers(success: Bool, error: Error?, metrics: () -> CYLCurlTransactionMetrics) {
         let global = CYLCurlGlobal.metricsObserver
         let instance = resolvedConfiguration.transactionMetricsObserver
@@ -1033,32 +1042,33 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         let value = metrics()
-        global?(frozenRequest, success, error, value)
-        instance?(frozenRequest, success, error, value)
+        let request = observedRequest
+        global?(request, success, error, value)
+        instance?(request, success, error, value)
     }
 
     // 早期错误时通知 observer，metrics 全为 0（无网络活动）
     private func reportEarlyFailure(_ error: NSError) {
         notifyObservers(success: false, error: error) {
             let metrics = CYLCurlTransactionMetrics()
-            metrics.request = frozenRequest
+            metrics.request = observedRequest
             metrics.fetchStartDate = fetchStartDate
             return metrics
         }
-        metricsObserverBlock?(frozenRequest, false, error, 0, 0, 0, 0, 0, 0)
+        metricsObserverBlock?(observedRequest, false, error, 0, 0, 0, 0, 0, 0)
     }
 
     // 缓存命中时通知 observer，所有网络时间为 0
     private func reportCacheHitMetrics(with cachedResponse: CachedURLResponse) {
         notifyObservers(success: true, error: nil) {
             let metrics = CYLCurlTransactionMetrics()
-            metrics.request = frozenRequest
+            metrics.request = observedRequest
             metrics.response = cachedResponse.response
             metrics.fetchStartDate = fetchStartDate
             metrics.responseEndDate = Date()
             return metrics
         }
-        metricsObserverBlock?(frozenRequest, true, nil, 0, 0, 0, 0, 0, 0)
+        metricsObserverBlock?(observedRequest, true, nil, 0, 0, 0, 0, 0, 0)
     }
 
     // 使用 Manager 传入的 metrics 数据，避免访问已释放的 easyHandle
@@ -1094,7 +1104,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 检查简单性能指标回调（向下兼容）
-        metricsObserverBlock?(frozenRequest,
+        metricsObserverBlock?(observedRequest,
                               success,
                               error,
                               nameLookupTime * 1000,
@@ -1168,7 +1178,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private func createTransactionMetrics(_ metricsData: CYLCurlMetricsData, nameLookupTime: Double) -> CYLCurlTransactionMetrics {
         let metrics = CYLCurlTransactionMetrics()
 
-        metrics.request = frozenRequest
+        metrics.request = observedRequest
         metrics.response = transactionMetricsResponse
         // curl 内部重定向后 URL 可能变化
         if metricsData.redirectCount > 0, let string = metricsData.effectiveURL, !string.isEmpty,
@@ -1628,8 +1638,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     /// [EN] The request that follows a redirect, by the same rules as the Cronet side (`CYLHop`): the credentials stay behind
     /// when the host changes or https becomes http; a 303 (and a POST after 301 or 302) becomes a GET without a body.
+    /// From http to https on the same host they go on here; a redirect that libcurl follows itself compares scheme and port
+    /// and drops them there.
     /// [CN] 重定向后的请求，规则与 Cronet 一侧（`CYLHop`）一致：主机变化或 https 降为 http 时丢弃凭据；303（以及 301/302 后的
-    /// POST）改为不带 body 的 GET。
+    /// POST）改为不带 body 的 GET。同一主机 http 到 https 时这里保留凭据；libcurl 自己跟随时按协议与端口比较，会丢弃。
     private func keepsCredentials(from source: URL?, to target: URL) -> Bool {
         guard let source, let sourceHost = source.host?.lowercased(), let targetHost = target.host?.lowercased(),
               sourceHost == targetHost else { return false }
@@ -1687,7 +1699,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
         }
         // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed, as in
-        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first
+        // `CYLHop`; a redirect that libcurl follows itself drops them from http to https). A Host header of the caller belongs to the first
         // origin (scheme, host, port): it stays behind when any of the three changes. libcurl 8.24.0 differs on a chain
         // A, B, A that it follows itself: it compares with the first origin, so it sends the header again on the third hop.
         if !keepsCredentials(from: source, to: target) {
@@ -2170,7 +2182,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 bodyPosition = 0
             }
             totalBytesSent += Int64(count)
-            uploadProgressUpdateBlock?(frozenRequest, Int64(count), totalBytesSent, totalBytesExpected)
+            uploadProgressUpdateBlock?(observedRequest, Int64(count), totalBytesSent, totalBytesExpected)
             return count
         }
 
@@ -2209,7 +2221,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         totalBytesSent += Int64(bytesRead)
 
-        uploadProgressUpdateBlock?(frozenRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
+        uploadProgressUpdateBlock?(observedRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
 
         return bytesRead
     }

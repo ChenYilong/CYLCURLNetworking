@@ -185,7 +185,8 @@ enum CYLCurlProxySetting {
             return
         }
 
-        cylLogInfo("EC-Proxy", "Try to update proxy config.")
+        // The log handler is the app's code and may call the engine, which reads the settings on this queue.
+        DispatchQueue.global().async { cylLogInfo("EC-Proxy", "Try to update proxy config.") }
 
         guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() else {
             cachedProxySettings = nil

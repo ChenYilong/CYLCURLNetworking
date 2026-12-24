@@ -88,7 +88,18 @@ final class CYLCurlRetryTests: XCTestCase {
         let client = session(try configuration(mapped: "127.0.0.1"))
         let id = UUID().uuidString
         XCTAssertEqual(answer(probe("probe-cut-warm-\(id)"), client).status, 200)
-        let data = uploadBody(300_000)
+        // Large enough that the connection is cut before libcurl has read the body to its end.
+        let data = uploadBody(4_000_000)
+        nonisolated(unsafe) var again = 0
+        let lock = NSLock()
+        CYLCurlProtocol.setLogLevel(.info)
+        CYLCurlProtocol.setLogHandler { _, _, message in
+            if message.hasPrefix("The reused connection failed while the body was sent") { lock.withLock { again += 1 } }
+        }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
         for round in 0..<40 {
             var post = probe("probe-cut-\(id)-\(round)")
             post.httpMethod = "POST"
@@ -98,6 +109,7 @@ final class CYLCurlRetryTests: XCTestCase {
             XCTAssertEqual(result.body, "probe:retried:\(data.count):\(sha256(data))", "upload \(round)")
             if result.status != 200 { break }
         }
+        XCTAssertGreaterThan(lock.withLock { again }, 0, "no upload was cut while it was sent: the resend did not run")
     }
 
     /// [EN] Opt-in (env CYL_TEST_SLOW=1, `TEST_RUNNER_CYL_TEST_SLOW` with xcodebuild; it takes about 70 s): a mapping to

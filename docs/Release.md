@@ -24,6 +24,9 @@ The code repository, the mirror, the skills in both and `.claude-plugin/plugin.j
 标签不能移动：出错就发下一个版本。pub.dev、npm 与 Maven Central 目前提供 0.3.0；ohpm 尚未发布。1.101.2 先发 GitHub 发布，其余等负责人通知。
 A tag never moves; release a newer version instead. pub.dev, npm and Maven Central serve 0.3.0; ohpm has nothing yet. 1.101.2 goes to the GitHub release first, the rest when the owner says.
 
+已发布版本的 Android 文件（`Binaries/android/maven` 里每个版本标签对应的文件）不得改动或删除，只有 `maven-metadata.xml` 可以变；CI 的 `scripts` 任务运行 `scripts/release/run.sh check-frozen`，按 git 对象编号与标签比较。
+The Android files of a released version (every file in `Binaries/android/maven` at a version tag) must not change or disappear; only `maven-metadata.xml` may. The `scripts` CI job runs `scripts/release/run.sh check-frozen`, which compares git object ids with the tags.
+
 发布前查看 curl 安全公告（https://curl.se/docs/security.html）：iOS 上移植的 Secure Transport 后端（`scripts/libcurl-sectransp.patch`）得不到 curl 的修复，公告涉及该后端或已打补丁的文件时，先在本仓库修复或在发布说明中写明。
 Before each release read the curl advisories (https://curl.se/docs/security.html): the ported Secure Transport backend of iOS (`scripts/libcurl-sectransp.patch`) gets no fixes from curl, so when an advisory touches that backend or a patched file, fix it here or say so in the release notes.
 

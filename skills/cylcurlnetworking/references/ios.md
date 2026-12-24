@@ -113,9 +113,29 @@ Documents: [Network-Engines.md](https://github.com/ChenYilong/CYLCURLNetworking/
 .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "1.101.2", traits: ["Cronet"]),
 ```
 
-2. Add the product `CYLNetworkEngine` to the target (`.product(name: "CYLNetworkEngine", package: "CYLCURLNetworking")`). Add `CYLCurl` as well only to call libcurl-specific API. How to select a trait for a dependency added in an Xcode project without a `Package.swift` was not tried on 2026-12-24: it needs the Xcode window, which that run did not drive, so it is still unverified.
+2. Add the product `CYLNetworkEngine` to the target (`.product(name: "CYLNetworkEngine", package: "CYLCURLNetworking")`). Add `CYLCurl` as well only to call libcurl-specific API.
 
-3. Set up once at launch, then send. This example was compiled on 2026-12-24 in a scratch Swift package (the example in a function, a path dependency on the repository at `2393183`, `xcodebuild build` for the iOS Simulator, Xcode 27): `BUILD SUCCEEDED` with the default libcurl trait and with `traits: ["Cronet"]`; it was not run, and not built against the tag 1.101.2, which did not exist then. It uses only settings both engines accept:
+   In an app project without a `Package.swift`, the choice is the `traits` key of the package's `XCRemoteSwiftPackageReference` in `project.pbxproj`:
+
+   ```
+   isa = XCRemoteSwiftPackageReference;
+   repositoryURL = "https://github.com/ChenYilong/CYLCURLNetworking.git";
+   requirement = { kind = exactVersion; version = 1.101.2; };
+   traits = (Cronet, );
+   ```
+
+   Run on 2026-12-25 (Xcode 27.2, a scratch app project with the released 1.101.2 and only the product `CYLNetworkEngine`, `xcodebuild build` for the iOS Simulator, arm64, Debug; the apps were not run). All four builds succeeded:
+
+   | `traits` in `project.pbxproj` | What the app links |
+   |---|---|
+   | no key | libcurl, no Cronet |
+   | `(Cronet, )` | Cronet (`Cronet.framework` embedded), no libcurl |
+   | `(default, Cronet, )` | the same as `(Cronet, )`: `CYLCurl` was not compiled |
+   | `()` | neither: no engine, `CYLNetworkEngine` uses plain `URLSession`, which only sends |
+
+   Xcode 27.2's project library, called without a window, wrote `(default, Cronet, )` when `Cronet` was added to a project with no key, and kept an existing `(Cronet, )`. Where the Xcode window offers this choice was not tried, so add the key by editing the file.
+
+3. Set up once at launch, then send. This example was compiled on 2026-12-25 against the released 1.101.2 in the app project above (its last statement wrapped in a function), with the default libcurl trait and with `traits = (Cronet, );`; it was not run. It uses only settings both engines accept:
 
 ```swift
 import CYLNetworkEngine
