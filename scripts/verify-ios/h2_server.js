@@ -102,6 +102,12 @@ server.on('stream', (stream, headers) => {
     stream.write(Buffer.alloc(50, 'x'));
     return;
   }
+  if (url.pathname === '/see-other') {   // 303 before the body has arrived, to a target that never answers
+    stream.respond({ ':status': 303, location: '/never', 'content-length': 0 });
+    stream.end();
+    return;
+  }
+  if (url.pathname === '/never') return;
   if (url.pathname === '/later-reset') {   // no answer, then a reset after `ms`
     setTimeout(() => { if (!stream.closed) stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); }, Number(url.searchParams.get('ms')));
     return;

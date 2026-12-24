@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS `CYLCurl`: a login in the request URL is kept when a relative redirect is followed by an absolute one to the same origin; an upload paused before a redirect or retry no longer leaves a dead connection in the pool.
+  **[CN]** iOS `CYLCurl`：相对重定向之后再接同源的绝对重定向时保留请求 URL 里的账号密码；重定向或重试前暂停过的上传不再让失效连接留在连接池中。
 - **[EN]** iOS `.libcurl` `Session`: a slow answer of type `text/plain` or `image/png`, or without a type, is no longer ended with -1001 while it arrives; a request body given as `httpBodyStream` is sent whole again after a 307/308 and on a retry (both engines).
   **[CN]** iOS `.libcurl` `Session`：类型为 `text/plain`、`image/png` 或没有类型的慢响应不再在接收途中以 -1001 结束；以 `httpBodyStream` 给出的请求体在 307/308 与重试时完整重发（两种引擎）。
 - **[EN]** iOS `CYLCurl`: requests. A `POST` without a body sends no `Content-Type`; a `Range` request asks for `Accept-Encoding: identity`; a header with a line break or another control character fails the request with `NSURLErrorBadURL`; a redirect to another port or scheme drops the caller's `Host` header in Cronet and in `Session`s too.

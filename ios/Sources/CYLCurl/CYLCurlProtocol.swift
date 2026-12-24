@@ -255,6 +255,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private let shouldCancel = CYLCurlAtomicFlag(false)
     private var uploadProgressUpdateBlock: CYLCurlUploadProgressUpdateBlock?
     private var bodyPaused = false  // network thread only
+    private var hopAnswered = false  // network thread only: a final status of the current hop has arrived
     private var idleLimit = 0                      // seconds, as given to libcurl
     private var lastMoved = DispatchTime.now()     // network thread only: when body or answer bytes last moved
     private var timeoutMark: CYLCurlAtomicFlag?
@@ -799,10 +800,13 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
-        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested },
+        let hooks = CYLCurlTransferHooks(isCancelled: { self.isCancelRequested },
                                          ownerTimedOut: { self.timeoutMark?.value == true },
-                                         bodyState: { self.bodyState }, resumeBody: { self.bodyPaused = false },
-                                         lastHeard: { self.lastHeard }) { succeed, error, metrics in
+                                         body: CYLCurlUploadBody(state: { self.bodyState }, resume: { self.bodyPaused = false },
+                                                                 answered: { self.hopAnswered }),
+                                         lastHeard: { self.lastHeard })
+        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval,
+                                       hooks: hooks) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -1372,6 +1376,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         inputStream = bodyStream
         bodyPaused = false
+        cylcurl_easy_setopt_prereq_callback(easyHandle, CURLOPT_PREREQFUNCTION, cylCurlPrereqCallback)
+        cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_PREREQDATA, opaqueSelf)
 
         // 用read_cb回调函数来读取需要传输的数据
         cylcurl_easy_setopt_read_callback(easyHandle, CURLOPT_READFUNCTION, cylCurlReadCallback)
@@ -1898,6 +1904,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 尾行，标识当前头部读取结束
         if headerLine.isEmpty {
+            if currentResponse.statusCode >= 200 { hopAnswered = true }
             didReceiveEndOfHeaders()
         }
     }
@@ -1993,7 +2000,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }?.value.trimmingCharacters(in: .whitespaces)
         // libcurl follows any 3xx that has a Location with a value; an empty one is no Location, and the 3xx is the response.
         if let location, !location.isEmpty, followsRedirectsItself, (300..<400).contains(statusCode) {
-            if hasUserInfo(redirectTarget(location, relativeTo: url)) {
+            // Only a login that the Location names itself: a relative one inherits the URL's, which libcurl keeps anyway.
+            var base = URLComponents(url: url, resolvingAgainstBaseURL: true)
+            base?.user = nil
+            base?.password = nil
+            if hasUserInfo(redirectTarget(location, relativeTo: base?.url)) {
                 redirectCarriedCredentials = true
                 // The options would win over the login of this Location; without them libcurl reads it from the URL.
                 if let easyHandle {
@@ -2106,7 +2117,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
     }
 
+    /// libcurl is about to send a request: the first one, a redirect target or a retry. A pause of the body it sent
+    /// before is over, as after a 303 the body is never asked for again.
+    fileprivate func willSendRequest() {
+        bodyPaused = false
+        hopAnswered = false
+    }
+
     fileprivate func readBody(into buffer: UnsafeMutableRawPointer, maxLength: Int) -> Int {
+        bodyPaused = false
         guard let inputStream, !shouldCancel.value else {
             return Int(CURL_READFUNC_ABORT)
         }
@@ -2327,6 +2346,12 @@ private func cylCurlWriteCallback(_ contents: UnsafeMutablePointer<CChar>?, _ si
         cylCurlProtocol(userp).didReceiveBody(Data(bytes: contents, count: totalSize))
     }
     return totalSize
+}
+
+private func cylCurlPrereqCallback(userp: UnsafeMutableRawPointer?, remoteIP _: UnsafeMutablePointer<CChar>?, localIP _: UnsafeMutablePointer<CChar>?,
+                                   remotePort _: Int32, localPort _: Int32) -> Int32 {
+    if let userp { cylCurlProtocol(userp).willSendRequest() }
+    return CURL_PREREQFUNC_OK
 }
 
 // read回调函数，用于post等需要设置body数据的方法

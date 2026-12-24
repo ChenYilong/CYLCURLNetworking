@@ -330,6 +330,51 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         XCTAssertEqual(blockingSession("hello"), session, "a mark from before the transfer dropped the connection")
     }
 
+    /// The upload is paused when a 303 moves the request on: the GET has no body, so its timeout counts against the
+    /// connection like any other.
+    func testAPauseOfTheBodyEndsWithTheRequestThatSentIt() {
+        let session = load("hello").session
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        defer { output!.close() }
+        let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/see-other")!)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        request.timeoutInterval = 60
+        CYLCurlProtocol.setIdleTimeout(2, for: request)
+        let done = expectation(description: "redirected")
+        client.dataTask(with: request as URLRequest) { _, _, error in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorTimedOut)
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertNotEqual(blockingSession("hello"), session, "the connection of the silent GET was kept")
+    }
+
+    /// The same pause ended by the URL loading system's timer says nothing about the connection either.
+    func testTheLoadersTimeoutOfAPausedUploadKeepsTheConnection() {
+        let session = load("hello").session
+        var input: InputStream?
+        var output: OutputStream?
+        Stream.getBoundStreams(withBufferSize: 4096, inputStream: &input, outputStream: &output)
+        output!.open()
+        defer { output!.close() }
+        let request = NSMutableURLRequest(url: URL(string: "https://\(host):19448/upload")!)
+        request.httpMethod = "POST"
+        request.httpBodyStream = input
+        request.timeoutInterval = 3
+        CYLCurlProtocol.setIdleTimeout(60, for: request)
+        let done = expectation(description: "timed out")
+        client.dataTask(with: request as URLRequest) { _, _, error in
+            XCTAssertEqual((error as NSError?)?.code, NSURLErrorTimedOut)
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(blockingSession("hello"), session, "the connection was dropped for the app's silence")
+    }
+
     private func blockingSession(_ path: String) -> String {
         let answered = DispatchSemaphore(value: 0)
         let box = Box()

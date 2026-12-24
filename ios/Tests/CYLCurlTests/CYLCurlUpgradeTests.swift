@@ -340,6 +340,21 @@ final class CYLCurlUpgradeTests: XCTestCase {
         upload.body.close()
     }
 
+    /// The stream has nothing when it is first asked and everything right after, so the upload is paused once: it must go on.
+    func testAStreamThatHasNothingAtFirstIsSentWhole() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.httpVersion = .HTTP1 }
+        var request = URLRequest(url: Fixtures.httpbin("count"), timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.httpBodyStream = LateStream()
+        let done = expectation(description: "upload")
+        nonisolated(unsafe) var answer = (0, "")
+        _ = load(client, request, done) { answer = ($0, $1) }
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(answer.0, 200)
+        XCTAssertEqual(answer.1, "4")
+    }
+
     func testACancelEndsAnUploadWhoseStreamHasNothing() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         let client = session { $0.httpVersion = .HTTP1 }
@@ -548,7 +563,9 @@ final class CYLCurlUpgradeTests: XCTestCase {
         }
         func basic(_ login: String) -> String { "Basic " + Data(login.utf8).base64EncodedString() }
         let auth = "/basic-auth?login=al@ice:p:w"
-        for target in ["http://\(origin)\(auth)", auth] {
+        // A relative redirect and then an absolute one, both to the same origin.
+        let then = "/location?code=307&to=" + "http://\(origin)\(auth)".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        for target in ["http://\(origin)\(auth)", auth, then] {
             // GET: libcurl follows. PATCH: the protocol follows. Redirection off: the URL loading system follows.
             for (method, builtIn) in [("GET", true), ("PATCH", true), ("GET", false)] {
                 let got = redirect("al%40ice:p%3Aw@", to: target, method: method, builtIn: builtIn)
@@ -849,6 +866,28 @@ final class CYLCurlUpgradeTests: XCTestCase {
 }
 
 /// Open with nothing to read for a second, then failed.
+/// Four bytes, but none the first time it is asked.
+private final class LateStream: InputStream, @unchecked Sendable {
+    private var asked = 0  // InputStream's initializer leaves these zeroed
+    private var sent = 0
+    private var opened = false
+    override func open() { opened = true }
+    override func close() {}
+    override var streamStatus: Stream.Status { !opened ? .notOpen : sent == 4 ? .atEnd : .open }
+    override var streamError: Error? { nil }
+    override var hasBytesAvailable: Bool {
+        asked += 1
+        return asked > 1 && sent < 4
+    }
+    override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength len: Int) -> Int {
+        let count = min(len, 4 - sent)
+        buffer.update(repeating: 7, count: count)
+        sent += count
+        return count
+    }
+    override func getBuffer(_: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, length _: UnsafeMutablePointer<Int>) -> Bool { false }
+}
+
 private final class LateFailingStream: InputStream, @unchecked Sendable {
     private var openedAt: TimeInterval = 0  // InputStream's initializer leaves it zeroed: zero means not open
     private var closed = false
