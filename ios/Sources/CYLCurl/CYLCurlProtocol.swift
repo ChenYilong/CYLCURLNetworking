@@ -260,7 +260,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var lastMoved = DispatchTime.now()     // network thread only: when body or answer bytes last moved
     private var timeoutMark: CYLCurlAtomicFlag?
     private var activityBlock: (@Sendable () -> Void)?
-    private var sentCacheValidators = false  // the request carries the validators of the cached answer
+    private var validatedResponse: CachedURLResponse?  // the cached answer whose validators the request carries
     private var lastHeard = DispatchTime(uptimeNanoseconds: 1)  // network thread only
 
     private func heard() {
@@ -1345,7 +1345,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 只对GET请求添加缓存相关条件头
         // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
         // A validator of the app is its own question, and its 304 is its answer: none of ours is added to it.
-        sentCacheValidators = false
+        validatedResponse = nil
         if cacheLookupAllowed, request.value(forHTTPHeaderField: "If-None-Match") == nil,
            request.value(forHTTPHeaderField: "If-Modified-Since") == nil,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
@@ -1356,11 +1356,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             if !isFresh || requiresRevalidation {
                 if let etag = cachedResponse.cylETag() {
                     appendRequestHeader("If-None-Match: \(etag)")
-                    sentCacheValidators = true
+                    validatedResponse = cachedResponse
                 }
                 if let lastModified = cachedResponse.cylLastModified() {
                     appendRequestHeader("If-Modified-Since: \(lastModified)")
-                    sentCacheValidators = true
+                    validatedResponse = cachedResponse
                 }
             }
         }
@@ -2003,16 +2003,19 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // says nothing about that entry. The target is asked again, with its own.
         var redirects = 0
         if let easyHandle { cylcurl_easy_getinfo_long(easyHandle, CURLINFO_REDIRECT_COUNT, &redirects) }
-        // Without a target that can be asked again the 304 stays what it is: never the first URL's entry.
-        if statusCode == 304 && sentCacheValidators && redirects > 0, let target = effectiveHopURL(),
-           let again = redirectRequest(to: target, status: 302, from: frozenRequest.url) {
-            followRedirect(again)
+        // Without a target that can be asked again the request fails: the app sent no validators, so a 304 means nothing to it.
+        if statusCode == 304 && validatedResponse != nil && redirects > 0 {
+            if let target = effectiveHopURL() {
+                if let again = redirectRequest(to: target, status: 302, from: frozenRequest.url) { followRedirect(again) }
+            } else {
+                endRedirect(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse))
+            }
             currentResponse.reset()
             return
         }
-        if statusCode == 304 && sentCacheValidators && redirects == 0,
-           let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
-                                                                          for: frozenRequest) {
+        // Into the answer whose validators were sent: the cache may hold another one by now, or none.
+        if statusCode == 304, let sent = validatedResponse {
+            let updated = CYLCurlGlobal.responseCache.revalidatedResponse(sent, headers: currentResponse.headers, for: frozenRequest)
             invokeOnClientThread {
                 if !self.clientNotified.value {
                     self.client?.urlProtocol(self, didReceive: updated.response, cacheStoragePolicy: .notAllowed)
