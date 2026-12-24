@@ -117,6 +117,36 @@ final class CYLCurlUpgradeTests: XCTestCase {
         XCTAssertEqual(second.1, "target body", "the 304 of the target gave the first URL's old body")
     }
 
+    /// The same when the target cannot be read, so it cannot be asked again.
+    func testARedirectTargetThatCannotBeReadDoesNotGiveTheFirstURLsAnswer() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let client = session { $0.cacheEnabled = true }
+        let path = "move-after?id=\(UUID().uuidString)"
+        XCTAssertEqual(get(client, path).1, "old body")
+        let parser = CYLCurlProtocol.parseURL
+        CYLCurlProtocol.parseURL = { $0.contains("only-304") ? nil : URL(string: $0) }
+        defer { CYLCurlProtocol.parseURL = parser }
+        let second = get(client, path)
+        XCTAssertNotEqual(second.1, "old body", "status \(second.0)")
+    }
+
+    /// A request whose configuration was removed must not run with the default one.
+    func testARequestOfARemovedConfigurationIsCancelled() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let before = CYLCurlProtocol.defaultConfiguration()
+        let changed = CYLCurlConfiguration.defaultConfiguration()
+        nonisolated(unsafe) var asked = false
+        changed.dnsResolveHandler = { _ in asked = true; return nil }
+        CYLCurlProtocol.setDefaultConfiguration(changed)
+        defer { CYLCurlProtocol.setDefaultConfiguration(before) }
+        let session = URLSessionConfiguration.ephemeral
+        session.protocolClasses = [CYLCurlProtocol.self]
+        var request = URLRequest(url: Fixtures.httpbin("/"))
+        request.setValue(UUID().uuidString, forHTTPHeaderField: "X-CYLCurl-Config-ID")
+        XCTAssertEqual(answer(URLSession(configuration: session), request).status, NSURLErrorCancelled)
+        XCTAssertFalse(asked, "the resolver of the default configuration was asked")
+    }
+
     func testAValidatorOfTheAppGetsItsOwnAnswer() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         let client = session { $0.cacheEnabled = true }
@@ -145,15 +175,19 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let parser = CYLCurlProtocol.parseURL
         CYLCurlProtocol.parseURL = { URL(string: $0, encodingInvalidCharacters: false) }
         defer { CYLCurlProtocol.parseURL = parser }
+        // The stand-in also refuses "[" and "]", which iOS 15 and 16 take (CFURL.c, _CFStringIsLegalURLString): no case
+        // for them here.
+        for query in ["x=a|b", "x=100%", "x=1#a#b"] {
         let name = "cylurl\(Int.random(in: 1...999_999))"
         let port = Fixtures.httpbin.port ?? 8080
         var parts = URLComponents(url: Fixtures.httpbin("location"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "code", value: "302"),
-                            URLQueryItem(name: "to", value: "http://127.0.0.1:\(port)/cookies/set/\(name)/1?x=a|b")]
+                            URLQueryItem(name: "to", value: "http://127.0.0.1:\(port)/cookies/set/\(name)/1?\(query)")]
         _ = answer(session { _ in }, URLRequest(url: parts.url!))
         let kept = HTTPCookieStorage.shared.cookies?.filter { $0.name == name } ?? []
-        XCTAssertEqual(kept.map(\.domain), ["127.0.0.1"])
+        XCTAssertEqual(kept.map(\.domain), ["127.0.0.1"], query)
         kept.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        }
     }
 
     func testTheDNSTimeOfAResolverWithoutAnswerIsInMilliseconds() throws {
@@ -172,12 +206,18 @@ final class CYLCurlUpgradeTests: XCTestCase {
     /// A header line of its own must not come out of a name or value.
     func testAHeaderWithALineBreakIsRefused() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
-        for (name, value) in [("X-A: 1\r\nX-Injected", "1"), ("X-B", "1\r\nX-Injected: 1")] {
+        for (name, value) in [("X-A: 1\r\nX-Injected", "1"), ("X-B", "1\u{01}")] {
             var request = URLRequest(url: Fixtures.httpbin("headers"))
             request.setValue(value, forHTTPHeaderField: name)
             let result = answer(session { _ in }, request)
             XCTAssertFalse(result.body.contains("X-Injected\":"), "injected: \(result.body)")
+            XCTAssertEqual(result.status, NSURLErrorBadURL, "\(name): \(value)")
         }
+        // Foundation drops a value with a line break when it is set, so the engine never sees it.
+        var request = URLRequest(url: Fixtures.httpbin("headers"))
+        request.setValue("1\r\nX-Injected: 1", forHTTPHeaderField: "X-B")
+        XCTAssertNil(request.value(forHTTPHeaderField: "X-B"))
+        XCTAssertFalse(answer(session { _ in }, request).body.contains("X-Injected\":"))
     }
 
     /// The app's log handler may call the engine, also for the lines made while a session is built.

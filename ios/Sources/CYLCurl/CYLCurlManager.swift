@@ -193,13 +193,17 @@ final class CYLCurlManager: @unchecked Sendable {
         return acceptedMaxConcurrentStreams
     }
 
-    private init?() {
-        cylLogInfo("EC-Manager", "Initializing CYLCurlManager")
+    // No log line is written in here: the app's handler may call the engine, which would wait for this very initializer
+    // and end the app. A failure is reported from another thread.
+    private static func report(_ failure: String) {
+        DispatchQueue.global().async { cylLogError("EC-Manager", failure) }
+    }
 
+    private init?() {
         curl_global_init(Int(CURL_GLOBAL_ALL))
 
         guard let multi = curl_multi_init() else {
-            cylLogError("EC-Manager", "Failed to initialize curl multi handle")
+            Self.report("Failed to initialize curl multi handle")
             return nil
         }
         multiHandle = multi
@@ -220,7 +224,7 @@ final class CYLCurlManager: @unchecked Sendable {
         // cookie手动管理，所以这里不共享
         // 如果有需求，需要做实例隔离，整个架构要重新设计
         guard let share = curl_share_init() else {
-            cylLogError("EC-Manager", "Failed to initialize curl share handle")
+            Self.report("Failed to initialize curl share handle")
             curl_multi_cleanup(multi)
             return nil
         }
@@ -236,13 +240,9 @@ final class CYLCurlManager: @unchecked Sendable {
         cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS)
         cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION)
 
-        cylLogDebug("EC-Manager", "Configured share handle for DNS and SSL sessions")
-
         let networkThread = Thread { self.networkThreadEntry() }
         networkThread.qualityOfService = .userInitiated
         networkThread.start()
-
-        cylLogInfo("EC-Manager", "CYLCurlManager initialized successfully with network thread started")
     }
 
     func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval = 0, hooks: CYLCurlTransferHooks,
