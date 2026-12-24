@@ -815,7 +815,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                                          body: CYLCurlUploadBody(state: { self.bodyState }, resume: { self.bodyPaused = false },
                                                                  answered: { self.hopAnswered }, rewind: {
                                                                      self.inputStream != nil && self.seekBody(offset: 0, origin: SEEK_SET) == CURL_SEEKFUNC_OK
-                                                                 }),
+                                                                 }, readToEnd: { self.bodyReached }),
                                          lastHeard: { self.lastHeard })
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval,
                                        hooks: hooks) { succeed, error, metrics in
@@ -1638,8 +1638,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     /// [EN] The request that follows a redirect, by the same rules as the Cronet side (`CYLHop`): the credentials stay behind
     /// when the host changes or https becomes http; a 303 (and a POST after 301 or 302) becomes a GET without a body.
+    /// From http to https on the same host they go on here; a redirect that libcurl follows itself compares scheme and port
+    /// and drops them there.
     /// [CN] 重定向后的请求，规则与 Cronet 一侧（`CYLHop`）一致：主机变化或 https 降为 http 时丢弃凭据；303（以及 301/302 后的
-    /// POST）改为不带 body 的 GET。
+    /// POST）改为不带 body 的 GET。同一主机 http 到 https 时这里保留凭据；libcurl 自己跟随时按协议与端口比较，会丢弃。
     private func keepsCredentials(from source: URL?, to target: URL) -> Bool {
         guard let source, let sourceHost = source.host?.lowercased(), let targetHost = target.host?.lowercased(),
               sourceHost == targetHost else { return false }
@@ -1697,7 +1699,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
         }
         // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed, as in
-        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first
+        // `CYLHop`; a redirect that libcurl follows itself drops them from http to https). A Host header of the caller belongs to the first
         // origin (scheme, host, port): it stays behind when any of the three changes. libcurl 8.24.0 differs on a chain
         // A, B, A that it follows itself: it compares with the first origin, so it sends the header again on the third hop.
         if !keepsCredentials(from: source, to: target) {

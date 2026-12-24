@@ -1,5 +1,6 @@
 // Behavior that changed with curl 8.24.0. Needs the servers of scripts/verify-ios/unit.sh.
 #if libcurl && !Cronet
+import CYLCurlShim
 import CYLNetworkEngine
 import XCTest
 @_spi(CYLCURLNetworking) @testable import CYLCurl
@@ -185,7 +186,10 @@ final class CYLCurlUpgradeTests: XCTestCase {
             XCTAssertEqual(done.wait(timeout: .now() + 3), .success, "the handler runs on the queue of the settings")
             readable.fulfill()
         }
-        defer { CYLCurlProtocol.setLogHandler(nil) }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
         CYLCurlProxySetting.setManualProxyServer(nil)
         wait(for: [readable], timeout: 10)
     }
@@ -194,7 +198,10 @@ final class CYLCurlUpgradeTests: XCTestCase {
     /// the two. (A configuration with a DNS resolver does not use the cache, so the resolver cannot stand there.)
     func testANotModifiedIsAnsweredByTheEntryWhoseValidatorsWereSent() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
-        defer { CYLCurlProtocol.setLogHandler(nil) }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
         CYLCurlProtocol.setLogLevel(.debug)
         for replaced in [true, false] {
             let url = Fixtures.httpbin("reval-lower?id=\(UUID().uuidString)")
@@ -368,6 +375,8 @@ final class CYLCurlUpgradeTests: XCTestCase {
         func get(_ path: String, _ done: XCTestExpectation) {
             _ = load(client, URLRequest(url: Fixtures.httpbin(path)), done) { status, _ in XCTAssertEqual(status, 200) }
         }
+        // An empty pool, whatever ran before.
+        try XCTUnwrap(CYLCurlManager.shared).networkChanged()
         for name in ["first", "second"] {
             let done = expectation(description: name)
             get("/", done)
@@ -387,10 +396,36 @@ final class CYLCurlUpgradeTests: XCTestCase {
         XCTAssertEqual(reused, [false, true, false, false])
     }
 
+    func testAnUploadIsSentAgainOnlyWhileTheServerCannotHaveIt() {
+        func may(code: CURLcode = CURLE_SEND_ERROR, sentAgain: Bool = false, newConnections: Int = 0, answerBytes: Int = 0,
+                 redirects: Int = 0, bodyReadToEnd: Bool = false) -> Bool {
+            CYLCurlManager.maySendAgain(code: code, sentAgain: sentAgain, newConnections: newConnections, answerBytes: answerBytes,
+                                        redirects: redirects, bodyReadToEnd: bodyReadToEnd)
+        }
+        XCTAssertTrue(may())
+        XCTAssertFalse(may(bodyReadToEnd: true), "the whole body may have arrived")
+        XCTAssertFalse(may(answerBytes: 1), "an answer has begun")
+        XCTAssertFalse(may(sentAgain: true), "a second failure")
+        XCTAssertFalse(may(newConnections: 1))
+        XCTAssertFalse(may(redirects: 1))
+        XCTAssertFalse(may(code: CURLE_OPERATION_TIMEDOUT))
+    }
+
+    func testASecondNetworkWithTheSameGatewayIsAChange() {
+        func signature(_ interfaces: [String], _ traits: [Bool] = [true, false, false]) -> String {
+            CYLCurlManager.networkSignature(status: "satisfied", interfaces: interfaces, gateways: "[192.168.1.1]", traits: traits)
+        }
+        XCTAssertEqual(signature(["en0"]), signature(["en0"]))
+        XCTAssertNotEqual(signature(["en0"]), signature(["en0", "utun4"]), "a VPN")
+        XCTAssertNotEqual(signature(["en0"]), signature(["en0"], [true, true, false]), "IPv6")
+        XCTAssertNotEqual(signature(["en0"]), signature(["en0"], [true, false, true]), "an expensive network")
+    }
+
     /// The system proxy is asked for every hop: the first URL is direct here, its redirect target goes through the proxy.
     func testTheSystemProxyIsChosenForEveryRedirectHop() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         CYLCurlProxySetting.useSystemSettingsForTests(["HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": 1])
+        defer { CYLCurlProxySetting.setManualProxyServer(nil) }  // reads the system settings again
         defer { CYLCurlProxySetting.useSystemSettingsForTests(nil) }
         var parts = URLComponents(url: Fixtures.httpbin("location"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "code", value: "302"), URLQueryItem(name: "to", value: "https://localhost:18443/")]
