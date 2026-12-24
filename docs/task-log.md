@@ -595,3 +595,43 @@
 - **Rubric:** 100 = each fix has a test that failed first and passed after; texts true in both languages; full unit.sh and run.sh on the last commit.
 - **Done / 完成:** see the evidence comment of the pull request and `CHANGELOG.md`.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): merge 2144aa2 (pull request 29) into pull request 30
+
+- **Prompt (summary) / 摘要:** Merge the final iOS part of pull request 29 into pull request 30 and check what depends on curl (idle timer, low speed time, known limits) against 8.24.0.
+- **Rubric:** 100 = merge commit with no lost behaviour of either side; full `unit.sh`, `run.sh` and `unit.sh` with Thread Sanitizer pass on the pushed commit; result on the pull request.
+- **Done / 完成:** see the evidence comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): close the review gaps of pull request 30 (ec52455)
+
+- **Prompt (summary) / 摘要:** Fix four regressions against curl 8.17.0 (Host header after a redirect, total time of an early cancel, URL of a refused transfer, note upper-cased percent escapes); add HTTP/2, proxy pin, pooled pin and NAT64 tests; link the package for device and x86_64 in CI; licence file and texts.
+- **Rubric:** 100 = each fix has a test that failed first and passes after; full `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; both builds link; one evidence comment on the pull request.
+- **Done / 完成:** see the evidence comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): last review round of pull request 30 (ec52455..3945d13)
+
+- **Prompt (summary) / 摘要:** 15 minor points: credentials of a refused URL, total time when the manager ends a transfer, two known limits, test server and test gaps, texts.
+- **Rubric:** 100 = points 1, 2, 5 and 8 fail on the old state and pass after; `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; texts true in both languages.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): score gap of pull request 30 (502f366, target 90)
+
+- **Prompt (summary) / 摘要:** Merge `cd38b51` of pull request 29; keep 32 idle connections; do not cache a redirected answer fetched with a password; build stop for the pin on every hop; cancel, Host scheme, wrong name and expired certificate tests; proof that the older tests fail without their fix; texts.
+- **Rubric:** 100 = new tests for points 1, 2 and 5 fail without the fix and pass with it; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh` and `run.sh` pass on the pushed commit; one push, one comment.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-24): score gap of pull request 30 (ec8075c, target 90)
+
+- **Prompt (summary) / 摘要:** Keep a URL login over an absolute same-origin redirect; fix the idle connection limit; document and test the curl 8.24.0 changes (CONNECT error code, cut gzip, GOAWAY with error); h2 reset codes; cancel tests red without the loop; "commit unknown"; AddressSanitizer and NAT64; rebuild comparison; CI patch check; texts.
+- **Rubric:** 100 = each new test fails without its fix; `link.sh`, `unit.sh`, Thread Sanitizer `unit.sh`, `run.sh` pass on the pushed commit; one push, one comment.
+- **Done / 完成:** see the comment of the pull request.
+- **Status / 状态:** not scored (the owner scores).

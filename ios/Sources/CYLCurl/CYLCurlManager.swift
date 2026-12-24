@@ -101,14 +101,31 @@ private func convertCurlCodeToNSURLErrorCode(_ curlCode: CURLcode) -> Int? {
     }
 }
 
+// An error of the URL loading system, so that `URLError` code checks work; the libcurl code stays inside.
+private func wrappedError(code: Int, userInfo: [String: Any]) -> NSError {
+    var wrapped = userInfo
+    wrapped[NSUnderlyingErrorKey] = NSError(domain: "CYLCurlManager", code: code, userInfo: userInfo)
+    return NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: wrapped)
+}
+
 // MARK: - CYLCurlRequest
 
 private final class CYLCurlRequest {
     let easy: UnsafeMutableRawPointer
+    /// The request's URL, for what libcurl cannot name itself: it has no URL of its own for one it refused.
+    let url: String
+    /// The `timeoutInterval` of the request: how long the URL loading system waits before it cancels.
+    let loaderTimeout: TimeInterval
+    let enqueued = DispatchTime.now()
+    let isCancelled: () -> Bool
     let completion: CYLCurlManager.Completion
 
-    init(easy: UnsafeMutableRawPointer, completion: @escaping CYLCurlManager.Completion) {
+    init(easy: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval, isCancelled: @escaping () -> Bool, completion: @escaping CYLCurlManager.Completion) {
         self.easy = easy
+        // It goes into the log and the error, and libcurl never names a password there either.
+        self.loaderTimeout = loaderTimeout
+        self.url = url.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@", with: "$1", options: .regularExpression)
+        self.isCancelled = isCancelled
         self.completion = completion
     }
 }
@@ -125,6 +142,15 @@ final class CYLCurlManager: @unchecked Sendable {
     private let condition = NSCondition()
     private var requestsByHandle: [UnsafeMutableRawPointer: CYLCurlRequest] = [:]
     private var pendingAddQueue: [CYLCurlRequest] = []
+    /// Set from any thread, applied by the network thread (both under `condition`).
+    private var requestedMaxConcurrentStreams: Int?
+    private var acceptedMaxConcurrentStreams = 32
+    /// The stream limit libcurl accepted last (for tests).
+    var appliedMaxConcurrentStreams: Int {
+        condition.lock()
+        defer { condition.unlock() }
+        return acceptedMaxConcurrentStreams
+    }
 
     private init?() {
         cylLogInfo("EC-Manager", "Initializing CYLCurlManager")
@@ -139,6 +165,16 @@ final class CYLCurlManager: @unchecked Sendable {
 
         // 限制单连接的最大并发 stream 数
         cylcurl_multi_setopt_long(multi, CURLMOPT_MAX_CONCURRENT_STREAMS, 32)
+        // libcurl 8.24.0 shares 20 resolver threads among all lookups. A request that has to look a name up uses two,
+        // and a hanging lookup keeps its thread until getaddrinfo returns, also after its request is cancelled: ten
+        // such requests, even to one host, would stop every other host from resolving. With 64 it takes 32.
+        cylcurl_multi_setopt_long(multi, CURLMOPT_RESOLVE_THREADS_MAX, 64)
+
+        // Connections kept in the pool; the number counts the busy ones too. Without it libcurl 8.24.0 keeps two per
+        // running transfer and closes others that were idle for a second, so an app that asks three hosts in turn connects
+        // anew each time. A limit that follows the running transfers (32 more than those) still closed connections when
+        // many finished together, because libcurl checks it each time one turns idle.
+        cylcurl_multi_setopt_long(multi, CURLMOPT_MAXCONNECTS, 128)
 
         // cookie手动管理，所以这里不共享
         // 如果有需求，需要做实例隔离，整个架构要重新设计
@@ -154,11 +190,12 @@ final class CYLCurlManager: @unchecked Sendable {
         cylcurl_share_setopt_lock_function(share, CURLSHOPT_LOCKFUNC, shareLockCallback)
         cylcurl_share_setopt_unlock_function(share, CURLSHOPT_UNLOCKFUNC, shareUnlockCallback)
 
+        // Connections stay the multi handle's own, which all requests run on: the share handle would put them where
+        // CURLMOPT_NETWORK_CHANGED does not reach (see `dropPooledConnections`).
         cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS)
         cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION)
-        cylcurl_share_setopt_data(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT)
 
-        cylLogDebug("EC-Manager", "Configured share handle for DNS, SSL sessions, and connections")
+        cylLogDebug("EC-Manager", "Configured share handle for DNS and SSL sessions")
 
         let networkThread = Thread { self.networkThreadEntry() }
         networkThread.qualityOfService = .userInitiated
@@ -167,16 +204,18 @@ final class CYLCurlManager: @unchecked Sendable {
         cylLogInfo("EC-Manager", "CYLCurlManager initialized successfully with network thread started")
     }
 
-    func enqueue(easyHandle: UnsafeMutableRawPointer, completion: @escaping Completion) {
+    func enqueue(easyHandle: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval = 0, isCancelled: @escaping () -> Bool, completion: @escaping Completion) {
         cylcurl_easy_setopt_pointer(easyHandle, CURLOPT_SHARE, shareHandle)
 
-        let request = CYLCurlRequest(easy: easyHandle, completion: completion)
+        let request = CYLCurlRequest(easy: easyHandle, url: url, loaderTimeout: loaderTimeout, isCancelled: isCancelled, completion: completion)
 
         condition.lock()
         pendingAddQueue.append(request)
-        cylLogDebug("EC-Manager", "Enqueueing new easy handle (pending queue: \(pendingAddQueue.count))")
+        let pending = pendingAddQueue.count
         condition.signal()
         condition.unlock()
+        // The log handler is the app's code: never called while `condition` is held.
+        cylLogDebug("EC-Manager", "Enqueued new easy handle (pending queue: \(pending))")
 
         curl_multi_wakeup(multiHandle)
     }
@@ -186,30 +225,35 @@ final class CYLCurlManager: @unchecked Sendable {
     private func networkThreadEntry() {
         cylLogInfo("EC-Manager", "Network thread started")
 
-        condition.lock()
-
         // 全局复用同一个manager，不会释放，因此不会退出循环
         while true {
             // 单轮循环创建独立的 autorelease 池，避免常驻线程的自动释放对象累积
             autoreleasepool {
-                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty {
-                    cylLogDebug("EC-Manager", "No pending requests, waiting for new work")
+                // `condition` guards only what other threads hand over. Everything else, logging included, runs outside
+                // it, so `enqueue`, `wakeup` and the setters never wait for libcurl or for the app's log handler.
+                if requestsByHandle.isEmpty {
+                    cylLogDebug("EC-Manager", "No running requests, waiting for new work")
+                }
+
+                condition.lock()
+                if requestsByHandle.isEmpty && pendingAddQueue.isEmpty && requestedMaxConcurrentStreams == nil {
                     // 为避免"高QoS线程等待低QoS线程"导致的优先级反转告警，这里在进入阻塞等待前临时降低QoS；
                     // 被唤醒后立刻恢复到较高QoS以尽快处理请求。
                     pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)
                     condition.wait()
                     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0)
                 }
-
-                drainPendingAddQueueLocked()
-
-                // Not under the condition lock, so `enqueue` and `wakeup` (which only take this lock) never wait for the
-                // libcurl calls that finish a transfer. A resolver thread with a hanging lookup does not hold up
-                // `curl_easy_cleanup` either: the easy handles set CURLOPT_QUICK_EXIT (see configEasyHandle).
-                // requestsByHandle belongs to this thread alone.
+                let added = pendingAddQueue
+                pendingAddQueue.removeAll()
+                let maxStreams = requestedMaxConcurrentStreams
+                requestedMaxConcurrentStreams = nil
                 condition.unlock()
+
+                // requestsByHandle and the multi handle belong to this thread alone. A hanging lookup does not hold up
+                // these calls: libcurl runs lookups on the multi handle's own resolver threads.
+                if let maxStreams { applyMaxConcurrentStreams(maxStreams) }
+                addRequests(added)
                 processCurlMessages()
-                condition.lock()
 
                 if !requestsByHandle.isEmpty {
                     var timeoutMs = -1
@@ -228,31 +272,45 @@ final class CYLCurlManager: @unchecked Sendable {
                         waitMs = Int32(min(timeoutMs, 1000))
                     }
 
-                    condition.unlock()
-
                     var numfds: Int32 = 0
                     let result = curl_multi_poll(multiHandle, nil, 0, waitMs, &numfds)
                     if result != CURLM_OK {
                         cylLogError("EC-Manager", "curl_multi_poll failed: \(String(cString: curl_multi_strerror(result)))")
                     }
-
-                    condition.lock()
                 }
             }
         }
     }
 
-    private func drainPendingAddQueueLocked() {
-        while !pendingAddQueue.isEmpty {
-            let request = pendingAddQueue.removeFirst()
+    // A connection can die without a reset (Wi-Fi to mobile data, a NAT that drops the flow), and libcurl 8.24.0 keeps a
+    // multiplexed one in the pool after a transfer on it ended early: the next request would take it and time out too.
+    // Running transfers go on; only idle connections are closed and busy ones are not handed out again. The DNS cache is
+    // left alone: clearing it would remove the permanent entries of host mappings from under running requests.
+    private func dropPooledConnections() {
+        cylcurl_multi_setopt_long(multiHandle, CURLMOPT_NETWORK_CHANGED, Int(CURLMNWC_CLEAR_CONNS))
+    }
 
+    // libcurl refuses curl_multi_setopt while another multi call runs, so only this thread makes it.
+    private func applyMaxConcurrentStreams(_ maxStreams: Int) {
+        let result = cylcurl_multi_setopt_long(multiHandle, CURLMOPT_MAX_CONCURRENT_STREAMS, maxStreams)
+        if result == CURLM_OK {
+            condition.lock()
+            acceptedMaxConcurrentStreams = maxStreams
+            condition.unlock()
+            cylLogInfo("EC-Manager", "Set max concurrent streams per connection to \(maxStreams)")
+        } else {
+            cylLogError("EC-Manager", "Failed to set max concurrent streams: \(String(cString: curl_multi_strerror(result)))")
+        }
+    }
+
+    private func addRequests(_ requests: [CYLCurlRequest]) {
+        for request in requests {
             let addResult = curl_multi_add_handle(multiHandle, request.easy)
             if addResult != CURLM_OK {
                 let message = String(cString: curl_multi_strerror(addResult))
                 cylLogError("EC-Manager", "Failed to add easy handle: \(message)")
 
-                let error = NSError(domain: "CYLCurlManager", code: Int(addResult.rawValue),
-                                    userInfo: [NSLocalizedDescriptionKey: message])
+                let error = wrappedError(code: Int(addResult.rawValue), userInfo: [NSLocalizedDescriptionKey: message])
 
                 curl_easy_cleanup(request.easy)
 
@@ -286,54 +344,76 @@ final class CYLCurlManager: @unchecked Sendable {
             guard msg.pointee.msg == CURLMSG_DONE, let easy = msg.pointee.easy_handle else { continue }
 
             // msg 在移除 handle 后失效，先取出结果
-            let code = msg.pointee.data.result
-            let request = requestsByHandle.removeValue(forKey: easy)
+            finish(easy, code: msg.pointee.data.result)
+        }
 
-            let succeeded = (code == CURLE_OK)
-            var error: NSError?
+        // libcurl 8.24.0 calls the progress callback only once a connection is up, so a transfer cancelled during DNS,
+        // connect or TLS is ended here, between multi calls.
+        for easy in requestsByHandle.filter({ $0.value.isCancelled() }).map(\.key) {
+            finish(easy, code: CURLE_ABORTED_BY_CALLBACK, endedHere: true)
+        }
+    }
 
-            // 获取请求的URL以便记录日志
-            var urlp: UnsafeMutablePointer<CChar>?
-            cylcurl_easy_getinfo_string(easy, CURLINFO_EFFECTIVE_URL, &urlp)
-            let url = urlp.flatMap { String(validatingUTF8: $0) } ?? "unknown URL"
+    private func finish(_ easy: UnsafeMutableRawPointer, code: CURLcode, endedHere: Bool = false) {
+        let request = requestsByHandle.removeValue(forKey: easy)
 
-            // 获取响应状态码
-            var responseCode = 0
-            cylcurl_easy_getinfo_long(easy, CURLINFO_RESPONSE_CODE, &responseCode)
+        let succeeded = (code == CURLE_OK)
+        var error: NSError?
 
-            if succeeded {
-                cylLogDebug("EC-Manager", "Transfer completed successfully for URL: \(url) (HTTP \(responseCode))")
+        // 获取请求的URL以便记录日志
+        var urlp: UnsafeMutablePointer<CChar>?
+        cylcurl_easy_getinfo_string(easy, CURLINFO_EFFECTIVE_URL, &urlp)
+        let url = urlp.flatMap { String(validatingUTF8: $0) } ?? request?.url ?? "unknown URL"
+
+        // 获取响应状态码
+        var responseCode = 0
+        cylcurl_easy_getinfo_long(easy, CURLINFO_RESPONSE_CODE, &responseCode)
+
+        if succeeded {
+            cylLogDebug("EC-Manager", "Transfer completed successfully for URL: \(url) (HTTP \(responseCode))")
+        } else {
+            let message = String(cString: curl_easy_strerror(code))
+            cylLogError("EC-Manager", "Transfer failed for URL: \(url) - \(message)")
+
+            let userInfo: [String: Any] = [
+                NSLocalizedDescriptionKey: message,
+                NSURLErrorFailingURLStringErrorKey: url,
+                kCYLCurlErrorCodeKey: Int(code.rawValue),
+            ]
+            if let nsErrorCode = convertCurlCodeToNSURLErrorCode(code) {
+                error = NSError(domain: NSURLErrorDomain, code: nsErrorCode, userInfo: userInfo)
             } else {
-                let message = String(cString: curl_easy_strerror(code))
-                cylLogError("EC-Manager", "Transfer failed for URL: \(url) - \(message)")
-
-                let userInfo: [String: Any] = [
-                    NSLocalizedDescriptionKey: message,
-                    NSURLErrorFailingURLStringErrorKey: url,
-                    kCYLCurlErrorCodeKey: Int(code.rawValue),
-                ]
-                if let nsErrorCode = convertCurlCodeToNSURLErrorCode(code) {
-                    error = NSError(domain: NSURLErrorDomain, code: nsErrorCode, userInfo: userInfo)
-                } else {
-                    // An error of the URL loading system, so that `URLError` code checks work; the libcurl code stays inside.
-                    var wrapped = userInfo
-                    wrapped[NSUnderlyingErrorKey] = NSError(domain: "CYLCurlManager", code: Int(code.rawValue), userInfo: userInfo)
-                    error = NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: wrapped)
-                }
+                error = wrappedError(code: Int(code.rawValue), userInfo: userInfo)
             }
+        }
 
-            let metrics = extractMetrics(easy)
+        let metrics = extractMetrics(easy)
+        if metrics.effectiveURL == nil { metrics.effectiveURL = request?.url }
+        // libcurl has no total time for a transfer it did not end itself (cancelled during DNS, connect or TLS), or only
+        // the time of the hops before (cancelled while a redirect target connects); nor for a URL it refused.
+        if endedHere || metrics.totalTime == 0, let enqueued = request?.enqueued {
+            metrics.totalTime = max(metrics.totalTime, Double(DispatchTime.now().uptimeNanoseconds - enqueued.uptimeNanoseconds) / 1e9)
+        }
 
-            curl_multi_remove_handle(multiHandle, easy)
-            // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁
-            curl_easy_cleanup(easy)
-            cylLogDebug("EC-Manager", "Removed easy handle from multi handle (remaining: \(requestsByHandle.count))")
+        curl_multi_remove_handle(multiHandle, easy)
+        // The URL loading system's timeout arrives as a cancel: no response after that long counts as one.
+        let gaveUp = code == CURLE_ABORTED_BY_CALLBACK && responseCode == 0 && request.map {
+            $0.loaderTimeout > 0 && Double(DispatchTime.now().uptimeNanoseconds - $0.enqueued.uptimeNanoseconds) / 1e9 >= $0.loaderTimeout - 0.5
+        } == true
+        // Only a transfer that had a connection says anything about the pool: a connect or lookup that timed out does not.
+        var preTransfer = 0.0
+        cylcurl_easy_getinfo_double(easy, CURLINFO_PRETRANSFER_TIME, &preTransfer)
+        if (code == CURLE_OPERATION_TIMEDOUT || gaveUp) && preTransfer > 0 {
+            dropPooledConnections()
+        }
+        // easy 句柄必须在从 multi 中移除后再 cleanup，避免并发销毁
+        curl_easy_cleanup(easy)
+        cylLogDebug("EC-Manager", "Removed easy handle from multi handle (remaining: \(requestsByHandle.count))")
 
-            if let completion = request?.completion {
-                let failure = error
-                DispatchQueue.global(qos: .default).async {
-                    completion(succeeded, failure, metrics)
-                }
+        if let completion = request?.completion {
+            let failure = error
+            DispatchQueue.global(qos: .default).async {
+                completion(succeeded, failure, metrics)
             }
         }
     }
@@ -393,8 +473,10 @@ final class CYLCurlManager: @unchecked Sendable {
 
     /// 设置单连接最大并发流数，默认 32
     func setMaxConcurrentStreamsPerConnection(_ maxStreams: Int) {
-        let maxStreams = maxStreams < 1 ? 32 : maxStreams
-        cylcurl_multi_setopt_long(multiHandle, CURLMOPT_MAX_CONCURRENT_STREAMS, maxStreams)
-        cylLogInfo("EC-Manager", "Set max concurrent streams per connection to \(maxStreams)")
+        condition.lock()
+        requestedMaxConcurrentStreams = maxStreams < 1 ? 32 : maxStreams
+        condition.signal()
+        condition.unlock()
+        curl_multi_wakeup(multiHandle)
     }
 }

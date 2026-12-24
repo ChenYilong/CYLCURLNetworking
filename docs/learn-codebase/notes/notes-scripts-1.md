@@ -21,8 +21,8 @@ Evidence: checked-in-source (script behaviour read from source; documented run r
 
 ### scripts/ (top level)
 - `scripts/sync-spm-mirror.sh [branch]`: from `origin/<branch>` (`git archive`) copies `Package.swift`, `LICENSE`, `ios/Sources`, `ios/Tests`, `Binaries/ios`, `third-party-licenses` (listed unconditionally) plus `skills/` and `.claude-plugin/` when present, into the same branch of the mirror `CYLCURLNetworking-Swift`; deletes everything else there except `.git`; writes the mirror README from the template (`@SHA@`, `@BRANCH@`); never force-pushes. Env: `CYL_MIRROR_URL`, `CYL_MIRROR_TOKEN` (header, not URL), `CYL_MIRROR_TAG` (any existing tag is an error).
-- `scripts/build-libcurl.sh <work dir>`: macOS. Pinned curl 8.17.0 and nghttp2 commits plus EMASCurl's Secure Transport patch (fetched from a pinned URL), iOS 15, slices device arm64 and simulator arm64/x86_64; fails without https or with local paths; replaces `Binaries/ios/libcurl-HTTP2.xcframework`. No HTTP/3.
-- `scripts/build-libcurl-android.sh <work dir>`: needs `ANDROID_NDK_HOME` (r27+), cmake, make, perl. curl 8.17.0, OpenSSL 3.5.9, nghttp2, NDK zlib; API 24; ABIs arm64-v8a, armeabi-v7a, x86_64 (no x86); one `libcylcurl.so` with hidden static deps and 16 KB pages; fails without TLS or HTTP/2 or with local paths; replaces `Binaries/android/libcurl`.
+- `scripts/build-libcurl.sh <work dir>`: macOS. Pinned curl 8.24.0 and nghttp2 1.71.0 commits plus the local `scripts/libcurl-sectransp.patch`, iOS 15, slices device arm64 and simulator arm64/x86_64; fails without https or with local paths; replaces `Binaries/ios/libcurl-HTTP2.xcframework`. No HTTP/3.
+- `scripts/build-libcurl-android.sh <work dir>`: needs `ANDROID_NDK_HOME` (r27+), cmake, make, perl. curl 8.24.0, OpenSSL 3.5.10, nghttp2, NDK zlib; API 24; ABIs arm64-v8a, armeabi-v7a, x86_64, x86; one `libcylcurl.so` with hidden static deps and 16 KB pages; fails without TLS or HTTP/2 or with local paths; replaces `Binaries/android/libcurl`.
 - `scripts/spm-mirror-README.md`: front page template of the mirror (SPM snippet, plugin install, update commands). States iOS 15+, Swift tools 5.6+, `CYLLocalProxy` iOS 17.
 
 ### scripts/cronet-ios/
@@ -39,7 +39,7 @@ Evidence: checked-in-source (script behaviour read from source; documented run r
 
 ### scripts/verify-ios/
 - `run.sh <UDID>`: copies repo, appends two test targets to the copy's `Package.swift` (`CYLVerifyObjCTests`, `CYLVerifyTests`), makes certs, installs the CA in the simulator keychain, starts server, `xcodebuild test -scheme CYLCURLNetworking-Package`, then rewrites the demo project's remote package reference to a local one (in the copy), builds and launches the demo with `-url ... -resolve ...` and waits for `CYLDEMO HTTP 200`. Final asserts on server log: demo request arrived, `sni=wrong.cyl.test` seen, default UA `Cronet/154`, no `LEAK`.
-- `make-cert.sh`: 30-day root and leaf (SAN: api/proxy/nomap.cyl.test and IP 10.0.2.2) in the current folder.
+- `make-cert.sh`: 30-day root and leaf (SAN: api/proxy/nomap.cyl.test, localhost, IP 10.0.2.2 and 127.0.0.1) and an expired leaf (`expired.pem`) in the current folder; env `CYL_ROOT_CN` sets the root's name.
 - `server.py <port> <cert> <key> <log>`: TLS servers on 127.0.0.1 ("A") and ::1 ("B"); answers `A:<len>`; routes `/json /digest /multipart /get-cookie /redirect /h2login /login /status503 /status404 /big /gzip /set-cookie /lower /slow`; `close` in path sends `Connection: close`; logs SNI and `LEAK` if a `resolve`/`connectTo` header reaches the server. Request body is never echoed.
 - `VerifyTests.swift` (class `CYLCronetVerifyTests`): before-start error, `hostResolverRules(for:)` formatting and invalid-char rejection, start with mappings, POST, redirect + final URL, cert name check (-1202), unmapped host (-1003), engine version prefix `154.`, runtime remap to IPv6, cancel, 1 MB body, 40 parallel requests while remapping; `testProxyWithWKWebView` for `CYLLocalProxy`. `run.sh` uses the default trait, so the scheme also runs `CYLCurlTests` (live example.com / httpbin.org, per `Package.swift`); no script exercises the `Cronet` trait.
 - `VerifySessionTests.swift`: `CYLSessionVerifyTests` (Alamofire-style API: decode, `URLRequestConvertible`, JSON/form/upload/multipart bodies, download, validation/redirect/gzip, retry/adapter, cookies including 302 login and lower-case HTTP/2 `set-cookie`, wrapper task cancel, timeout, SNI headers `resolve`/`connectTo` incl. string form and invalid value -> `NSURLErrorBadURL`, cert name check with `chromiumErrorCode -200`) and `CYLAutoStartVerifyTests` (request before `start` auto-starts defaults; later `start(options:)` mappings must apply).
@@ -124,7 +124,7 @@ Added the section "Switchable engines (master branch only, in no release)". Each
 - product missing in releases (`git show 0.3.0:Package.swift`); tools 6.1 (`Package.swift:1`).
 - Cronet trait: `unsupported` for a plain `CYLNetworkConfiguration()` (`CYLNetworkEngineProtocol.swift:121,134`); `alreadyStarted` (`CYLCronetEngine.swift:49`, resolver stored after it at 54); send-only requirements (`CYLSendOnlyNetworkEngine.swift`).
 - libcurl: 2.5 s connect timeout; resolver skipped with a proxy (`CYLCurlProtocol.swift:1195`).
-- Android: artifacts absent; NDK/CMake pins and relative `Binaries` path; PEM instead of user CAs; no host mapping; no x86; `IllegalStateException` before `CYLCronet.start`; no Cronet connect timeout.
+- Android: artifacts absent; NDK/CMake pins and relative `Binaries` path; PEM instead of user CAs; no host mapping; `IllegalStateException` before `CYLCronet.start`; no Cronet connect timeout.
 
 Earlier rows from the previous run are unchanged.
 
