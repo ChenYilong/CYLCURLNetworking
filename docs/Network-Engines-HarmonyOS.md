@@ -84,6 +84,11 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   An `Authorization` header of the request wins, and so does a login that a `Location` names itself.
   [CN] libcurl：请求 URL 里的账号密码会发送，并在同源重定向后保留（跨源不带）。请求自带的 `Authorization` 头优先，`Location`
   里自带的账号密码也优先。
+- [EN] libcurl: an upload whose reused connection is reset while the body is being sent is sent once more on a new one, when
+  no byte of an answer came, no redirect was followed and more than 64 KiB of the body had still to be sent. libcurl itself sends a request
+  again, a POST too, when a reused connection closes before any byte of an answer, also after the whole body arrived.
+  [CN] libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体
+  还有 64 KiB 以上没有发出。libcurl 本身在复用连接于收到任何响应字节前关闭时会重发请求（POST 也会），即使请求体已完整到达。
 - [EN] libcurl: a gzip answer that ends early and an HTTP/2 GOAWAY with an error code fail the request. The engine has no
   proxy setting and does not read the system proxy; libcurl itself still reads the process's `http_proxy`,
   `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
@@ -110,9 +115,12 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   （重定向后同样）的 handle 会被关闭。每个 handle 最多 64 个解析线程。
 - [EN] A response body or header block of 2 GiB or more fails the request.
   [CN] 响应体或响应头达到 2 GiB 时请求失败。
-- [EN] Limit: each libcurl request runs on the runtime's shared async-work thread pool for its whole duration, so many slow
-  requests at once can delay other modules' async work. A later version can run one `curl_multi` loop on its own thread.
-  [CN] 限制：每个 libcurl 请求在运行时共享的异步线程池上执行，大量慢请求会拖慢其他模块的异步任务；以后可改为独立线程上的 `curl_multi`。
+- [EN] Not tested: a response of 2 GiB, a failed `ArrayBuffer`, a DNS lookup that hangs
+  (also a handle closed during one). That a failed lookup closes the pooled connections is tested.
+  [CN] 未测试：2 GiB 响应、`ArrayBuffer` 创建失败、卡住的 DNS 查询（含查询中关闭 handle）。查询失败后关闭池中连接已有测试。
+- [EN] Each libcurl request runs on a thread of its own, not on the runtime's shared async-work pool, so slow requests do
+  not delay other modules' async work. The engine sets no limit on how many run at once.
+  [CN] 每个 libcurl 请求在自己的线程上执行，不占用运行时共享的异步线程池，慢请求不会拖慢其他模块的异步任务；引擎不限制并发数量。
 - [EN] RCP sends its own default `User-Agent`; `CylCronet` sets `options.userAgent`. Set a `User-Agent` header on the
   request if the server needs one value for both.
   [CN] RCP 引擎使用 RCP 默认 `User-Agent`；需要统一时在请求上设置该请求头。

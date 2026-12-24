@@ -702,3 +702,11 @@
 - **Rubric:** 100 = both builds succeed with libcurl symbols present and absent; `ios.md` states the run, its date and what was not tried.
 - **Result / 结果:** `traits = (Cronet, );` links Cronet and no libcurl; no key links libcurl; `()` links neither. The Xcode window was not tried. / `traits = (Cronet, );` 只链接 Cronet；不写该键链接 libcurl；`()` 两者都不链接。未在 Xcode 窗口中尝试。
 - **Status / 状态:** not scored (the owner scores).
+
+
+## DONE (2026-12-25): IOS-PROXY-PORT, `CYLLocalProxy` keeps its port over a quick restart (Orca task `task_e0b846ee72da`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (PR 33), after b7433f0 (the same defect on Android).
+- **Prompt (summary) / 摘要:** start the new listener only after the old one reported `.cancelled` (1 s limit), also on restart after a failure and in the foreground; `stop()` wins over a waiting start; tests; CHANGELOG. / 旧监听报告 `.cancelled` 后才启动新监听（上限 1 秒），失效与回前台的重建同样处理；`stop()` 优先于等待中的启动；测试与 CHANGELOG。
+- **Rubric:** 100 = the quick-restart test fails on b7433f0 and passes with the fix; a taken port falls back; a stopped waiting start reports once.
+- **Status / 状态:** not scored (the owner scores). The 1 s limit has no test. / 1 秒上限没有测试。

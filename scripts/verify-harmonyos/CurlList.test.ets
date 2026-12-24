@@ -1,11 +1,12 @@
 // Entry of the cyl_curl module's ohosTest. The builder checks run in RcpList.test.ets only.
 import { describe, it, expect } from '@ohos/hypium';
+import { fileIo } from '@kit.CoreFileKit';
 import {
   CylCall, CylHttpClient, CylHttpClientBuilder, CylNetworkEngine, CylRequest, CylRequestBody, CylRequestBuilder
 } from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
-import { CA_PEM, LIVE, SERVER_IP } from './VerifyConfig';
+import { CA_PEM, LIVE, SERVER_IP, SLOW } from './VerifyConfig';
 
 // The message of the failure, or '' for a response, and how long it took.
 class Ended {
@@ -52,6 +53,22 @@ async function failsOnceOnHttp2(port: number, cancel: boolean, failure: string):
   expect(ended.message.startsWith(failure) ? '' : 'got: ' + ended.message).assertEqual('');
   expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
 }
+
+const uploadsOverCutConnections = async (address: string, route: string): Promise<void> => {
+  const mappings: Record<string, string> = {};
+  mappings['proxy.cyl.test'] = address;
+  const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 8000 });
+  const client = new CylHttpClientBuilder().engine(engine).build();
+  const base = 'https://proxy.cyl.test:18449/';
+  await client.newCall(new CylRequestBuilder().url(base + 'probe-' + route).build()).execute();
+  const data = 'x'.repeat(4000000);
+  for (let round = 0; round < 40; round++) {
+    const upload = new CylRequestBuilder().url(base + 'probe-cut-' + route + '-' + round)
+      .post(CylRequestBody.create(data, 'text/plain')).build();
+    const answer = (await client.newCall(upload).execute()).body.string();
+    expect(answer).assertEqual('probe:retried:4000000:b125c9a74229a20076e418798b2067389b2150e389e5738e07fbf05afb4deef6');
+  }
+};
 
 export default function curlListTest(): void {
   engineTests('libcurl', (hostMappings: Record<string, string>, caPem: string | undefined): CylNetworkEngine => {
@@ -248,6 +265,42 @@ export default function curlListTest(): void {
       expect((await client.newCall(own).execute()).body.string()).assertEqual('Token t');
     });
 
+    it('libcurl_slow_requests_leave_the_async_work_pool_free', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(60000);
+      const calls: CylCall[] = [];
+      const pending: Promise<Ended>[] = [];
+      for (let i = 0; i < 20; i++) {
+        calls.push(client.newCall(new CylRequestBuilder().url('http://127.0.0.1:18448/silent').build()));
+        pending.push(end(calls[i]));
+      }
+      // Ends the slow calls also when the other work waits for one of them.
+      setTimeout((): void => {
+        calls.forEach((call: CylCall) => call.cancel());
+      }, 3000);
+      const started = Date.now();
+      await fileIo.access('/data'); // async work of another module
+      const millis = Date.now() - started;
+      expect(millis < 1000 ? 0 : millis).assertEqual(0);
+      await Promise.all(pending);
+    });
+
+    it('libcurl_failed_lookup_closes_the_pooled_connections', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(5000);
+      const port = async (): Promise<string> =>
+        (await client.newCall(new CylRequestBuilder().url('http://127.0.0.1:18448/conn').build()).execute()).body.string();
+      const first = await port();
+      expect(await port()).assertEqual(first);
+      const failed = await end(client.newCall(new CylRequestBuilder().url('http://nope.cyl.invalid/').build()));
+      expect(failed.message.startsWith('curl error') ? '' : 'got: ' + failed.message).assertEqual('');
+      expect(await port() === first).assertFalse();
+    });
+
     it('libcurl_gzip_answer_without_its_end_fails', 0, async (): Promise<void> => {
       if (SERVER_IP !== '127.0.0.1') {
         return;
@@ -306,6 +359,44 @@ export default function curlListTest(): void {
       const request: CylRequest = new CylRequestBuilder().url('https://api.cyl.test:18449/').build();
       expect((await client.newCall(request).execute()).body.string()).assertEqual('ok');
       expect((await client.newCall(request).execute()).body.string()).assertEqual('replaced');
+    });
+
+    // After the test above, which must be the first on 18449. Another host name, so these take none of that test's
+    // connections. 18449 drops each connection's second request, `/probe-cut…` while its body is still being sent. curl
+    // reports a send error only in some rounds, so there are many. Through `hdc rport` the reset may not arrive as one,
+    // so the second case connects to the computer the way the emulator does.
+    it('libcurl_upload_cut_on_a_reused_connection_is_sent_again', 0, async (): Promise<void> => {
+      if (SERVER_IP === '127.0.0.1') {
+        await uploadsOverCutConnections(SERVER_IP, 'forwarded');
+      }
+    });
+
+    it('libcurl_upload_cut_without_port_forwarding_is_sent_again', 0, async (): Promise<void> => {
+      if (SERVER_IP === '127.0.0.1') {
+        await uploadsOverCutConnections('10.0.2.2', 'direct');
+      }
+    });
+
+    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.
+    // Two handles are needed: with one, curl itself closes the old connection when the handle is used again.
+    it('libcurl_handle_idle_for_two_minutes_is_closed', 0, async (): Promise<void> => {
+      if (!SLOW || SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(60000);
+      const get = async (path: string): Promise<string> =>
+        (await client.newCall(new CylRequestBuilder().url('http://127.0.0.1:18448/' + path).build()).execute()).body.string();
+      const wait = (millis: number): Promise<void> => new Promise<void>((resolve: () => void): void => {
+        setTimeout((): void => {
+          resolve();
+        }, millis);
+      });
+      const later = get('idle-slow');
+      await wait(1000);
+      expect(await get('idle-watched')).assertEqual('ok');
+      expect(await later).assertEqual('ok');
+      await wait(121000);
+      expect(await get('idle-closed')).assertEqual('closed');
     });
 
     // stall.py, HTTP/2: each connection answers its first request; to every further one 18450 says nothing and 18451
