@@ -1,6 +1,7 @@
 """Writes one version into every manifest, iOS pin, skill file and the Claude plugin.
 
-Usage: python3 -I bump.py <version>
+Usage: python3 -I bump.py <version>   also moves the engines of the iOS bridges to the release: `revision: "<commit>"`
+                                      becomes `exact: "<version>"` and `mavenLocal()` goes (docs/Release.md)
        python3 -I bump.py --check <version> [<root>]   writes nothing; exits 1 if any RULES file has another version
 """
 import pathlib
@@ -56,6 +57,19 @@ PINS = [
     rf"(The plugin pins the same version \(){ANY}(\))",
     rf"(\"Up to Next Minor Version\" from ){ANY}()",
 ]
+# The engines branch of the two iOS bridge manifests pins a commit until the first release that has the engines, and the
+# Android bridges read the engine artifacts from mavenLocal() until then (docs/Release.md, "Engines of the bridges").
+IOS_BRIDGES = ["packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift", "packages/react-native/ios/Package.swift"]
+MAVEN_LOCAL = [
+    ("packages/react-native/android/build.gradle",
+     [r'// With the engines enabled, also look in mavenLocal: they are not released yet\.\n',
+      r'def cylUseMavenLocal = project\.findProperty\("cylEnginesVersion"\) != null\n\n?',
+      r' *if \(cylUseMavenLocal\) mavenLocal\(\)\n']),
+    ("packages/flutter/cyl_cronet/android/build.gradle.kts",
+     [r'// With the engines enabled, also look in mavenLocal: they are not released yet\.\n',
+      r'val cylUseMavenLocal = findProperty\("cylEnginesVersion"\) != null\n\n?',
+      r' *if \(cylUseMavenLocal\) mavenLocal\(\)\n']),
+]
 DOCUMENTS = [str(p.relative_to(ROOT)) for p in (ROOT / SKILL).rglob("*.md") if not p.name.startswith("._")]
 DOCUMENTS += ["skills/README.md", "README.md", "docs/Usage-Android.md", "docs/cyllocalproxy.md",
               "docs/cross-platform-feasibility.md", "docs/CYLCURLNetworking.md", "docs/cronet-ios.md", "docs/Network-Engines-Android.md"]
@@ -83,8 +97,24 @@ def check():
     sys.exit(1 if wrong else 0)
 
 
+def engines_to_release():
+    for name in IOS_BRIDGES:
+        path = ROOT / name
+        text = path.read_text(encoding="utf-8")
+        new = re.sub(r'revision: "[0-9a-f]{40}"', f'exact: "{VERSION}"', text)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+    for name, patterns in MAVEN_LOCAL:
+        path = ROOT / name
+        text = path.read_text(encoding="utf-8")
+        for pattern in patterns:
+            text = re.sub(pattern, "", text)
+        path.write_text(text, encoding="utf-8")
+
+
 if CHECK:
     check()
+engines_to_release()
 for name, pattern in RULES:
     replace(name, pattern, required=True)
 for name in DOCUMENTS:

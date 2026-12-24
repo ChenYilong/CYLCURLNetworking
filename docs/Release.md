@@ -30,6 +30,11 @@ Before each release read the curl advisories (https://curl.se/docs/security.html
 下一版发布说明需写明：Swift 包要求 Swift tools 6.1（旧版工具链的使用者会受影响）。
 The next release notes must say that the Swift package now needs Swift tools 6.1, which breaks consumers on older tools.
 
+## 桥接的引擎 / Engines of the bridges
+
+React Native 与 Flutter 的 `createClient` / `CylHttpClient` 需要引擎。发布前它们靠一个固定的提交和 `mavenLocal()`；`run.sh prepare` 把这些换成该版本：两个 iOS 清单（`packages/react-native/ios/Package.swift`、`packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift`）的 `revision: "<提交>"` 变成 `exact: "X.Y.Z"`，两个 Android 构建文件里的 `mavenLocal()` 删除（引擎 AAR 由 `prepare` 发到 `Binaries/android/maven`，桥接本来就读那里）。用法文档里"不在 0.3.0 发布版里"之类的话要手工改；`publish` 在清单仍有 `revision:`、`mavenLocal()` 或这些话时停止。之后新建的应用只靠这个版本就能得到引擎：iOS 设 `CYL_NETWORKING_ENGINES`，Android 设 `cylEnginesVersion=X.Y.Z`。
+React Native `createClient` and Flutter `CylHttpClient` need the engines. Before a release they rely on a pinned commit and `mavenLocal()`; `run.sh prepare` replaces both with the version: in the two iOS manifests (`packages/react-native/ios/Package.swift`, `packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift`) `revision: "<commit>"` becomes `exact: "X.Y.Z"`, and `mavenLocal()` is removed from the two Android build files (`prepare` publishes the engine AARs into `Binaries/android/maven`, which the bridges already read). Texts such as "not in release 0.3.0" in the Usage files, the Flutter README, the two skill pages and the manifest comments are changed by hand; `publish` stops while a manifest still has `revision:`, a build file has `mavenLocal()` or one of those texts is left. After that a new app gets the engines from the release alone: iOS sets `CYL_NETWORKING_ENGINES`, Android sets `cylEnginesVersion=X.Y.Z`. Until then `scripts/verify-bridges/pin.sh` shows that both manifests resolve their pin from GitHub with `libcurl` and `cronet`.
+
 ## GitHub Actions
 
 npm 和 Maven Central 由 `publish-registries.yml` 发布（手动运行，输入已发布的标签，需在 `release` 环境批准）；Central 上传后仍要在网站点
