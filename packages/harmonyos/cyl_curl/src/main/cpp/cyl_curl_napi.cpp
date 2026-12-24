@@ -20,6 +20,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include <strings.h>
 
 namespace {
 
@@ -168,11 +169,7 @@ struct HeaderSink {
 // Whether a Location line names a login of its own.
 bool LocationHasLogin(std::string_view line) {
     constexpr std::string_view kName = "location:";
-    if (line.size() <= kName.size() || !std::equal(kName.begin(), kName.end(), line.begin(), [](char expected, char actual) {
-            return expected == (actual >= 'A' && actual <= 'Z' ? static_cast<char>(actual - 'A' + 'a') : actual);
-        })) {
-        return false;
-    }
+    if (line.size() <= kName.size() || strncasecmp(line.data(), kName.data(), kName.size()) != 0) return false;
     line.remove_prefix(kName.size());
     line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
     if (const size_t scheme = line.find_first_of(":/?#"); scheme != std::string_view::npos && line[scheme] == ':') {
@@ -491,7 +488,7 @@ bool ReadString(napi_env env, napi_value value, std::string *out) {
     if (napi_get_value_string_utf8(env, value, &text[0], length + 1, &copied) != napi_ok) return false;
     text.resize(copied);
     // curl reads C strings: what follows a NUL would be dropped without a word.
-    if (std::count(text.begin(), text.end(), '\0') != 0) return false;
+    if (std::char_traits<char>::length(text.c_str()) != text.size()) return false;
     *out = text;
     return true;
 }
