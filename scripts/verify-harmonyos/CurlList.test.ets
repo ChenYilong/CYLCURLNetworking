@@ -5,7 +5,7 @@ import {
 } from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
-import { CA_PEM, SERVER_IP } from './VerifyConfig';
+import { CA_PEM, LIVE, SERVER_IP } from './VerifyConfig';
 
 // The message of the failure, or '' for a response, and how long it took.
 class Ended {
@@ -214,6 +214,16 @@ export default function curlListTest(): void {
       }
       const request = new CylRequestBuilder().url('http://127.0.0.1:18448/encoding').addHeader('Range', 'bytes=0-1').build();
       expect((await plainClient(5000).newCall(request).execute()).body.string()).assertEqual('identity');
+    });
+
+    // Opt-in (CYL_TEST_LIVE=1): no CA is passed, so only the system CA file can make this succeed.
+    it('libcurl_public_host_is_trusted_through_the_system_ca_file', 0, async (): Promise<void> => {
+      if (!LIVE) {
+        return;
+      }
+      const client = new CylHttpClientBuilder().engine(new CylCurlEngine()).build();
+      const request = new CylRequestBuilder().url('https://www.cloudflare.com/cdn-cgi/trace').build();
+      expect((await client.newCall(request).execute()).code).assertEqual(200);
     });
 
     // The behaviour changes of curl 8.24.0 that reach this engine (it has no proxy setting for the fourth).

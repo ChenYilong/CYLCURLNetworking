@@ -154,8 +154,9 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
 - [x] [EN] `scripts/verify-android/run.sh` passed on an API 35 arm64 emulator (2026-12-17): the build used NDK 28.2 in a scratch copy (the pinned 27.2 was not installed). The Android `libcylcurl.so` and the
   Cronet engine each got a response from a local TLS server, and libcurl refused a certificate no system CA signed.
   [CN] API 35 arm64 模拟器上通过：Android 版 libcurl 与 Cronet 引擎均收到本地 TLS 服务器响应，libcurl 拒绝了非系统 CA 证书。
-- [ ] [EN] Not run: a real device, and a successful request that relies on the system CAs.
-  [CN] 未验证：真机，以及依赖系统 CA 的成功请求。
+- [ ] [EN] Not run: a real device. (A successful request with the system CAs did run, on an API 34 emulator on 2026-12-24:
+  the live HTTP/3 test passes no CA of its own.)
+  [CN] 未验证：真机。（依赖系统 CA 的成功请求已于 2026-12-24 在 API 34 模拟器上跑过：联网的 HTTP/3 用例不传自定义 CA。）
 - [x] [EN] libcurl `hostMappings` and the `enqueue` failure path (2026-12-18, Linux): `curl-host.sh` 14 pass (adds a
   mapped HTTPS host and the mapping checks); `:cylnetworking` 12 pass (2026-12-21, with the `LinkageError` case).
   [CN] libcurl HTTPDNS 与 `enqueue` 异常回调：本机 14 个、OkHttp 引擎 12 个（含 `LinkageError` 用例）测试通过。

@@ -9,7 +9,8 @@
 # a real Python (or PYTHON names one), and MSYS2_ARG_CONV_EXCL=/CN= keeps make-cert.sh's openssl subject. Needs an LF checkout.
 # Env: PYTHON (python3), TMPDIR (/tmp; keep it short on Windows).
 # Env: CYL_HARMONY_SIGNING=<file with one signingConfigs entry named "default"> if the install demands a signature;
-#      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`.
+#      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`;
+#      CYL_TEST_LIVE=1 also runs the libcurl case that asks a public HTTPS host with the system CA file.
 set -euo pipefail
 deveco=${DEVECO:-/Applications/DevEco-Studio.app/Contents}
 # macOS keeps Java in jbr/Contents/Home and Node in tools/node/bin; Windows has jbr and tools/node.
@@ -139,7 +140,9 @@ JSON
   sed -i.bak "s|from '$own';|from '../../../../Index';|" "$dir/ets/test/EngineTests.ets" "$dir/ets/test/Suite.ets"
   rm -f "$dir/ets/test/"*.bak
   printf "import suite from './Suite';\nexport default function testsuite(): void {\n  suite();\n}\n" > "$dir/ets/test/List.test.ets"
-  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\n" "$server_ip" "$ca_pem" \
+  live=false; [[ "${CYL_TEST_LIVE:-}" != 1 ]] || live=true
+  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\nexport const LIVE: boolean = %s;\n" \
+    "$server_ip" "$ca_pem" "$live" \
     > "$dir/ets/test/VerifyConfig.ets"
   cat > "$dir/ets/testability/TestAbility.ets" <<'ETS'
 import { UIAbility, Want, AbilityConstant } from '@kit.AbilityKit';
@@ -202,6 +205,9 @@ if [[ -n "${CYL_SERVER_IP:-}" ]]; then
   # A case returns early on its own check or through failsOnceOnHttp2 (defined before the first case).
   awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] }
     name != "" && (/SERVER_IP !== .127\.0\.0\.1./ || /await failsOnceOnHttp2/) { print name }' "$here/CurlList.test.ets"
+fi
+if [[ "${CYL_TEST_LIVE:-}" != 1 ]]; then
+  echo "-- NOT RUN without CYL_TEST_LIVE=1 (no assertion ran): libcurl_public_host_is_trusted_through_the_system_ca_file"
 fi
 echo "-- server logs (count of each line) --"
 sort "$work"/server-*.log | uniq -c

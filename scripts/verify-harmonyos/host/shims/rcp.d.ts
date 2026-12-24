@@ -17,8 +17,11 @@ declare module '@kit.RemoteCommunicationKit' {
       constructor(url: string, method?: string, headers?: RequestHeaders, content?: ArrayBuffer | string);
       configuration?: Configuration;
     }
+    type HttpVersion = '1.0' | '1.1' | '2' | '3' | 'unknown';
     interface Response {
       statusCode: number;
+      httpVersion?: HttpVersion;
+      reasonPhrase?: string;
       headers?: ResponseHeaders;
       body?: ArrayBuffer;
       effectiveUrl?: { toString(): string };

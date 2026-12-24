@@ -177,8 +177,20 @@ class RcpExchange implements CylExchange {
     }
     const url = res.effectiveUrl === undefined ? this.request.url : res.effectiveUrl.toString();
     const body = new CylResponseBody(headers.get('Content-Type'), res.body ?? new ArrayBuffer(0));
-    // The reason phrase and the HTTP version are left empty unless the d.ts exposes them.
-    return new CylResponse(this.request, res.statusCode, '', headers, body, url, '', this.engine.name);
+    // HTTP/2 and HTTP/3 have no reason phrase, so the message is empty there.
+    return new CylResponse(this.request, res.statusCode, res.reasonPhrase ?? '', headers, body, url,
+      protocolName(res.httpVersion), this.engine.name);
+  }
+}
+
+/** The names `CylResponse.protocol` uses. */
+function protocolName(version: rcp.HttpVersion | undefined): string {
+  switch (version) {
+    case '1.0': return 'http/1.0';
+    case '1.1': return 'http/1.1';
+    case '2': return 'h2';
+    case '3': return 'h3';
+    default: return '';
   }
 }
 
