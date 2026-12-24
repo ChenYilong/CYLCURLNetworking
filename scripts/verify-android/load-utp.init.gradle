@@ -1,0 +1,11 @@
+// Init script of `run.sh --load-only`: connectedDebugAndroidTest resolves the Android unified test platform libraries
+// (configurations named _internal-unified-test-platform-...) only when it runs, so assembleDebugAndroidTest does not
+// load them. This task resolves them, without a device and without running a test.
+allprojects {
+    tasks.register("cylLoadUnifiedTestPlatform") {
+        doLast {
+            project.configurations.matching { it.name.startsWith("_internal-unified-test-platform") && it.canBeResolved }
+                .each { it.files }
+        }
+    }
+}

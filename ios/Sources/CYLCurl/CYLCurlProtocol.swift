@@ -18,6 +18,7 @@ private let kCYLHTTPMethodPatch = "PATCH"
 
 private let kCYLCurlUploadProgressUpdateBlockKey = "kCYLCurlUploadProgressUpdateBlockKey"
 private let kCYLCurlMetricsObserverBlockKey = "kCYLCurlMetricsObserverBlockKey"
+private let kCYLCurlTimeoutMarkKey = "kCYLCurlTimeoutMarkKey"
 
 private let kCYLCurlConnectTimeoutIntervalKey = "kCYLCurlConnectTimeoutIntervalKey"
 // 内部 APM 监控去重依赖该标记，谨慎修改！
@@ -252,6 +253,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private let currentResponse = CurlHTTPResponse()
     private let shouldCancel = CYLCurlAtomicFlag(false)
     private var uploadProgressUpdateBlock: CYLCurlUploadProgressUpdateBlock?
+    private var bodyPaused = false  // network thread only
+    private var timeoutMark: CYLCurlAtomicFlag?
     private var metricsObserverBlock: CYLCurlMetricsObserverBlock?
     private var resolveDomainTimeInterval: Double = -1
     private var usedCustomDNSResolverResult = false
@@ -372,6 +375,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     open class func setUploadProgressUpdateBlockFor(_ request: NSMutableURLRequest,
                                                     uploadProgressUpdate uploadProgressUpdateBlock: @escaping CYLCurlUploadProgressUpdateBlock) {
         URLProtocol.setProperty(CYLCurlBox(uploadProgressUpdateBlock), forKey: kCYLCurlUploadProgressUpdateBlockKey, in: request)
+    }
+
+    /// [EN] For an owner of the task that keeps its own timer: call the result right before cancelling for a timeout, so
+    /// that the connection of the request is not used again. A cancel without it leaves the pool alone.
+    /// [CN] 给自己计时的任务持有者：因超时而取消之前调用返回的闭包，该请求的连接不再复用；不调用则取消不影响连接池。
+    @_spi(CYLCURLNetworking) public class func timeoutMarkFor(_ request: NSMutableURLRequest) -> @Sendable () -> Void {
+        let mark = CYLCurlAtomicFlag(false)
+        URLProtocol.setProperty(CYLCurlBox(mark), forKey: kCYLCurlTimeoutMarkKey, in: request)
+        return { mark.value = true }
     }
 
     /// 设置全局综合性能指标观察回调（推荐使用），传入nil清除回调
@@ -532,6 +544,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         super.init(request: request, cachedResponse: cachedResponse, client: client)
         uploadProgressUpdateBlock = (URLProtocol.property(forKey: kCYLCurlUploadProgressUpdateBlockKey, in: request)
             as? CYLCurlBox<CYLCurlUploadProgressUpdateBlock>)?.value
+        timeoutMark = (URLProtocol.property(forKey: kCYLCurlTimeoutMarkKey, in: request) as? CYLCurlBox<CYLCurlAtomicFlag>)?.value
         metricsObserverBlock = (URLProtocol.property(forKey: kCYLCurlMetricsObserverBlockKey, in: request)
             as? CYLCurlBox<CYLCurlMetricsObserverBlock>)?.value
     }
@@ -762,7 +775,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // completion 强引用 self，保证传给 libcurl 的 unretained 指针在传输期间有效
-        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested }) { succeed, error, metrics in
+        CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval, isCancelled: { self.isCancelRequested },
+                                         ownerTimedOut: { self.timeoutMark?.value == true },
+                                         pausedBody: { self.takePausedBody() }) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)
         }
     }
@@ -1316,6 +1331,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         inputStream = bodyStream
+        bodyPaused = false
 
         // 用read_cb回调函数来读取需要传输的数据
         cylcurl_easy_setopt_read_callback(easyHandle, CURLOPT_READFUNCTION, cylCurlReadCallback)
@@ -2049,6 +2065,12 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             inputStream.open()
         }
 
+        // `read` would block the network thread, and with it every transfer, until the stream has something.
+        if !Self.canRead(inputStream) {
+            bodyPaused = true
+            return Int(CURL_READFUNC_PAUSE)
+        }
+
         let bytesRead = inputStream.read(buffer.assumingMemoryBound(to: UInt8.self), maxLength: maxLength)
         if bytesRead < 0 {
             // The request ends with the error of the stream, not with the abort (-999) that stopping the transfer causes.
@@ -2076,6 +2098,20 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         uploadProgressUpdateBlock?(frozenRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
 
         return bytesRead
+    }
+
+    // At its end or after a failure a stream has no bytes, and `read` returns at once with that answer.
+    private static func canRead(_ stream: InputStream) -> Bool {
+        stream.hasBytesAvailable || [.atEnd, .closed, .error].contains(stream.streamStatus)
+    }
+
+    /// For the network thread: see `CYLCurlRequest.pausedBody`.
+    private func takePausedBody() -> Bool? {
+        guard bodyPaused, let inputStream else { return nil }
+        // After a rewind the bytes of the copy can be sent whatever the stream has.
+        guard bodyPosition < bodyReplay.count || Self.canRead(inputStream) else { return false }
+        bodyPaused = false
+        return true
     }
 
     /// [EN] libcurl rewinds the body (307/308 redirect, retry on a new connection): possible as far as it was kept.
