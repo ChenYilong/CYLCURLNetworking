@@ -32,8 +32,7 @@ fi
 # The working copy instead of the Git branch: a path in place of the pinned revision or version.
 # So this run never resolves the pin as written: scripts/verify-bridges/pin.sh does that, once per engine.
 manifest="$plugin/ios/cyl_curl_networking/Package.swift"
-sed -i '' -e "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", revision: \"[0-9a-f]*\",|.package(name: \"CYLCURLNetworking\", path: \"$repo\",|" \
-  -e "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", exact: \"[0-9.]*\")|.package(name: \"CYLCURLNetworking\", path: \"$repo\")|" "$manifest"
+sed -i '' -E "s#\.package\(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", (revision|exact): \"[0-9a-f.]*\"#.package(name: \"CYLCURLNetworking\", path: \"$repo\"#" "$manifest"
 [[ $(grep -c "path: \"$repo\"" "$manifest") == 2 ]] || { echo "the package URL was not replaced"; exit 1; }
 
 cd "$work"

@@ -24,7 +24,7 @@ The iOS build of Cronet, distributed as an XCFramework through SPM.
 ## 安装（SPM）
 
 ```swift
-.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "1.101.2")
 // target dependency:
 .product(name: "CYLCronet", package: "CYLCURLNetworking")
 ```

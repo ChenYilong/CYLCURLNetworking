@@ -139,9 +139,9 @@ point the engine's dependency at the local file in the project's `oh-package.jso
 "overrides": { "cyl-curl-networking": "file:./libs/cyl-curl-networking-<version>.har" }
 ```
 
-[EN] The engine needs the classes of this change; the released 0.3.0 core HAR does not have them. These two `file:` lines
+[EN] The engine needs the classes of release 1.101.2 or later; the 0.3.0 core HAR does not have them. These two `file:` lines
 have not been run against released files.
-[CN] 已发布的 0.3.0 核心 HAR 没有引擎所需的类；上述写法尚未用已发布文件验证。
+[CN] 引擎需要 1.101.2 及之后版本的类；0.3.0 的核心 HAR 没有。上述写法尚未用已发布文件验证。
 
 ## libcurl binary / libcurl 二进制
 

@@ -47,7 +47,7 @@ packages/harmonyos/cyl_cronet/      鸿蒙 HAR
 
 ### 使用方式
 
-**iOS（SPM）**：`.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")`，产品 `Cronet` 或 `CYLCronet`。打 tag 后改用版本号。
+**iOS（SPM）**：`.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "1.101.2")`，产品 `Cronet`、`CYLCronet`、`CYLNetworkEngine` 等；需要 Swift tools 6.1。
 
 **Android（Gradle）**：
 
@@ -66,13 +66,24 @@ dependencies { implementation("io.github.chenyilong:cyl-curl-networking-cronet:1
 
 镜像里已包含 Cronet 的全部 `org.chromium.net` 依赖，只剩 `androidx.annotation` 从 Google Maven 拉取。如果要求完全离线，可以改成 `implementation("org.chromium.net:cronet-embedded:500.1.0")` 直接从 Google Maven 拉，两者是同一组文件（SHA-1 一致）。
 
-**Flutter**：`cyl_cronet: { git: { url: https://github.com/ChenYilong/CYLCURLNetworking.git, path: packages/flutter/cyl_cronet, ref: master } }`。插件的 Android 构建会自动把上面的 Maven 地址加进 App 的仓库列表（仓库内用相对路径，`-PcylCronetMavenUrl=` 可覆盖）。iOS 侧通过 Flutter 的 SPM 集成依赖本仓库的 `CYLCronet`，需要 `flutter config --enable-swift-package-manager`。
+**Flutter**（git 依赖，指向发布标签；pub.dev 上目前只有 0.3.0）：
 
-**React Native**：`npm install github:ChenYilong/CYLCURLNetworking#master`（子目录安装需要打包发布，或用 `file:` 指向 checkout 下的 `packages/react-native`）。Android 和 iOS 都自动链接；iOS 走 Swift Package Manager（[Usage-ReactNative.md](Usage-ReactNative.md)）。
+```yaml
+dependencies:
+  cyl_curl_networking:
+    git:
+      url: https://github.com/ChenYilong/CYLCURLNetworking.git
+      path: packages/flutter/cyl_cronet
+      ref: 1.101.2
+```
 
-**小程序**：把 `packages/miniprogram` 作为 npm 包，在开发者工具里"构建 npm"。
+插件的 Android 构建会自动把上面的 Maven 地址加进 App 的仓库列表（仓库内用相对路径，`-PcylCronetMavenUrl=` 可覆盖）。iOS 侧通过 Flutter 的 SPM 集成依赖本仓库的 `CYLCronet`，需要 `flutter config --enable-swift-package-manager`。
 
-**鸿蒙**：把 `packages/harmonyos/cyl_cronet` 作为本地 HAR 模块引用（`"cyl-curl-networking": "file:../cyl_cronet"`）。
+**React Native**：安装发布版附带的包（npm 不能安装 git 仓库的子目录；npm 仓库可能落后于 GitHub 发布，目前只有 0.3.0）：`npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-react-native-1.101.2.tgz`。Android 和 iOS 都自动链接；iOS 走 Swift Package Manager（[Usage-ReactNative.md](Usage-ReactNative.md)）。
+
+**小程序**：`npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-miniprogram-1.101.2.tgz`，在开发者工具里"构建 npm"。
+
+**鸿蒙**：下载发布版的 `cyl-curl-networking-1.101.2.har`（<https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-1.101.2.har>）放进项目，在 `oh-package.json5` 里写 `"cyl-curl-networking": "file:../libs/cyl-curl-networking-1.101.2.har"`（ohpm 仓库还没有发布）。
 
 ### 二进制放 git 的代价
 

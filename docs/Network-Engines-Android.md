@@ -35,9 +35,9 @@ implementation("io.github.chenyilong:cyl-curl-networking-engine-curl:1.101.2")  
 implementation("io.github.chenyilong:cyl-curl-networking-engine-cronet:1.101.2")   // optional: Cronet
 ```
 
-> [EN] Not published yet: the artifacts come with the next release (`scripts/release/run.sh`). Until then, include the
-> modules from `android/` as Gradle projects.
-> [CN] 尚未发布，随下一个版本发布；在此之前请把 `android/` 下的模块作为 Gradle 子工程引入。
+> [EN] The artifacts are in `Binaries/android/maven` of release 1.101.2 (the same repository as `cyl-curl-networking-cronet`). To build
+> from newer source, include the modules from `android/` as Gradle projects.
+> [CN] 这些制品在 1.101.2 发布版的 `Binaries/android/maven` 里（与 `cyl-curl-networking-cronet` 同一个仓库）；要用更新的源码，请把 `android/` 下的模块作为 Gradle 子工程引入。
 
 ```kotlin
 import com.chenyilong.cylnetworking.CYLRequestBody.Companion.toRequestBody

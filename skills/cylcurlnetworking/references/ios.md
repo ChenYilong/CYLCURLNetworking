@@ -6,7 +6,7 @@ Full documents: [CYLCURLNetworking.md](https://github.com/ChenYilong/CYLCURLNetw
 
 ## Add the package
 
-Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Minor Version" from 1.101.2 (see SKILL.md for the newest; while the version is 0.x, a minor release may break the API). In a `Package.swift`:
+Xcode: File → Add Package Dependencies → `https://github.com/ChenYilong/CYLCURLNetworking.git`, dependency rule "Up to Next Minor Version" from 1.101.2 (see SKILL.md for the newest). In a `Package.swift`:
 
 ```swift
 dependencies: [
@@ -145,7 +145,7 @@ With libcurl only, the app can also keep its own `URLSession` code: `try engine.
 - libcurl: the mapping is a `CURLOPT_CONNECT_TO` entry for the request URL's host and port (it is part of the connection key, so it never reaches other clients; the Host header, SNI and certificate check keep the host name). Several addresses: the target is a generated name for that address list (the sorted list is hashed) and only that name gets a `CURLOPT_RESOLVE` entry, so libcurl still tries the next address. The resolver is **not used when the request goes through a proxy** (`proxyServer`, or the system proxy), nor for an IP literal. A redirect goes back to the URL loading system, so every hop asks the resolver; a client with a resolver, CA file or pinning key does not use the shared response cache.
 - Cronet: `data(for:)` turns the answer into a `resolve` header for the URL's host (a `resolve` header the request already has is kept). The header has one entry per address, in the resolver's order, and the first matching rule wins, so put the preferred address first. Each new set of answers starts another Cronet engine (8 cached). Calls to `CYLCronet.request` or `AF` do not ask this resolver.
 
-**libcurl defaults:** HTTP/2 (`.http3` falls back: the bundled libcurl is built without HTTP/3), connect timeout 2.5 s, gzip, redirects, HTTP cache (`URLCache.shared`), cookies in `HTTPCookieStorage.shared`, system proxy followed, errors logged with `NSLog`. Every request carries an `x-cylcurl-version` header. `domainAllowList` / `domainBlockList` match the host and its subdomains (`example.com` matches `www.example.com`, not `badexample.com`). A `.libcurl` `Session` fails a request the engine does not take (outside the allow list, on the deny list, interception off, or a system proxy with `isDisabledWhenUsingSystemProxy`) instead of sending it through the system loader. (This too needs a commit after the pinned `4135ac90`.)
+**libcurl defaults:** HTTP/2 (`.http3` falls back: the bundled libcurl is built without HTTP/3), connect timeout 2.5 s, gzip, redirects, HTTP cache (`URLCache.shared`), cookies in `HTTPCookieStorage.shared`, system proxy followed, errors logged with `NSLog`. Every request carries an `x-cylcurl-version` header. `domainAllowList` / `domainBlockList` match the host and its subdomains (`example.com` matches `www.example.com`, not `badexample.com`). A `.libcurl` `Session` fails a request the engine does not take (outside the allow list, on the deny list, interception off, or a system proxy with `isDisabledWhenUsingSystemProxy`) instead of sending it through the system loader.
 
 **Cronet through the wrapper:**
 - `configure(_:)` works once. A second call, or a call after Cronet already started (also by an `AF` request), throws `CYLNetworkEngineError.alreadyStarted`. Call it (or `CYLCronet.start(options:)`) before `data(for:)`.

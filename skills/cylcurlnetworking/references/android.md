@@ -72,7 +72,7 @@ dependencies {
 }
 ```
 
-The three artifacts are in `Binaries/android/maven` of the release, next to `cyl-curl-networking-cronet`. CI builds the Android bridges of Flutter and React Native against these same modules (published to mavenLocal there); this snippet itself was not run in a separate app.
+The three artifacts are in `Binaries/android/maven` of the release, next to `cyl-curl-networking-cronet`. CI builds the Flutter Android bridge against the artifacts in `Binaries/android/maven` and the React Native Android bridge against the same modules published to mavenLocal in the job; this snippet itself was not run in a separate app.
 
 | Engine | Gradle project | Set up | HTTPDNS | Trusted CAs |
 | --- | --- | --- | --- | --- |

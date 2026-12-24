@@ -135,7 +135,9 @@ jobs:
           npm ci --ignore-scripts >> ../npm.log
           npm install --ignore-scripts --no-audit ../cyl-curl-networking-react-native-*.tgz >> ../npm.log
           printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
-          sed -i 's|mavenCentral()|mavenLocal()\n        mavenCentral()|' android/build.gradle || true
+          # The engines of this job are in mavenLocal (published above); the module no longer adds mavenLocal() itself (run.sh
+          # prepare removes it), and the other repositories only have a released version (raw master serves 404, jitpack 401).
+          printf '\nallprojects { repositories { mavenLocal() } }\n' >> android/build.gradle
           (cd android && "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- ./gradlew --no-daemon :app:assembleDebug)
 
   android:

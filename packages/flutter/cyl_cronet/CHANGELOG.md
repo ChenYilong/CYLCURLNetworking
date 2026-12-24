@@ -1,5 +1,6 @@
 ## 1.101.2
 
+- iOS needs Swift tools 6.1 (the Swift package of 1.101.2 declares it).
 - Same version as the library and the other packages (see the repository's CHANGELOG.md).
 - `CylHttpClient`, an OkHttp-style client over the libcurl or Cronet engine, off by default: Android Gradle property `cylEnginesVersion`, iOS environment variable `CYL_NETWORKING_ENGINES`.
 

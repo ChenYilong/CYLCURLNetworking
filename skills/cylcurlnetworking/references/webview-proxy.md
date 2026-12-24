@@ -6,7 +6,7 @@ Full document: [cyllocalproxy.md](https://github.com/ChenYilong/CYLCURLNetworkin
 
 ## iOS 17+ (SPM product `CYLLocalProxy`)
 
-The product has no engine dependency: the `libcurl` / `Cronet` trait on `master` does not change it, and it does not read a `CYLNetworkEngine` configuration ([ios.md](ios.md)). A dependency on a `master` commit needs Swift tools 6.1.
+The product has no engine dependency: the `libcurl` / `Cronet` trait does not change it, and it does not read a `CYLNetworkEngine` configuration ([ios.md](ios.md)). Version 1.101.2 and later need Swift tools 6.1.
 
 ```swift
 import CYLLocalProxy

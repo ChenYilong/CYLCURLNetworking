@@ -84,7 +84,7 @@ Open the agent **in your app's repository**, on a new branch. Say which platform
 | iOS, small API | "Use CYLCronet in this iOS app: `start` at launch with the first HTTPDNS answers, `setHostMappings` when they change." |
 | Android | "Add `cyl-curl-networking-cronet:<tag>` to this Android app, start it in `Application`, and send our API calls through it with HTTPDNS mappings." |
 | WebView pages | "Make the WKWebView and the Android WebView use CYLLocalProxy so page loads use HTTPDNS IPs." |
-| Flutter | "Add the `cyl_curl_networking` package from pub.dev at <tag> and route our API client through it." |
+| Flutter | "Add the `cyl_curl_networking` package as a git dependency (path `packages/flutter/cyl_cronet`, ref <tag>) and route our API client through it." |
 | React Native | "Install the React Native tarball from the <tag> release and call `start` / `request` from our API layer." |
 | Mini program | "Add the mini program package and use its `request`; tell me what it cannot do." |
 | HarmonyOS | "Add the HarmonyOS `.har` from the <tag> release and use `CylCronet`." |
@@ -97,7 +97,7 @@ The skill makes the agent follow this order. You can follow along and answer its
 
 1. **Check the newest version** and use that number everywhere.
 2. **Inspect the project** (`*.xcodeproj` / `Package.swift`, `build.gradle`, `pubspec.yaml`, `package.json`, `app.json`, `oh-package.json5`) and read the matching reference file. It asks only what the project cannot tell it.
-3. **Add the dependency** at the exact version, with the platform's mechanism (SwiftPM package, Gradle repository and artifact, pub.dev, release tarball, `.har`).
+3. **Add the dependency** at the exact version, with the platform's mechanism (SwiftPM package, Gradle repository and artifact, Flutter git dependency on the tag, release tarball, `.har`). npm, pub.dev and Maven Central can be behind the GitHub release: use the forms of the release unless the registry has that version.
 4. **Start once, early**, with the first HTTPDNS answers in `hostMappings` (on iOS, `setHostMappings` before `start` does nothing).
 5. **Route requests** through the library, keeping `https://host/...` in the URL and never an IP.
 6. **Update mappings** when the HTTPDNS answers change, not on every request.

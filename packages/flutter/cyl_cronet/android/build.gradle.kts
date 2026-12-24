@@ -64,8 +64,8 @@ dependencies {
 }
 
 // Optional: the OkHttp-style client with switchable engines (the `cyl_http_client` channel). Set
-// `-PcylEnginesVersion=<version>` once `cyl-curl-networking` and its engines are released (or published to mavenLocal
-// from android/ in the CYLCURLNetworking repository). Without it nothing below is compiled.
+// `-PcylEnginesVersion=<version>` (1.101.2 or later: `cyl-curl-networking` and its engines are in Binaries/android/maven; a newer
+// version can be published to mavenLocal from android/ in the CYLCURLNetworking repository, add mavenLocal to the app). Without it nothing below is compiled.
 val cylEnginesVersion = findProperty("cylEnginesVersion") as String?
 if (cylEnginesVersion != null) {
     // By the public interface type: with android.newDsl=false (the Flutter template) the script accessor fails to cast.
