@@ -436,24 +436,26 @@ typedef struct {
     CURL *easy;
 } cyl_header_sink;
 
+// Whether a Location line names a login of its own.
+static int cyl_location_has_login(const char *line, size_t length) {
+    if (length <= 9 || strncasecmp(line, "location:", 9) != 0) return 0;
+    size_t at = 9;
+    while (at < length && (line[at] == ' ' || line[at] == '\t')) at++;
+    const size_t value = at;
+    while (at < length && strchr("/?#", line[at]) == NULL && line[at] != ':') at++; // The scheme, if there is one.
+    at = at < length && line[at] == ':' ? at + 1 : value;
+    if (at + 1 >= length || line[at] != '/' || line[at + 1] != '/') return 0;
+    at += 2;
+    while (at < length && strchr("@/?#\r\n", line[at]) == NULL) at++; // '@' first: the authority names a login.
+    return at < length && line[at] == '@';
+}
+
 // Collects the header lines. A Location with a login of its own takes the options away, which would win over it.
 static size_t cyl_header(const char *line, size_t size, size_t count, void *user) {
     const cyl_header_sink *sink = user;
-    const size_t length = size * count;
-    if (length > 9 && strncasecmp(line, "location:", 9) == 0) {
-        size_t at = 9;
-        while (at < length && (line[at] == ' ' || line[at] == '\t')) at++;
-        const size_t value = at;
-        while (at < length && strchr("/?#", line[at]) == NULL && line[at] != ':') at++; // The scheme, if there is one.
-        at = at < length && line[at] == ':' ? at + 1 : value;
-        if (at + 1 < length && line[at] == '/' && line[at + 1] == '/') {
-            for (at += 2; at < length && strchr("/?#\r\n", line[at]) == NULL; at++) {
-                if (line[at] != '@') continue;
-                curl_easy_setopt(sink->easy, CURLOPT_USERNAME, NULL);
-                curl_easy_setopt(sink->easy, CURLOPT_PASSWORD, NULL);
-                break;
-            }
-        }
+    if (cyl_location_has_login(line, size * count)) {
+        curl_easy_setopt(sink->easy, CURLOPT_USERNAME, NULL);
+        curl_easy_setopt(sink->easy, CURLOPT_PASSWORD, NULL);
     }
     return cyl_append(line, size, count, sink->headers);
 }

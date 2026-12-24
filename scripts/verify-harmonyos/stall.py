@@ -37,25 +37,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path in ("/login", "/login-away", "/login-other"):
-            host = self.headers.get("Host")
-            if self.path == "/login-away":
-                host = "localhost:%d" % (PORT + 1)
-            elif self.path == "/login-other":
-                host = "x:y@" + host
-            self.send_response(302)
-            self.send_header("Location", "http://%s/auth" % host)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+            self.redirect_to_auth()
             return
         if self.path in ("/auth", "/gzip-cut"):
-            cut = self.path == "/gzip-cut"
-            body = gzip.compress(b"x" * 1000)[:-8] if cut else (self.headers.get("Authorization") or "").encode()
-            self.send_response(200)
-            if cut:
-                self.send_header("Content-Encoding", "gzip")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.answer_auth_or_cut_gzip()
             return
         if self.path == "/stall":
             self.send_response(200)
@@ -65,6 +50,26 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         time.sleep(30)  # longer than every client waits
         self.close_connection = True
+
+    def answer_auth_or_cut_gzip(self):
+        """/auth sends the Authorization header back; /gzip-cut a gzip body without its trailer."""
+        body = (self.headers.get("Authorization") or "").encode()
+        self.send_response(200)
+        if self.path == "/gzip-cut":
+            body = gzip.compress(b"x" * 1000)[:-8]
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def redirect_to_auth(self):
+        """An absolute redirect to /auth on this origin, on another one, or with a login of its own."""
+        targets = {"/login": "http://127.0.0.1:%d/auth", "/login-away": "http://localhost:%d/auth",
+                   "/login-other": "http://x:y@127.0.0.1:%d/auth"}
+        self.send_response(302)
+        self.send_header("Location", targets[self.path] % (PORT + 1))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     do_GET = do_POST = reply
 

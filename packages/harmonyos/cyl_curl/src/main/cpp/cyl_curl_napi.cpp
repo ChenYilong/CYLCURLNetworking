@@ -143,19 +143,23 @@ void Close(const Connection &connection) {
     if (connection.multi != nullptr) curl_multi_cleanup(connection.multi);
 }
 
+// The percent-decoded part, left null when the URL has none; false when it cannot be decoded.
+bool UrlPart(const CURLU *url, CURLUPart part, CURLUcode none, char **out) {
+    const CURLUcode code = curl_url_get(url, part, out, CURLU_URLDECODE);
+    return code == CURLUE_OK || code == none;
+}
+
 // libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would lose it.
 // Given as options it goes on to the same origin, and only there. A login that cannot be decoded is left to the URL.
-void SetLogin(CURL *curl, const std::string &url) {
+void SetLogin(const Connection &connection, const std::string &url) {
     const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parts(curl_url(), &curl_url_cleanup);
     if (parts == nullptr || curl_url_set(parts.get(), CURLUPART_URL, url.c_str(), 0) != CURLUE_OK) return;
     char *user = nullptr;
     char *password = nullptr;
-    const CURLUcode no_user = curl_url_get(parts.get(), CURLUPART_USER, &user, CURLU_URLDECODE);
-    const CURLUcode no_password = curl_url_get(parts.get(), CURLUPART_PASSWORD, &password, CURLU_URLDECODE);
-    if ((no_user == CURLUE_OK || no_user == CURLUE_NO_USER) &&
-        (no_password == CURLUE_OK || no_password == CURLUE_NO_PASSWORD) && (user != nullptr || password != nullptr)) {
-        curl_easy_setopt(curl, CURLOPT_USERNAME, user != nullptr ? user : "");
-        curl_easy_setopt(curl, CURLOPT_PASSWORD, password != nullptr ? password : "");
+    if (UrlPart(parts.get(), CURLUPART_USER, CURLUE_NO_USER, &user) &&
+        UrlPart(parts.get(), CURLUPART_PASSWORD, CURLUE_NO_PASSWORD, &password) && (user != nullptr || password != nullptr)) {
+        curl_easy_setopt(connection.easy, CURLOPT_USERNAME, user != nullptr ? user : "");
+        curl_easy_setopt(connection.easy, CURLOPT_PASSWORD, password != nullptr ? password : "");
     }
     curl_free(user);
     curl_free(password);
@@ -175,9 +179,10 @@ bool LocationHasLogin(std::string_view line) {
     if (const size_t scheme = line.find_first_of(":/?#"); scheme != std::string_view::npos && line[scheme] == ':') {
         line.remove_prefix(scheme + 1);
     }
-    if (line.substr(0, 2) != "//") return false;
+    if (line.size() < 2 || line[0] != '/' || line[1] != '/') return false;
     line.remove_prefix(2);
-    return line.substr(0, line.find_first_of("/?#\r\n")).find('@') != std::string_view::npos;
+    const size_t end = line.find_first_of("@/?#\r\n"); // '@' first: the authority names a login.
+    return end != std::string_view::npos && line[end] == '@';
 }
 
 // Collects the header lines. A Location with a login of its own takes the options away, which would win over it.
@@ -415,7 +420,7 @@ void Perform(Call *call) {
     }
 
     curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
-    SetLogin(curl, request.url);
+    SetLogin(connection, request.url);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error.data());
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
