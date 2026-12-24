@@ -116,8 +116,7 @@ class CYLCronetEngine : CYLNetworkEngine {
 
         private fun response(info: UrlResponseInfo, body: ByteArray): CYLResponse {
             val builder = CYLHeaders.Builder()
-            // A name CYLHeaders refuses is skipped: thrown here, in a callback, it would leave the call waiting.
-            info.allHeadersAsList.forEach { runCatching { builder.add(it.key, it.value) } }
+            info.allHeadersAsList.forEach { builder.add(it.key, it.value) }
             var headers = builder.build()
             // Cronet decodes the body; drop the encoding headers as OkHttp and the libcurl engine do.
             if (headers["Content-Encoding"] != null) {

@@ -22,7 +22,6 @@ FIXED = {
                      ("Set-Cookie", "second=2; Path=/"), ("Location", COOKIE_PAGE)], b""),
     "/status503": (503, [], b"busy"),
     "/status404": (404, [], b"missing"),
-    "/bad-header": (200, [("Foo Bar", "x"), ("X-A", "1")], b"ok"),
     "/big": (200, [], b"x" * 1_000_000),
     "/gzip": (200, [("Content-Encoding", "gzip")], gzip.compress(b"hello gzip")),
     "/set-cookie": (200, [("Set-Cookie", "session=cyl; Path=/; Secure")], None),

@@ -103,6 +103,13 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
   [CN] libcurl：不完整的 gzip 响应、带错误码的 HTTP/2 GOAWAY 都会使请求失败。引擎没有代理设置，也不读取系统代理；但如果进程里设置了
   `http_proxy`、`https_proxy`、`all_proxy` 环境变量，libcurl 仍会读取；`CONNECT` 被拒绝的情况未测试。
+- [EN] libcurl with a CA (the system CAs or your PEM, about 200 KB) copies it twice for each HTTPS request (into the request's
+  handle, then into libcurl). Accepted: two such copies took 120 to 160 µs on an x86_64 API 34 emulator (2000 rounds,
+  three runs, 2026-12-24), far less than a TLS handshake or a network round trip; one shared copy would need its own
+  lifetime rules for pooled connections.
+  [CN] 带 CA（系统 CA 或传入的 PEM，约 200 KB）时，libcurl 引擎每个 HTTPS 请求复制两次（先到请求的 handle，再由 libcurl 复制）。
+  决定接受：2026-12-24 在 API 34 x86_64 模拟器上两次复制耗时 120～160 µs（2000 轮，跑三次），远小于一次 TLS 握手或网络往返；
+  改为共享一份还需要为连接池另定生命周期。
 - [EN] libcurl read timeout: once connected (also after a redirect), a transfer that sends and receives nothing for
   `readTimeoutMillis` (default 60000, 0 off) fails with `curl error 28`. Before that the connect timeout applies.
   [CN] libcurl 读超时：连接就绪后（重定向后同样），这么久内没有发送或接收任何数据即以 `curl error 28` 失败；默认 60000 毫秒，0 为不限。建立连接阶段由连接超时约束。
