@@ -17,9 +17,9 @@ targets: [
 ]
 ```
 
-Products: `CYLNetworkEngine` (one API over libcurl, the default, or Cronet by package trait; not in any release yet), `CYLCurl` (libcurl behind `NSURLProtocol`), `CYLCURLNetworking` (Alamofire-style API on Cronet), `CYLCronet` (small API), `Cronet` (raw C API), `CYLLocalProxy` (WKWebView HTTPDNS proxy, iOS 17+). The Cronet and libcurl binaries have iOS and iOS simulator slices only; their licenses are in `third-party-licenses/`.
+Products: `CYLNetworkEngine` (one API over libcurl, the default, or Cronet by package trait; in every tag from `1.101.2` on), `CYLCurl` (libcurl behind `NSURLProtocol`), `CYLCURLNetworking` (Alamofire-style API on Cronet), `CYLCronet` (small API), `Cronet` (raw C API), `CYLLocalProxy` (WKWebView HTTPDNS proxy, iOS 17+). The Cronet and libcurl binaries have iOS and iOS simulator slices only; their licenses are in `third-party-licenses/`.
 
-`CYLNetworkEngine` is on the source repository's `master` only. Until a tag of this mirror has it, depend on a commit with `revision:`. Steps: "Switchable engines" in [`skills/README.md`](skills/README.md).
+`CYLNetworkEngine` is in tag `1.101.2` and in every later tag of this mirror, so `from: "1.101.2"` (or a later tag) is enough. A copy of a branch (see "This copy" above) may be newer than the newest tag: depend on a commit with `revision:` only for that. Steps: "Switchable engines" in [`skills/README.md`](skills/README.md).
 
 ## Integrate with the agent skills, step by step
 
