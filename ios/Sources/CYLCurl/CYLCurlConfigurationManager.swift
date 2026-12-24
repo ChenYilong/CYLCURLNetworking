@@ -28,9 +28,8 @@ final class CYLCurlConfigurationManager: CustomStringConvertible, @unchecked Sen
         return work()
     }
 
-    private init() {
-        cylLogInfo("EC-ConfigManager", "Configuration manager initialized")
-    }
+    // No log line in here: the app's handler may call the engine, which would wait for this very initializer.
+    private init() {}
 
     // MARK: - Configuration Management
 

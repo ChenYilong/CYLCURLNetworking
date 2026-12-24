@@ -36,10 +36,19 @@ RULES = [
     ("packages/harmonyos/cyl_cronet/oh-package.json5", rf'("version": "){ANY}(")'),
     ("packages/harmonyos/cyl_curl/oh-package.json5", rf'("version": "){ANY}(")'),
     ("packages/harmonyos/cyl_curl/oh-package.json5", rf'("cyl-curl-networking": "){ANY}(")'),
+    ("packages/harmonyos/cyl_curl/src/main/cpp/types/libcylcurlnapi/oh-package.json5", rf'("version": "){ANY}(")'),
     ("packages/flutter/cyl_cronet/ios/cyl_curl_networking/Package.swift",
      rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("packages/react-native/ios/Package.swift", rf'(CYLCURLNetworking\.git", exact: "){ANY}(")'),
     ("CYLCURLNetworkingDemo/CYLCURLNetworkingDemo.xcodeproj/project.pbxproj", rf"(minimumVersion = ){ANY}(;)"),
+    # The lock files that record the version of our own package: `flutter pub get --enforce-lockfile` and npm ci fail or
+    # complain when they differ from the manifest.
+    ("packages/flutter/cyl_cronet/example/pubspec.lock",
+     rf'(  cyl_curl_networking:\n    dependency: "direct main"\n    description:\n      path: "\.\."\n      relative: true\n    source: path\n    version: "){ANY}(")'),
+    ("packages/react-native/package-lock.json", rf'(?m)^(  "version": "){ANY}(")'),
+    ("packages/react-native/package-lock.json", rf'("packages": \{{\n    "": \{{\n      "name": "[^"]+",\n      "version": "){ANY}(")'),
+    ("packages/miniprogram/package-lock.json", rf'(?m)^(  "version": "){ANY}(")'),
+    ("packages/miniprogram/package-lock.json", rf'("packages": \{{\n    "": \{{\n      "name": "[^"]+",\n      "version": "){ANY}(")'),
 ]
 # In the skill and the documents, every pinned form of the version.
 PINS = [
@@ -47,7 +56,6 @@ PINS = [
     rf'(CYLCURLNetworking\.git", (?:\.upToNextMinor\()?from: "){ANY}(")',
     rf"(minimumVersion = ){ANY}(;)",
     rf"(\bref: ){ANY}()",
-    rf"(\bcyl_curl_networking: \^){ANY}()",
     rf"(cyl-curl-networking-(?:react-native|miniprogram)@){ANY}()",
     rf"(--branch ){ANY}()",
     rf"(releases/download/){ANY}(/)",

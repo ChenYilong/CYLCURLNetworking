@@ -1,6 +1,6 @@
 {
   "name": "cyl-curl-networking-react-native",
-  "version": "0.3.0",
+  "version": "1.101.2",
   "description": "Cronet (Chromium's network stack) for React Native on Android and iOS, with IP direct connection.",
   "main": "src/index.ts",
   "types": "src/index.ts",

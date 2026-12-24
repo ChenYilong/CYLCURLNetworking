@@ -19,7 +19,17 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
     private static func makeSession(_ configuration: CYLCurlConfiguration) -> URLSession {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: sessionConfiguration, with: configuration)
-        return URLSession(configuration: sessionConfiguration)
+        let id = sessionConfiguration.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String
+        return URLSession(configuration: sessionConfiguration, delegate: ConfigurationRemover(id: id), delegateQueue: nil)
+    }
+
+    /// The configuration a private session installed is removed when the session has ended.
+    private final class ConfigurationRemover: NSObject, URLSessionDelegate, Sendable {
+        let id: String?
+        init(id: String?) { self.id = id }
+        func urlSession(_: URLSession, didBecomeInvalidWithError _: Error?) {
+            if let id { CYLCurlProtocol.removeConfiguration(forID: id) }
+        }
     }
 
     public static func makeConfiguration() -> any CYLNetworkEngineConfiguration {
@@ -125,6 +135,10 @@ public enum CYLCurlEngine: CYLNetworkEngineProtocol {
     public static func data(for request: URLRequest, completion: @escaping @Sendable (Data?, Int, Error?) -> Void) {
         // The task is made and started under the lock: a `configure(_:)` in between would invalidate the session first, and
         // a task made on an invalidated session crashes.
+        CYLCurlLogger.holdingLogs { send(request, completion: completion) }
+    }
+
+    private static func send(_ request: URLRequest, completion: @escaping @Sendable (Data?, Int, Error?) -> Void) {
         lock.lock()
         defer { lock.unlock() }
         let base = CYLCurlProtocol.defaultConfiguration()

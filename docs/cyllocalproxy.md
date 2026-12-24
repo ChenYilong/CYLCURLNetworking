@@ -42,11 +42,11 @@ proxy.portDidChange = { _ in                               // 后台被回收后
 - App 进后台被挂起后监听可能失效：回到前台时自动重建，优先同一端口；端口变了会回调 `portDidChange`。
 - `connectionLogger` 可以记录每个连接用的 IP 或失败原因。
 
-## Android（`io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0`）
+## Android（`io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`）
 
 ```kotlin
 // settings.gradle.kts：maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven")
-implementation("io.github.chenyilong:cyl-curl-networking-local-proxy:0.3.0")   // 依赖 androidx.webkit（Google Maven）
+implementation("io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2")   // 依赖 androidx.webkit（Google Maven）
 ```
 
 ```kotlin
@@ -61,8 +61,8 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 
 - `CYLLocalProxyWebView.apply` 用 `androidx.webkit.ProxyController.setProxyOverride`，对本进程所有 WebView 生效；`localhost` 等默认绕过规则保留。
 - 主线程调用 `apply`；代理本身在后台线程运行（阻塞 IO，每个隧道两个线程）。
-- 单个连接上的异常或错误（`Exception` 与 `Error`）只关闭该连接，并写入日志（`java.util.logging`，名称 `CYLLocalProxy`；`IOException` 属于正常断开，不记录）。0.3.0 及更早版本可能因此使应用崩溃，修复在 0.3.0 之后的下一个版本发布。
-  An exception or error on one connection closes that connection only and is logged (`java.util.logging`, logger `CYLLocalProxy`; an `IOException` is a normal disconnect and is not). 0.3.0 and earlier can crash the app there; the fix ships in the first release after 0.3.0.
+- 单个连接上的异常或错误（`Exception` 与 `Error`）只关闭该连接，并写入日志（`java.util.logging`，名称 `CYLLocalProxy`；`IOException` 属于正常断开，不记录）。0.3.0 及更早版本可能因此使应用崩溃，修复在 1.101.2 发布。
+  An exception or error on one connection closes that connection only and is logged (`java.util.logging`, logger `CYLLocalProxy`; an `IOException` is a normal disconnect and is not). 0.3.0 and earlier can crash the app there; the fix ships in 1.101.2.
 - `resolver` 抛出 `Exception` 按解析失败处理：`fallbackToSystemDns` 为 true 时改用系统 DNS，否则客户端收到 502，`listener` 收到该异常。`listener` 抛出 `Exception` 只记日志，连接继续。两者抛出 `Error` 时直接关闭该连接（`resolver` 的情况下没有 502，也不回调 `listener`）。
   A `resolver` that throws an `Exception` is a failed lookup: with `fallbackToSystemDns` true the system DNS is used, otherwise the client gets a 502 and `listener` gets the exception. A `listener` that throws an `Exception` is logged and the connection goes on. An `Error` from either closes the connection (from `resolver`: no 502 and no `listener` call).
 - 隧道一个方向结束后，另一方向静默 60 到 120 秒即关闭两个套接字；两个方向都未结束时，空闲隧道不会被关闭。
@@ -76,6 +76,6 @@ if (!CYLLocalProxyWebView.apply(proxy)) {
 | Android：AAR 构建并发布到 `Binaries/android/maven` | ✅ |
 | Android：WebView + `ProxyController` | ✅ Android 15 模拟器（WebView 124），2026-12-15；真机未验证 |
 | iOS：请求解析与映射表（`CYLProxyRequestHead`、`CYLProxyHostTable`），8 个 XCTest | ✅ 在 Linux 的 Swift 6.1.2 上通过 |
-| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `WKWebView` 请求通过（`URLSession` 经代理的用例已删除，`verify-ios` 不再覆盖）。前后台重建、真机未验证 |
+| iOS：Network.framework 部分 | ✅ Xcode 27.2 编译；iOS 27.2 模拟器上经代理的 `WKWebView` 请求通过（`URLSession` 经代理的用例已删除，`verify-ios` 不再覆盖）。前后台重建、真机未验证。iOS 17.5 与 26.5 模拟器上经代理的 `WKWebView` 页面也通过（26.5 上偶发 WebKit 页面不 finish，有无代理都一样，故 iOS 26 的两个 WebKit 用例跳过，公网用例 `CYL_TEST_LIVE=1` 在 iOS 26 运行）；**没有在真机上测试**。 / On iOS 17.5 and 26.5 simulators a `WKWebView` page through the proxy passes too (on 26.5 WebKit sometimes never finishes a page, with and without the proxy, so the two WebKit cases are skipped on iOS 26 and the public-host case with `CYL_TEST_LIVE=1` runs there); **no real iPhone was tested**. |
 
 复现：`scripts/verify-ios/run.sh <模拟器 UDID>`、`scripts/verify-android/run.sh <emulator serial>`。仍需真机：WebSocket、带 body 的 POST、Cookie、前后台切换、HTTPDNS 映射更新。

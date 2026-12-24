@@ -11,24 +11,24 @@ This page is the step-by-step guide for **integrators**: how to install the skil
 - Native API traffic goes through Cronet (the Chromium network stack). WebView traffic cannot, so `CYLLocalProxy` is a local proxy that relays WebView connections to the mapped IP.
 - Mini programs cannot connect to an IP at all; their wrapper only gives the same API over `wx.request`.
 
-## Switchable engines (on `master`, not released)
+## Switchable engines (release 1.101.2 and later)
 
-Releases up to 0.3.0 do not have these. They are on `master` only, so pin a commit (`4135ac90ac1588adfa9f76ff8c928808e69ba032` is the one checked here) and expect changes.
+Release 1.101.2 is the first that has these; 0.3.0 and older do not. Use the release number, never a commit or the `master` branch.
 
 | Platform | What you get | How to take it |
 | --- | --- | --- |
-| iOS | `CYLNetworkEngine`: libcurl (default) or Cronet behind one protocol | SwiftPM with `revision:`; add `traits: ["Cronet"]` for Cronet. Needs Swift tools 6.1 |
-| Android | `CYLHttpClient`, OkHttp-style, with OkHttp, libcurl or Cronet engines | Copy or submodule the repository and include the `android/` modules as Gradle subprojects |
+| iOS | `CYLNetworkEngine`: libcurl (default) or Cronet behind one protocol | SwiftPM `from: "1.101.2"` (or a later tag); add `traits: ["Cronet"]` for Cronet. Needs Swift tools 6.1 |
+| Android | `CYLHttpClient`, OkHttp-style, with OkHttp, libcurl or Cronet engines | Gradle: `io.github.chenyilong:cyl-curl-networking:1.101.2` (the client, OkHttp engine), plus `io.github.chenyilong:cyl-curl-networking-engine-curl:1.101.2` and/or `io.github.chenyilong:cyl-curl-networking-engine-cronet:1.101.2` for the other engines, from the same Maven repository as `cyl-curl-networking-cronet` (see `references/android.md`) |
 
 ```swift
 .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git",
-         revision: "4135ac90ac1588adfa9f76ff8c928808e69ba032",
+         from: "1.101.2",
          traits: ["Cronet"])   // leave out for libcurl
 ```
 
-1. Ask the agent: "Add CYLNetworkEngine from CYLCURLNetworking at commit `<sha>`, using the libcurl engine (or Cronet). Tell me what that engine does not support before you change code."
+1. Ask the agent: "Add CYLNetworkEngine from CYLCURLNetworking 1.101.2, using the libcurl engine (or Cronet). Tell me what that engine does not support before you change code."
 2. Read its list of unsupported settings. Cronet throws `unsupported` for connect timeout, proxy, pinning, custom CA, cache, metrics and request interception.
-3. Limits: Android libcurl HTTPDNS (`hostMappings`) is on `master` only; it has run on the API 30, 34 and 35 emulators; libcurl on iOS has a 2.5 s default connect timeout; no real device has been tested. Tested on an iOS 26.1 simulator and an API 35 emulator.
+3. Limits: Android libcurl HTTPDNS (`hostMappings`) has run on the API 30, 34 and 35 emulators; libcurl on iOS has a 2.5 s default connect timeout; no real device has been tested. Tested on an iOS 26.1 simulator and an API 35 emulator.
 
 ## Step 0: what you need first
 
@@ -44,14 +44,14 @@ Releases up to 0.3.0 do not have these. They are on `master` only, so pin a comm
 
 ## Step 1: pick the version
 
-Use a release tag, never the `master` branch (the unreleased engines above are the exception, pinned to a commit). The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app. The library, its mirror, this skill and the plugin are released under that same version.
+Use a release tag, never the `master` branch (the engines above are in release 1.101.2 and later). The newest one is on the [Releases page](https://github.com/ChenYilong/CYLCURLNetworking/releases/latest). The agent checks it too (`SKILL.md`, section 0). Use one version for every platform of your app. The library, its mirror, this skill and the plugin are released under that same version.
 
 ## Step 2: install the skill
 
 **Option A, Claude Code plugin (recommended).** The plugin carries only the integrator skill.
 
 ```bash
-# once; add "#<tag>" to pin a tag that contains .claude-plugin/ (the first release after 0.3.0)
+# once; add "#<tag>" to pin a tag that contains .claude-plugin/ (1.101.2 is the first)
 claude plugin marketplace add ChenYilong/CYLCURLNetworking
 claude plugin install cylcurlnetworking-skills@cylcurlnetworking
 claude plugin list        # the plugin must be listed and enabled
@@ -84,7 +84,7 @@ Open the agent **in your app's repository**, on a new branch. Say which platform
 | iOS, small API | "Use CYLCronet in this iOS app: `start` at launch with the first HTTPDNS answers, `setHostMappings` when they change." |
 | Android | "Add `cyl-curl-networking-cronet:<tag>` to this Android app, start it in `Application`, and send our API calls through it with HTTPDNS mappings." |
 | WebView pages | "Make the WKWebView and the Android WebView use CYLLocalProxy so page loads use HTTPDNS IPs." |
-| Flutter | "Add the `cyl_curl_networking` package from pub.dev at <tag> and route our API client through it." |
+| Flutter | "Add the `cyl_curl_networking` package as a git dependency (path `packages/flutter/cyl_cronet`, ref <tag>) and route our API client through it." |
 | React Native | "Install the React Native tarball from the <tag> release and call `start` / `request` from our API layer." |
 | Mini program | "Add the mini program package and use its `request`; tell me what it cannot do." |
 | HarmonyOS | "Add the HarmonyOS `.har` from the <tag> release and use `CylCronet`." |
@@ -97,7 +97,7 @@ The skill makes the agent follow this order. You can follow along and answer its
 
 1. **Check the newest version** and use that number everywhere.
 2. **Inspect the project** (`*.xcodeproj` / `Package.swift`, `build.gradle`, `pubspec.yaml`, `package.json`, `app.json`, `oh-package.json5`) and read the matching reference file. It asks only what the project cannot tell it.
-3. **Add the dependency** at the exact version, with the platform's mechanism (SwiftPM package, Gradle repository and artifact, pub.dev, release tarball, `.har`).
+3. **Add the dependency** at the exact version, with the platform's mechanism (SwiftPM package, Gradle repository and artifact, Flutter git dependency on the tag, release tarball, `.har`). npm, pub.dev and Maven Central can be behind the GitHub release: use the forms of the release unless the registry has that version.
 4. **Start once, early**, with the first HTTPDNS answers in `hostMappings` (on iOS, `setHostMappings` before `start` does nothing).
 5. **Route requests** through the library, keeping `https://host/...` in the URL and never an IP.
 6. **Update mappings** when the HTTPDNS answers change, not on every request.
@@ -138,8 +138,8 @@ Ask the agent to read `cylcurlnetworking/references/troubleshooting.md` first. I
 | File | Covers |
 | --- | --- |
 | `cylcurlnetworking/SKILL.md` | Which product to use, the steps, rules for every platform, verification |
-| `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet`, the unreleased `CYLNetworkEngine` |
-| `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size, the unreleased OkHttp-style client |
+| `references/ios.md` | SPM, the Alamofire-style `CYLCURLNetworking` API, `CYLCronet`, `CYLNetworkEngine` |
+| `references/android.md` | Gradle repository, `cylcronet`, permissions, ABI size, the OkHttp-style client |
 | `references/webview-proxy.md` | `CYLLocalProxy` for WKWebView (iOS 17+) and Android WebView |
 | `references/flutter.md` | `cyl_curl_networking` plugin |
 | `references/react-native.md` | `cyl-curl-networking-react-native` |

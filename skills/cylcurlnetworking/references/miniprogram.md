@@ -6,7 +6,7 @@ Tell the user first: a mini program cannot load native code, so there is **no Cr
 
 The package gives the same API so shared code runs:
 
-1. `npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/0.3.0/cyl-curl-networking-miniprogram-0.3.0.tgz`, then use Tools → Build npm in WeChat DevTools.
+1. `npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-miniprogram-1.101.2.tgz`, then use Tools → Build npm in WeChat DevTools.
 2. Use it:
 
 ```js

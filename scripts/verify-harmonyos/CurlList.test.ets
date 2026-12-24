@@ -5,7 +5,7 @@ import {
 } from 'cyl-curl-networking';
 import { CylCurlEngine } from 'cyl-curl-networking-engine-curl';
 import { engineTests } from './EngineTests';
-import { CA_PEM, SERVER_IP } from './VerifyConfig';
+import { CA_PEM, LIVE, SERVER_IP } from './VerifyConfig';
 
 // The message of the failure, or '' for a response, and how long it took.
 class Ended {
@@ -214,6 +214,59 @@ export default function curlListTest(): void {
       }
       const request = new CylRequestBuilder().url('http://127.0.0.1:18448/encoding').addHeader('Range', 'bytes=0-1').build();
       expect((await plainClient(5000).newCall(request).execute()).body.string()).assertEqual('identity');
+    });
+
+    // Opt-in (CYL_TEST_LIVE=1): no CA is passed, so only the system CA file can make this succeed.
+    it('libcurl_public_host_is_trusted_through_the_system_ca_file', 0, async (): Promise<void> => {
+      if (!LIVE) {
+        return;
+      }
+      const client = new CylHttpClientBuilder().engine(new CylCurlEngine()).build();
+      const request = new CylRequestBuilder().url('https://www.cloudflare.com/cdn-cgi/trace').build();
+      expect((await client.newCall(request).execute()).code).assertEqual(200);
+    });
+
+    // The behaviour changes of curl 8.24.0 that reach this engine (it has no proxy setting for the fourth).
+    it('libcurl_login_in_the_url_is_kept_over_a_redirect_to_the_same_origin', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const client = plainClient(5000);
+      const sent = async (url: string): Promise<string> =>
+        (await client.newCall(new CylRequestBuilder().url(url).build()).execute()).body.string();
+      expect(await sent('http://u:p@127.0.0.1:18448/auth')).assertEqual('Basic dTpw');
+      expect(await sent('http://u:p@127.0.0.1:18448/login')).assertEqual('Basic dTpw');
+      // u@x and p:q, percent-encoded.
+      expect(await sent('http://u%40x:p%3Aq@127.0.0.1:18448/login')).assertEqual('Basic dUB4OnA6cQ==');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-away')).assertEqual('');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-other')).assertEqual('Basic eDp5');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-one')).assertEqual('Basic eDp5');
+      expect(await sent('http://u:p@127.0.0.1:18448/login-three')).assertEqual('Basic eDp5');
+      // A tab in the user name.
+      expect(await sent('http://a%09b:p@127.0.0.1:18448/login')).assertEqual('Basic YQliOnA=');
+      const own = new CylRequestBuilder().url('http://u:p@127.0.0.1:18448/login').addHeader('Authorization', 'Token t').build();
+      expect((await client.newCall(own).execute()).body.string()).assertEqual('Token t');
+    });
+
+    it('libcurl_gzip_answer_without_its_end_fails', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const request = new CylRequestBuilder().url('http://127.0.0.1:18448/gzip-cut').build();
+      const ended = await end(plainClient(5000).newCall(request));
+      expect(ended.message.startsWith('curl error') ? '' : 'got: ' + ended.message).assertEqual('');
+    });
+
+    it('libcurl_goaway_with_an_error_fails_the_request', 0, async (): Promise<void> => {
+      if (SERVER_IP !== '127.0.0.1') {
+        return;
+      }
+      const mappings: Record<string, string> = {};
+      mappings['api.cyl.test'] = SERVER_IP;
+      const engine = new CylCurlEngine({ hostMappings: mappings, caCertificatesPem: CA_PEM, readTimeoutMillis: 3000 });
+      const client = new CylHttpClientBuilder().engine(engine).build();
+      const ended = await end(client.newCall(new CylRequestBuilder().url('https://api.cyl.test:18453/').build()));
+      expect(ended.message.startsWith('curl error 92') ? '' : 'got: ' + ended.message).assertEqual('');
     });
 
     it('libcurl_mapping_key_with_a_capital_sigma_matches', 0, async (): Promise<void> => {

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 typedef struct {
@@ -410,6 +411,70 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_version(JNIEnv *env, jclass
     return (*env)->NewStringUTF(env, curl_version());
 }
 
+// Puts the percent-decoded part into *out, which stays NULL when the URL has none. 0 when it cannot be passed on: an
+// option is a C string, so a NUL cannot. CURLU_URLDECODE would refuse every control character.
+static int cyl_url_part(CURL *curl, const CURLU *url, CURLUPart part, CURLUcode none, char **out) {
+    char *raw = NULL;
+    const CURLUcode code = curl_url_get(url, part, &raw, 0);
+    if (code != CURLUE_OK) return code == none;
+    int length = 0;
+    *out = curl_easy_unescape(curl, raw, 0, &length);
+    curl_free(raw);
+    return *out != NULL && memchr(*out, 0, (size_t) length) == NULL;
+}
+
+// libcurl 8.24.0 takes the login of each hop from that hop's URL, so an absolute Location to the same origin would lose it.
+// Given as options it goes on to the same origin, and only there. A login with %00 is left to the URL.
+static void cyl_set_login(CURL *curl, const char *url) {
+    CURLU *parts = curl_url();
+    char *user = NULL;
+    char *password = NULL;
+    if (parts != NULL && curl_url_set(parts, CURLUPART_URL, url, 0) == CURLUE_OK &&
+        cyl_url_part(curl, parts, CURLUPART_USER, CURLUE_NO_USER, &user) &&
+        cyl_url_part(curl, parts, CURLUPART_PASSWORD, CURLUE_NO_PASSWORD, &password) && (user != NULL || password != NULL)) {
+        curl_easy_setopt(curl, CURLOPT_USERNAME, user != NULL ? user : "");
+        curl_easy_setopt(curl, CURLOPT_PASSWORD, password != NULL ? password : "");
+    }
+    curl_free(user);
+    curl_free(password);
+    curl_url_cleanup(parts);
+}
+
+typedef struct {
+    cyl_buffer *headers;
+    CURL *easy;
+} cyl_header_sink;
+
+// Whether a Location line names a login of its own.
+static int cyl_location_has_login(const char *line, size_t length) {
+    if (length <= 9 || strncasecmp(line, "location:", 9) != 0) return 0;
+    size_t at = 9;
+    while (at < length && (line[at] == ' ' || line[at] == '\t')) at++;
+    const size_t value = at;
+    while (at < length && strchr("/?#", line[at]) == NULL && line[at] != ':') at++; // The scheme, if there is one.
+    const int has_scheme = at < length && line[at] == ':';
+    at = has_scheme ? at + 1 : value;
+    // libcurl reads an authority after one to three slashes; without a scheme a single slash starts a path.
+    int slashes = 0;
+    while (slashes < 3 && at < length && line[at] == '/') {
+        at++;
+        slashes++;
+    }
+    if (slashes < (has_scheme ? 1 : 2)) return 0;
+    while (at < length && strchr("@/?#\r\n", line[at]) == NULL) at++; // '@' first: the authority names a login.
+    return at < length && line[at] == '@';
+}
+
+// Collects the header lines. A Location with a login of its own takes the options away, which would win over it.
+static size_t cyl_header(const char *line, size_t size, size_t count, void *user) {
+    const cyl_header_sink *sink = user;
+    if (cyl_location_has_login(line, size * count)) {
+        curl_easy_setopt(sink->easy, CURLOPT_USERNAME, NULL);
+        curl_easy_setopt(sink->easy, CURLOPT_PASSWORD, NULL);
+    }
+    return cyl_append(line, size, count, sink->headers);
+}
+
 static void cyl_set_options(CURL *curl, const cyl_handle *handle) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
@@ -522,11 +587,13 @@ Java_com_chenyilong_cylnetworking_curl_CYLCurlNative_perform(
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list);
     cyl_set_options(curl, handle);
+    cyl_set_login(curl, url_chars);
     cyl_set_method(curl, method_chars, body_bytes, body_size);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, cyl_append);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &received_body);
-    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_append);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &received_headers);
+    cyl_header_sink sink = {&received_headers, curl};
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, cyl_header);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
     CURLcode code = cyl_run(connection, handle, &received_headers, error, &keep);
     if (code == CURLE_ABORTED_BY_CALLBACK && atomic_load(&handle->canceled)) {
         cyl_throw(env, "Canceled");

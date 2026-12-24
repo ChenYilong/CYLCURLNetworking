@@ -80,6 +80,35 @@ private func cylLog(_ level: CYLCurlLogLevel, _ component: String, _ message: ()
 
     let text = message()
 
+    if let held = Thread.current.threadDictionary[kCYLCurlHeldLogsKey] as? CYLCurlHeldLogs {
+        held.lines.append((level, component, text))
+        return
+    }
+    cylEmit(level, component, text)
+}
+
+private let kCYLCurlHeldLogsKey = "CYLCurlHeldLogs"
+private final class CYLCurlHeldLogs: NSObject {
+    var lines: [(CYLCurlLogLevel, String, String)] = []
+}
+
+extension CYLCurlLogger {
+    /// [EN] Runs `work`, which takes a lock, and hands the log lines it makes to the handler only afterwards: the handler is
+    /// the app's code and may call back into the engine. / [CN] 运行持锁的 `work`，其中的日志在之后才交给 App 的处理器。
+    @_spi(CYLCURLNetworking) public static func holdingLogs<Value>(_ work: () throws -> Value) rethrows -> Value {
+        let thread = Thread.current
+        if thread.threadDictionary[kCYLCurlHeldLogsKey] != nil { return try work() }
+        let held = CYLCurlHeldLogs()
+        thread.threadDictionary[kCYLCurlHeldLogsKey] = held
+        defer {
+            thread.threadDictionary.removeObject(forKey: kCYLCurlHeldLogsKey)
+            for line in held.lines { cylEmit(line.0, line.1, line.2) }
+        }
+        return try work()
+    }
+}
+
+private func cylEmit(_ level: CYLCurlLogLevel, _ component: String, _ text: String) {
     // 检查是否有自定义日志处理器
     if let handler = CYLCurlLogger.currentLogHandler() {
         // 使用自定义处理器

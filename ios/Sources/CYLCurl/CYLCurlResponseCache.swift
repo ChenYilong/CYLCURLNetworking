@@ -100,28 +100,20 @@ final class CYLCurlResponseCache: @unchecked Sendable {
         }
     }
 
-    /// 当收到304 Not Modified响应时，使用新的HTTP响应头更新缓存的响应。
-    func updateCachedResponse(headers newResponseHeaders: [String: String], for request: URLRequest) -> CachedURLResponse? {
+    /// [EN] A 304 for the validators of `sent`: that answer with the headers of the 304. It replaces the stored entry only
+    /// while that is still the same answer: a newer one, another `Vary` variant or a removal stays as it is.
+    /// [CN] `sent` 的验证器得到 304：用 304 的响应头更新这份响应。仅当缓存里仍是同一份响应时才写回：更新的响应、
+    /// 另一个 `Vary` 变体或已删除的条目保持原样。
+    func revalidatedResponse(_ sent: CachedURLResponse, headers: [String: String], for request: URLRequest) -> CachedURLResponse {
         return cacheQueue.sync {
-            autoreleasepool { () -> CachedURLResponse? in
-                guard let old = urlCache.cachedResponse(for: request) else {
-                    return nil
+            autoreleasepool { () -> CachedURLResponse in
+                let updated = sent.cylUpdatedResponse(headersFrom304: headers)
+                    .map { sanitizedResponseForStorage($0, stage: "revalidatedResponse", request: request) } ?? sent
+                if let stored = urlCache.cachedResponse(for: request), stored.cylETag() == sent.cylETag(),
+                   stored.cylLastModified() == sent.cylLastModified(), stored.cylMatchesVaryHeaders(for: request) {
+                    urlCache.storeCachedResponse(updated, for: request)
                 }
-
-                if !(old.response is HTTPURLResponse) {
-                    cylLogInfo("EC-Cache", "Invalid cached response type during 304 update for URL: \(request.url?.absoluteString ?? "(null)")")
-                    urlCache.removeCachedResponse(for: request)
-                    return nil
-                }
-
-                guard let updated = old.cylUpdatedResponse(headersFrom304: newResponseHeaders) else {
-                    // 移除旧的，因为它可能已损坏或无法正确更新
-                    urlCache.removeCachedResponse(for: request)
-                    return nil
-                }
-                let sanitized = sanitizedResponseForStorage(updated, stage: "updateCachedResponse.beforeStore", request: request)
-                urlCache.storeCachedResponse(sanitized, for: request)
-                return sanitized
+                return updated
             }
         }
     }

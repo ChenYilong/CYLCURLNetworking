@@ -160,19 +160,23 @@ final class CYLCurlTests: XCTestCase {
             print("RESULT log '\(needle)' \(logs.contains { $0.contains(needle) })")
         }
     }
+    /// [EN] The address a resolver class returns is the one the request goes to: the host name itself does not resolve.
     func testResolverPinsAddress() throws {
-        try XCTSkipUnless(Fixtures.isLive, "needs a public HTTPS host: CYL_TEST_LIVE=1")
-        final class Bad: NSObject, CYLCurlProtocolDNSResolver { static func resolveDomain(_: String) -> String? { "127.0.0.1" } }
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        final class Local: NSObject, CYLCurlProtocolDNSResolver { static func resolveDomain(_: String) -> String? { "127.0.0.1" } }
         let configuration = Self.patient()
-        configuration.dnsResolver = Bad.self
+        configuration.dnsResolver = Local.self
         let s = URLSessionConfiguration.ephemeral
         CYLCurlProtocol.install(into: s, with: configuration)
         let done = expectation(description: "pin")
-        URLSession(configuration: s).dataTask(with: Fixtures.pinnable) { _, response, error in
-            print("RESULT pinned status=\((response as? HTTPURLResponse)?.statusCode ?? 0) code=\((error as NSError?)?.code ?? 0)")
+        nonisolated(unsafe) var status = 0
+        let url = URL(string: "http://pinned.cyl.invalid:\(Fixtures.httpbin.port ?? 8080)/")!
+        URLSession(configuration: s).dataTask(with: url) { _, response, _ in
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
             done.fulfill()
         }.resume()
         wait(for: [done], timeout: 45)
+        XCTAssertEqual(status, 200, "the request did not go to the resolver's address")
     }
     /// [EN] A domain entry matches that host and its subdomains, not any host that ends with the same letters.
     /// [CN] 域名条目匹配该主机及其子域名，不匹配仅仅字母结尾相同的主机。
@@ -1172,7 +1176,6 @@ final class CYLCurlTests: XCTestCase {
         wait(for: [done], timeout: 20)
     }
 }
-#endif
 
 /// A body stream whose first read fails.
 private final class FailingStream: InputStream, @unchecked Sendable {
@@ -1222,3 +1225,4 @@ private final class ConnectionCounter {
         }
     }
 }
+#endif

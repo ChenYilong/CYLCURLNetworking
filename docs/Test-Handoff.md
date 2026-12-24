@@ -35,24 +35,24 @@ scripts/verify-harmonyos/host-check.sh                   # no DevEco: static che
 | Flutter iOS restart | `MODE=restart scripts/verify-flutter/run.sh <UDID> libcurl`，再跑 `cronet` / then `cronet` | ✔ 真实 hot restart（`flutter run --machine`，`app.restart` 完全重启），请求进行中：服务器看到连接被关闭，新 client 与 cancel 通过 / a real full hot restart with a request in flight: the server saw the connection close, then a new client and a cancel pass; libcurl and Cronet |
 | Mini program in WeChat | 微信开发者工具打开并调用 / call `new CylHttpClient().newCall(...)` in WeChat DevTools | ✔ 模拟器，对本地服务器（域名校验关闭）；**未在手机上运行** / simulator against a local server (domain check off); **not run on a phone** |
 
-iOS 结果在合并后的代码（`e4119cc`，含 PR #28、#29、#30、#31）上得到，不再叠加任何补丁。两个 iOS 清单固定在 `bd8fc87`（`scripts/verify-bridges/pin.sh` 检查它能从 GitHub 解析）；运行脚本把固定换成工作副本。每个 trait 的用例数含新增的“Cookie 共享”用例。未运行：真机 iPhone。
-The iOS results come from the merged code (`e4119cc`, with PRs #28, #29, #30 and #31), with nothing laid over it. Both iOS manifests pin `bd8fc87` (`scripts/verify-bridges/pin.sh` checks that it resolves from GitHub); the run scripts swap the pin for the working copy. The case counts include the new cookies-shared case. Not run: a real iPhone.
+iOS 结果在合并后的代码（`e4119cc`，含 PR #28、#29、#30、#31）上得到，不再叠加任何补丁。两个 iOS 清单固定在 `bd8fc87`（`scripts/verify-bridges/pin.sh` 检查它能从 GitHub 解析）；1.101.2 起两个清单是 `exact: "1.101.2"`；运行脚本把固定换成工作副本。每个 trait 的用例数含新增的“Cookie 共享”用例。未运行：真机 iPhone。
+The iOS results come from the merged code (`e4119cc`, with PRs #28, #29, #30 and #31), with nothing laid over it. Both iOS manifests pinned `bd8fc87` then (`scripts/verify-bridges/pin.sh` checked that it resolves from GitHub); since 1.101.2 they say `exact: "1.101.2"`, which resolves once the tag exists; the run scripts swap the pin for the working copy. The case counts include the new cookies-shared case. Not run: a real iPhone.
 
 ### Android 步骤（Windows PowerShell）/ Android steps (Windows PowerShell)
 
-引擎制品不在 0.3.0 发布版里，先从本仓库发布到 `Binaries\android\maven`。请在仓库副本里做，因为会改动受版本控制的目录；需要 JDK 17、Android SDK/NDK、Gradle 8.14。
-The engine artifacts are not in release 0.3.0: publish them from this repository into `Binaries\android\maven` first. Use a copy of the repository, because that directory is tracked. Needs JDK 17, the Android SDK and NDK, and Gradle 8.14.
+引擎制品随 1.101.2 及之后的发布版提供（0.3.0 没有）。只有测试比发布版更新的源码时，才需先从本仓库发布到 `Binaries\android\maven`。请在仓库副本里做，因为会改动受版本控制的目录；需要 JDK 17、Android SDK/NDK、Gradle 8.14。
+The engine artifacts are in release 1.101.2 and later (not in 0.3.0). Only when you test source newer than a release, publish them from this repository into `Binaries\android\maven` first. Use a copy of the repository, because that directory is tracked. Needs JDK 17, the Android SDK and NDK, and Gradle 8.14.
 
 ```powershell
 cd <copy>\android
 gradle :cylnetworking:publishAllPublicationsToRepoRepository :cylnetworking-curl:publishAllPublicationsToRepoRepository :cylnetworking-cronet:publishAllPublicationsToRepoRepository
 ```
 
-- Flutter：在 `packages\flutter\cyl_cronet\example\android\gradle.properties` 加 `cylEnginesVersion=0.3.0`，再到 `example` 目录运行 `flutter build apk --release`。 / Add that line, then build in `example`.
+- Flutter：在 `packages\flutter\cyl_cronet\example\android\gradle.properties` 加 `cylEnginesVersion=1.101.2`，再到 `example` 目录运行 `flutter build apk --release`。 / Add that line, then build in `example`.
 - React Native：在应用里 `npm install <copy>\packages\react-native`（或 `npm pack` 的包），在应用的 `android\gradle.properties` 加下面两行，再运行 `.\gradlew.bat assembleRelease`。 / Install the package in an app, add the two lines, build:
 
 ```properties
-cylEnginesVersion=0.3.0
+cylEnginesVersion=1.101.2
 cylCronetMavenUrl=file:///C:/path/to/copy/Binaries/android/maven
 ```
 
@@ -80,6 +80,8 @@ copy at the working tree, builds it and sends one request with a `resolve` heade
 | 2026-12-15 | Xcode 27.2, iOS 27.2 simulator (iPhone 17 Pro) | Demo 通过 / demo gets HTTP 200 through `resolve` |
 | 2026-12-21 | iOS 27.2 simulator, Xcode 27.2 | 通过 / `verify-ios/run.sh`; `verify-ios/unit.sh` 25 tests (15 `CYLCurlTests`, 10 protocol), 1 skipped (needs internet), also with Thread Sanitizer; `CYL_TEST_LIVE=1`: 25 tests, 3 skipped |
 | 2026-12-21 | iOS 26.1 simulator | 仅 `testProxyWithWKWebView` 失败 / only `testProxyWithWKWebView` fails (timeout) |
-| 2026-12-22 | iOS 26.5 simulator (CI runner) | 两个 WKWebView 用例在 iOS 27 以下跳过 / both WKWebView cases are skipped below iOS 27 (proxy case fails; the direct control passed once and timed out once); iOS 27.2 runs them |
+| 2026-12-22 | iOS 26.5 simulator (CI runner) | 两个 WKWebView 用例当时在 iOS 27 以下跳过（2026-12-24 起只在 iOS 26 跳过） / both WKWebView cases were skipped below iOS 27 (proxy case failed; the direct control passed once and timed out once); 2026-12-24: only iOS 26 skips them now, see the rows below |
+| 2026-12-24 | iOS 17.5 simulator | 两个 WKWebView 用例通过 / `testWKWebViewWithoutProxy` and `testProxyWithWKWebView` pass (with the skip taken out) |
+| 2026-12-24 | iOS 26.5 simulator (own, 23F77) | 经 `CYLLocalProxy`、自写 Python CONNECT 代理、`URLSession` 的本地 CA 页面，以及经两个代理的 `example.com`，全部通过；两个 WKWebView 用例重复 10 次通过，完整 `run.sh` 187 用例 161 通过 0 失败；更早两次在机器负载 400 以上时两个用例（含直连）都失败（页面 commit 后不 finish），所以原因在 WebKit 或模拟器，不在 `CYLLocalProxy`；两个用例只在 iOS 26 跳过，`testProxyWithWKWebViewPublicHost`（`CYL_TEST_LIVE=1`）在那里运行；**没有在真机上测试**。/ all of: the test CA page through `CYLLocalProxy`, through a plain Python CONNECT proxy and through `URLSession`, and `example.com` through both proxies, pass; both WKWebView cases passed 10 of 10 repeated runs and in a full `run.sh` (187 cases, 161 passed, 0 failed); in two earlier runs under a machine load above 400 both cases, the direct one too, failed (the page commits, never finishes), so it is WebKit or the simulator, not `CYLLocalProxy`. The two cases are skipped on iOS 26 only; `testProxyWithWKWebViewPublicHost` (`CYL_TEST_LIVE=1`) runs there. **No real iPhone was tested.** |
 | 2026-12-23 | iOS 27.2 simulator, `c9fc36c` + PR #29 (`5c2d1ef`) | React Native：libcurl 12/12、Cronet 12/12；Flutter：libcurl 13/13、Cronet 通过 / passed |
 | 2026-12-24 | iOS 27.2 simulator, merged code `e4119cc` | React Native：libcurl 13/13、Cronet 13/13；Flutter：libcurl 14、Cronet 14 tests（已合并代码上的第一次 Cronet 运行 / the first Cronet run on merged code）；reload 与 restart 检查通过 / the reload and restart checks pass (both engines) |

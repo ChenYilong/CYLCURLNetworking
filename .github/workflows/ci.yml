@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The Gradle tasks that publish the engines to mavenLocal: the `packages` job runs them, and on master the `android` job
+  # loads their libraries, so the Gradle cache that pull requests read holds them.
+  PUBLISH_ENGINES: ':cylcronet:publishToMavenLocal :cyllocalproxy:publishToMavenLocal :cylnetworking:publishToMavenLocal :cylnetworking-curl:publishToMavenLocal :cylnetworking-cronet:publishToMavenLocal'
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -52,20 +57,33 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: HarmonyOS static checks and Node-API bridge on the host's libcurl (host-check.sh)
+      - name: Cache of the pinned curl
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/curl
+          key: host-curl-${{ runner.os }}-${{ hashFiles('scripts/host-curl.sh', 'scripts/build-libcurl-android.sh') }}
+      - name: Build the pinned curl for the host tests (host-curl.sh)
         run: |
-          sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+          sudo apt-get update && sudo apt-get install -y libssl-dev libnghttp2-dev
+          scripts/host-curl.sh "$RUNNER_TEMP/curl"
+      - name: HarmonyOS static checks and Node-API bridge on the pinned libcurl (host-check.sh)
+        run: |
+          export CYL_HOST_CURL_DIR="$RUNNER_TEMP/curl" PATH="$RUNNER_TEMP/curl/prefix/bin:$PATH" LD_LIBRARY_PATH="$RUNNER_TEMP/curl/prefix/lib"
           npm install -g --ignore-scripts typescript@5.9.3
           scripts/verify-harmonyos/host-check.sh
 
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # Where the Android bridges find the engines: published below, with the version the android/ modules declare.
-      ENGINES_VERSION: '0.3.0'
     steps:
       - uses: actions/checkout@v5
+      # The version of the engines the Android bridges ask for (cylEnginesVersion): the one the android/ modules declare, which
+      # a later step publishes to mavenLocal. Read from the module, so a release (run.sh prepare) cannot leave a stale literal.
+      - name: Version of the engines
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' android/cylnetworking/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no version in android/cylnetworking/build.gradle.kts: '$version'"; exit 1; }
+          echo "ENGINES_VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -91,18 +109,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
-      - name: Publish the engines to mavenLocal
+      # The three Gradle steps below run through load-dependencies.sh: it runs the command again, up to 3 times with a pause,
+      # only when Gradle's own failure text names a download problem (Maven Central answers 429 to a busy runner; run
+      # 51531370399 failed that way). A test or a compile error fails at once. Gradle skips what a failed try finished.
+      - name: Publish the engines to mavenLocal (a download that failed is tried again)
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           cd android
-          gradle --no-daemon :cylcronet:publishToMavenLocal :cyllocalproxy:publishToMavenLocal \
-            :cylnetworking:publishToMavenLocal :cylnetworking-curl:publishToMavenLocal :cylnetworking-cronet:publishToMavenLocal
+          "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- gradle --no-daemon $PUBLISH_ENGINES
       - name: Flutter Android bridge with the engines (cylEnginesVersion)
         run: |
           cd packages/flutter/cyl_cronet/example
           printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
           flutter pub get --enforce-lockfile
-          flutter build apk --debug
+          "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- flutter build apk --debug
       - name: React Native Android bridge with the engines (cylEnginesVersion)
         run: |
           work=$(mktemp -d "$RUNNER_TEMP/rn.XXXXXX")
@@ -115,8 +135,10 @@ jobs:
           npm ci --ignore-scripts >> ../npm.log
           npm install --ignore-scripts --no-audit ../cyl-curl-networking-react-native-*.tgz >> ../npm.log
           printf '\ncylEnginesVersion=%s\n' "$ENGINES_VERSION" >> android/gradle.properties
-          sed -i 's|mavenCentral()|mavenLocal()\n        mavenCentral()|' android/build.gradle || true
-          (cd android && ./gradlew --no-daemon :app:assembleDebug)
+          # The engines of this job are in mavenLocal (published above); the module no longer adds mavenLocal() itself (run.sh
+          # prepare removes it), and the other repositories only have a released version (raw master serves 404, jitpack 401).
+          printf '\nallprojects { repositories { mavenLocal() } }\n' >> android/build.gradle
+          (cd android && "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- ./gradlew --no-daemon :app:assembleDebug)
 
   android:
     runs-on: ubuntu-latest
@@ -130,15 +152,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
-      - name: libcurl headers
-        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
-      - name: Unit tests of the client, the local proxy and the libcurl engine (JNI on the host's libcurl)
+      - name: Cache of the pinned curl
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/curl
+          key: host-curl-${{ runner.os }}-${{ hashFiles('scripts/host-curl.sh', 'scripts/build-libcurl-android.sh') }}
+      - name: Build the pinned curl for the host tests (host-curl.sh)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libssl-dev libnghttp2-dev
+          scripts/host-curl.sh "$RUNNER_TEMP/curl"
+      # Before the tests: the libraries of the unit tests' compile classpaths, the release build and lint are loaded here, up
+      # to 3 tries and only when Gradle's text names a download problem (429 from Maven Central); no test runs in this step.
+      - name: Load the Gradle libraries of the unit tests, the release build and lint (no test runs here)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          cd android
+          ../scripts/verify-android/load-dependencies.sh -- gradle --no-daemon --continue \
+            :cylnetworking:compileDebugUnitTestSources :cyllocalproxy:compileDebugUnitTestSources \
+            :cylnetworking-curl:compileDebugUnitTestSources :cyllocalproxy:assembleRelease :cyllocalproxy:lintRelease
+      - name: Unit tests of the client, the local proxy and the libcurl engine (JNI on the pinned libcurl)
         env:
           GRADLE: gradle
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          (cd android && gradle --no-daemon :cylnetworking:testDebugUnitTest \
+          # The runtime classpaths of the tests load here: a test that fails is not run again (only a download problem is).
+          (cd android && ../scripts/verify-android/load-dependencies.sh -- gradle --no-daemon :cylnetworking:testDebugUnitTest \
             :cyllocalproxy:testDebugUnitTest :cyllocalproxy:assembleRelease :cyllocalproxy:lintRelease)
+          export CYL_HOST_CURL_DIR="$RUNNER_TEMP/curl" PATH="$RUNNER_TEMP/curl/prefix/bin:$PATH" LD_LIBRARY_PATH="$RUNNER_TEMP/curl/prefix/lib"
           scripts/verify-android/curl-host.sh
       - name: Load the libraries of the emulator tests (on master, fills the Gradle cache for pull requests)
         if: github.event_name == 'push'
@@ -147,6 +187,12 @@ jobs:
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           scripts/verify-android/load-dependencies.sh
+      - name: Load the libraries of the packages job (on master, fills the Gradle cache for pull requests)
+        if: github.event_name == 'push'
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          cd android
+          ../scripts/verify-android/load-dependencies.sh -- gradle --no-daemon $PUBLISH_ENGINES
       - name: Number of tests per module
         run: |
           for dir in android/*/build/test-results; do

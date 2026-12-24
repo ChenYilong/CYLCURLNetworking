@@ -1,0 +1,144 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.chenyilong",
+    "module": "cyl-curl-networking-engine-cronet",
+    "version": "1.101.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "io.github.chenyilong",
+          "module": "cyl-curl-networking",
+          "version": {
+            "requires": "1.101.2"
+          }
+        },
+        {
+          "group": "io.github.chenyilong",
+          "module": "cyl-curl-networking-cronet",
+          "version": {
+            "requires": "1.101.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyl-curl-networking-engine-cronet-1.101.2.aar",
+          "url": "cyl-curl-networking-engine-cronet-1.101.2.aar",
+          "size": 10341,
+          "sha512": "3d9758debac31da00bca45c084eb20d092b35f03f2c2bcb060daa28810029e184a0346393c93a7b9cfad73b0e72dc8b2e6040ecdcc2bfda57d742ae3c0e6a902",
+          "sha256": "879340523d797f088f269a27bb6498a0c573e37bb656f1d520a3f971e0e7aa52",
+          "sha1": "4f671fc86c4dee936fb49f25efd71f81a3416ae7",
+          "md5": "3cdf569f82d98ad58d12c08341270441"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "io.github.chenyilong",
+          "module": "cyl-curl-networking",
+          "version": {
+            "requires": "1.101.2"
+          }
+        },
+        {
+          "group": "io.github.chenyilong",
+          "module": "cyl-curl-networking-cronet",
+          "version": {
+            "requires": "1.101.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cyl-curl-networking-engine-cronet-1.101.2.aar",
+          "url": "cyl-curl-networking-engine-cronet-1.101.2.aar",
+          "size": 10341,
+          "sha512": "3d9758debac31da00bca45c084eb20d092b35f03f2c2bcb060daa28810029e184a0346393c93a7b9cfad73b0e72dc8b2e6040ecdcc2bfda57d742ae3c0e6a902",
+          "sha256": "879340523d797f088f269a27bb6498a0c573e37bb656f1d520a3f971e0e7aa52",
+          "sha1": "4f671fc86c4dee936fb49f25efd71f81a3416ae7",
+          "md5": "3cdf569f82d98ad58d12c08341270441"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyl-curl-networking-engine-cronet-1.101.2-sources.jar",
+          "url": "cyl-curl-networking-engine-cronet-1.101.2-sources.jar",
+          "size": 2856,
+          "sha512": "fee8e64a55ec74182be227392c3942cca94b029e969b1875de6486f7165ea7defb0cff193d7d155c41636859353c6a25db3b5178fa1375838decb2fabd418efe",
+          "sha256": "644f89916a4462bbe99e785396905d4032a7a61529bab440798de9e51629055f",
+          "sha1": "19f0831a6ab62beab2d6a76c4523d7af3b41cf28",
+          "md5": "6ba569b2f1f5398043844cf9f5d5ff37"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cyl-curl-networking-engine-cronet-1.101.2-javadoc.jar",
+          "url": "cyl-curl-networking-engine-cronet-1.101.2-javadoc.jar",
+          "size": 262807,
+          "sha512": "f0041a02ede179e6c1ae2655a0de4d4d887c63e0e50ee1be8f308a18f1c0299bf5cbea86f9cf9513c8eed3ccf0f067cb7fa1d2b495dd54da26ec7c4ea518d91b",
+          "sha256": "4178def60237073509e816034e9b4f68fe0fecebd56caabd23ffcc0fb290f917",
+          "sha1": "ea8ef790e1502cc6701a3891cd86db92a8143a9b",
+          "md5": "dacaa2fb056dc0a4235b7bac53da8ced"
+        }
+      ]
+    }
+  ]
+}

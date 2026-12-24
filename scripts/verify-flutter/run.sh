@@ -4,7 +4,7 @@
 # The second argument is the CYLCURLNetworking package trait under test (default libcurl); run both. The test runs the
 # Cronet plugin and then every case of CylHttpClient (verify_test.dart). The channel is switched on the way the README
 # of the plugin says: the environment variable CYL_NETWORKING_ENGINES, which this script sets to the trait.
-# MODE=restart instead runs the hot restart check: restart.py starts restart_main.dart with `flutter run --machine`, restarts
+# MODE=restart instead runs the hot restart check: restart.sh starts restart_main.dart with `flutter run --machine` (restart.py talks to it), restarts
 # the app fully while a request is in flight, and the second start must be able to use new clients.
 # CYL_VERIFY_PORT changes the port of the local server (default 18443). ENGINES=0 leaves it unset, so the cases fail with `unsupported` (only for a look at that failure).
 set -euo pipefail
@@ -32,8 +32,7 @@ fi
 # The working copy instead of the Git branch: a path in place of the pinned revision or version.
 # So this run never resolves the pin as written: scripts/verify-bridges/pin.sh does that, once per engine.
 manifest="$plugin/ios/cyl_curl_networking/Package.swift"
-sed -i '' -e "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", revision: \"[0-9a-f]*\",|.package(name: \"CYLCURLNetworking\", path: \"$repo\",|" \
-  -e "s|\.package(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", exact: \"[0-9.]*\")|.package(name: \"CYLCURLNetworking\", path: \"$repo\")|" "$manifest"
+sed -i '' -E "s#\.package\(url: \"https://github.com/ChenYilong/CYLCURLNetworking.git\", (revision|exact): \"[0-9a-f.]*\"#.package(name: \"CYLCURLNetworking\", path: \"$repo\"#" "$manifest"
 [[ $(grep -c "path: \"$repo\"" "$manifest") == 2 ]] || { echo "the package URL was not replaced"; exit 1; }
 
 cd "$work"
@@ -61,7 +60,7 @@ trap 'kill $server' EXIT
 status=0
 if [[ "$mode" == restart ]]; then
   cp "$here/restart_main.dart" app/lib/main.dart
-  (cd app && python3 -I "$here/restart.py" "$flutter" "$udid" "$work/server.log" "$engine" "$port") > "$work/restart.log" 2>&1 || status=$?
+  (cd app && "$here/restart.sh" "$flutter" "$udid" "$work/server.log" "$engine" "$port") > "$work/restart.log" 2>&1 || status=$?
   tail -15 "$work/restart.log"
   sleep 6   # the slow request ends 5 s after it started
   echo "--- server log"

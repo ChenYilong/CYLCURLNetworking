@@ -14,6 +14,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 flutter=${FLUTTER:-flutter}
 python=${PYTHON:-python3}
 metro_port=${METRO_PORT:-8081}
+# The engines of this version: the released ones in Binaries/android/maven, built first when they are not there.
+version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$here/../../packages/react-native/package.json")
 # A Windows path for the Java tools on Git Bash, the path itself elsewhere.
 native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 mkdir -p "$work"
@@ -39,7 +41,7 @@ case $step in
     (cd "$here/../.." && tar --exclude=build --exclude=.gradle -cf - android Binaries third-party-licenses) | (cd "$work/repo" && tar -xf -)
     (cd "$work" && "$flutter" create --platforms android --org com.chenyilong --project-name cylverify flutterapp > flutter-create.log)
     sed -i "s|^dependencies:|dependencies:\n  cyl_curl_networking:\n    path: ../repo/packages/flutter/cyl_cronet|" "$app/pubspec.yaml"
-    printf '\ncylEnginesVersion=0.3.0\ncylCronetMavenUrl=%s\n' "$maven" >> "$app/android/gradle.properties"
+    printf '\ncylEnginesVersion=%s\ncylCronetMavenUrl=%s\n' "$version" "$maven" >> "$app/android/gradle.properties"
     sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"|' \
       "$app/android/app/src/main/AndroidManifest.xml"
     (cd "$app" && "$flutter" pub get > ../pub.log)
@@ -49,7 +51,7 @@ case $step in
     (cd "$work/repo/packages/react-native" && npm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log" 2>&1)
     (cd "$rn" && npm install --ignore-scripts > ../npm.log 2>&1 &&
       npm install --ignore-scripts ../cyl-curl-networking-react-native-*.tgz >> ../npm.log 2>&1)
-    printf '\ncylEnginesVersion=0.3.0\ncylCronetMavenUrl=%s\n' "$maven" >> "$rn/android/gradle.properties"
+    printf '\ncylEnginesVersion=%s\ncylCronetMavenUrl=%s\n' "$version" "$maven" >> "$rn/android/gradle.properties"
     sed -i 's|<application|<application android:usesCleartextTraffic="true"|; s|android:usesCleartextTraffic="${usesCleartextTraffic}"||' \
       "$rn/android/app/src/main/AndroidManifest.xml"
     sync_sources
@@ -57,7 +59,8 @@ case $step in
   sync) sync_sources ;;
   build)
     : "${GRADLE:?}"
-    if [ ! -d "$work/repo/Binaries/android/maven/io/github/chenyilong/cyl-curl-networking-engine-curl/0.3.0" ]; then
+    sed -i "s|^cylEnginesVersion=.*|cylEnginesVersion=$version|" "$rn/android/gradle.properties" "$app/android/gradle.properties"
+    if [ ! -d "$work/repo/Binaries/android/maven/io/github/chenyilong/cyl-curl-networking-engine-curl/$version" ]; then
       (cd "$work/repo/android" && "$GRADLE" --no-daemon -q \
         :cylnetworking:publishAllPublicationsToRepoRepository \
         :cylnetworking-curl:publishAllPublicationsToRepoRepository \

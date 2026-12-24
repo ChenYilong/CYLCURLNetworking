@@ -276,6 +276,12 @@ extension CachedURLResponse {
             updatedHeaders[key] = value
         }
 
+        // The age counts from the answer that was just confirmed, not from the stored one.
+        for existing in updatedHeaders.keys where existing.caseInsensitiveCompare("Age") == .orderedSame {
+            updatedHeaders.removeValue(forKey: existing)
+        }
+        updatedHeaders["Age"] = newHeaders["age"]
+
         // HTTP 版本和状态码应来自原始缓存的响应
         let httpVersion = userInfo?[kCYLUserInfoKeyOriginalHTTPVersion] as? String ?? "HTTP/1.1"
         var statusCode = (userInfo?[kCYLUserInfoKeyOriginalStatusCode] as? NSNumber)?.intValue ?? 0

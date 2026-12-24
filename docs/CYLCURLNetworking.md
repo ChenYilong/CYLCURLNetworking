@@ -9,7 +9,7 @@ The repository root once had an unrelated Objective-C directory of the same name
 ## 接入 / Install
 
 ```swift
-.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", branch: "master")
+.package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", from: "1.101.2")
 // target dependency
 .product(name: "CYLCURLNetworking", package: "CYLCURLNetworking")
 ```

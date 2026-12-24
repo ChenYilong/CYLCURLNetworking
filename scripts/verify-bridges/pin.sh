@@ -1,10 +1,11 @@
 #!/bin/bash
 # Resolves the iOS manifests of the React Native module and the Flutter plugin from GitHub with the pin as written, once
 # per engine (CYL_NETWORKING_ENGINES=libcurl and =cronet), in a fresh SwiftPM cache and scratch folder. It fails when the
-# pinned commit is not on GitHub or has no `CYLBridgeClient` product, which neither verify-react-native nor verify-flutter
+# pin (a commit, or the exact version of a release) is not on GitHub or has no `CYLBridgeClient` product, which neither verify-react-native nor verify-flutter
 # can see: they replace the pin with the working copy. No simulator, no Xcode build; needs git access to GitHub.
-# Usage: scripts/verify-bridges/pin.sh [libcurl|cronet]   (default: both). Env CYL_PIN=<commit> tries another commit
-# instead of the one in the manifests, to see the check fail (the manifests stay as they are).
+# Usage: scripts/verify-bridges/pin.sh [libcurl|cronet]   (default: both). Env CYL_PIN=<commit> uses that commit
+# in place of the exact version or revision in the manifests: before the tag of a release exists, give the pushed commit; or give a
+# wrong one to see the check fail (the manifests in the working copy stay as they are).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -50,10 +51,11 @@ check() {
     sed -i '' "s|\\(.package(name: \"${dependency%%=*}\", path: \\)\"[^\"]*\"|\\1\"$work/stubs/${dependency##*=}\"|" "$manifest"
     grep -q "$work/stubs/${dependency##*=}" "$manifest" || { echo "$name: the path of ${dependency%%=*} was not replaced"; return 1; }
   done
-  pin=$(sed -n 's/.*revision: "\([0-9a-f]*\)".*/\1/p' "$manifest")
-  [[ -n "$pin" ]] || { echo "$name: no pinned revision in the manifest"; return 1; }
+  # The manifests hold `exact: "<version>"` in a release and `revision: "<commit>"` between releases.
+  pin=$(sed -n -E 's/.*(revision|exact): "([0-9a-f.]+)".*/\2/p' "$manifest" | head -n 1)
+  [[ -n "$pin" ]] || { echo "$name: no pinned revision or version in the manifest"; return 1; }
   if [[ -n "${CYL_PIN:-}" ]]; then
-    sed -i '' "s|revision: \"$pin\"|revision: \"$CYL_PIN\"|" "$manifest"
+    sed -i '' -E "s/(revision|exact): \"[0-9a-f.]+\"/revision: \"$CYL_PIN\"/" "$manifest"
     pin=$CYL_PIN
   fi
   echo "== $name, CYL_NETWORKING_ENGINES=$trait, pin $pin"
