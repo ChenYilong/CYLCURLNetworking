@@ -4,13 +4,17 @@ On the HTTP port `/conn` answers with the client's port (one per connection), `/
 with the Accept-Encoding header, `/stall` sends headers and 1 KB of a longer body and then
 nothing, and every other request gets no answer. With a certificate and key as further arguments, <port + 2> is TLS:
 the first connection answers its first request and is closed at its second; later ones handshake 1.5 s late and
-answer "replaced" if that second request had arrived. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
+answer "replaced" if that second request had arrived. A path starting with `/probe` gets another answer:
+`probe:retried:<body length>:<SHA-256 of the body>` when the same request head had been dropped before (so it is the
+request sent again on a new connection), `probe:fresh:...` when not; a `/probe-late` request that is dropped is held for
+65 s first (longer than the 60 s of a DNS entry), so the retry on a new connection comes late. <port + 3> and <port + 4> are HTTP/2 over TLS: each connection
 answers its first request; to every further one <port + 3> and <port + 5> say nothing and <port + 4> resets the stream.
 <port + 6> is HTTP/2 too and answers the first request with GOAWAY (INTERNAL_ERROR). On the HTTP port `/login`
 redirects to `/auth` on the same origin, which answers with the Authorization header; `/login-away` redirects to it on
 another origin (localhost), `/login-other` to it with the login x:y. `/gzip-cut` sends a gzip body without its trailer.
 """
 import gzip
+import hashlib
 import socket
 import ssl
 import sys
@@ -78,15 +82,47 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def read_request(connection):
+    """The request head, and the bytes of the body that came with it."""
     data = b""
     while b"\r\n\r\n" not in data:
         chunk = connection.recv(4096)
         if not chunk:
             raise OSError("closed")
         data += chunk
+    head, _, rest = data.partition(b"\r\n\r\n")
+    return head, rest
+
+
+def read_body(connection, head, rest):
+    """The body announced by Content-Length; None for a chunked one, which is not read (the answer says so)."""
+    lowered = head.lower()
+    if b"transfer-encoding: chunked" in lowered:
+        return None
+    if b"content-length:" not in lowered:
+        return b""
+    size = int(lowered.split(b"content-length:")[1].split(b"\r\n")[0])
+    while len(rest) < size:
+        chunk = connection.recv(65536)
+        if not chunk:
+            raise OSError("closed")
+        rest += chunk
+    return rest[:size]
 
 
 second_request = threading.Event()
+dropped_heads = set()  # SHA-256 of the head of every request that was dropped at a connection's second request
+LATE_SECONDS = 65
+
+
+def probe_answer(head, body):
+    """`probe:retried|fresh:<length>:<SHA-256>`: was a request with this head dropped before?"""
+    retried = hashlib.sha256(head).digest() in dropped_heads
+    digest = "chunked" if body is None else "%d:%s" % (len(body), hashlib.sha256(body).hexdigest())
+    return ("probe:%s:%s" % ("retried" if retried else "fresh", digest)).encode()
+
+
+def path_of(head):
+    return head.split(b" ")[1]
 
 
 def serve_dying(connection, number, context):
@@ -95,11 +131,17 @@ def serve_dying(connection, number, context):
         if number:
             time.sleep(1.5)  # longer than the client's read timeout
         with context.wrap_socket(connection, server_side=True) as secure:
-            read_request(secure)
-            body = b"replaced" if number and second_request.is_set() else b"ok"
+            head, rest = read_request(secure)
+            if path_of(head).startswith(b"/probe"):
+                body = probe_answer(head, read_body(secure, head, rest))
+            else:
+                body = b"replaced" if number and second_request.is_set() else b"ok"
             secure.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
-            read_request(secure)  # a second request on it: close without an answer
+            head, _ = read_request(secure)  # a second request on it: close without an answer
+            dropped_heads.add(hashlib.sha256(head).digest())
             second_request.set()
+            if path_of(head).startswith(b"/probe-late"):
+                time.sleep(LATE_SECONDS)
     except OSError:
         connection.close()
 
