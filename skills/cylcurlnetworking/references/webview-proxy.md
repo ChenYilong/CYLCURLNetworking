@@ -29,7 +29,7 @@ proxy.portDidChange = { _ in
 - iOS may tear the listener down in the background. The proxy rebuilds it when the app returns to the foreground, on the same port when possible, and calls `portDidChange` when the port changed.
 - `connectionLogger` reports the address used, or the error, for each connection.
 - The resolver runs on the proxy's single serial queue for every new connection, so a slow lookup delays all new connections. Mapped values that are not IP literals are dropped.
-- Other API: `setHostAddresses([host: [ip]])` (several addresses, tried in order), `fallbackToSystemDNS` (default true), `connectTimeout` (10 s per address), `start(preferredPort:completion:)` (a taken port falls back to a free one), `port` (0 when stopped), `remove(from:)`.
+- Other API: `setHostAddresses([host: [ip]])` (several addresses, tried in order), `fallbackToSystemDNS` (default true), `connectTimeout` (10 s per address), `start(preferredPort:completion:)` (a taken port falls back to a free one; after release 1.101.2 a start right after `stop()` waits up to 1 s for the old port, and a `stop()` before the port is reported ends the start with `(0, NWError.posix(.ECANCELED))`), `port` (0 when stopped), `remove(from:)`.
 - `apply(to:)` does nothing while the port is 0, so call it after `start` has reported a port. `stop()` closes the listener only: it does not clear any data store, so call `remove(from:)` first, or the web views keep pointing at a dead port. `apply`/`remove` are available on iOS 17 and macOS 14.
 
 ## Android (`io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`)
