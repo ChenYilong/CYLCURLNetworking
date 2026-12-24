@@ -85,6 +85,13 @@ final class CYLCronetVerifyTests: XCTestCase {
         wait(for: [many], timeout: 60)
     }
 
+    /// The two WebKit cases do not run on iOS 26 simulators (see `testProxyWithWKWebView`); they run on 17, 18 and 27.
+    private func skipOniOS26() throws {
+        // iOS 26.x only: from 26 up and below 27.
+        guard #available(iOS 26, *) else { return }
+        if #unavailable(iOS 27) { throw XCTSkip("not run on iOS 26 simulators, see testProxyWithWKWebView") }
+    }
+
     private func startProxy() -> UInt16 {
         let started = expectation(description: "proxy")
         var port: UInt16 = 0
@@ -105,7 +112,7 @@ final class CYLCronetVerifyTests: XCTestCase {
     /// WebKit is the problem, not `CYLLocalProxy`. [CN] 代理用例的对照：完全不用代理加载页面。
     @MainActor
     func testWKWebViewWithoutProxy() throws {
-        if #unavailable(iOS 27) { throw XCTSkip("WebKit does not finish even a local page on some iOS 26 simulators, see testProxyWithWKWebView") }
+        try skipOniOS26()
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         let html = Loaded(expectation(description: "html"))
         webView.navigationDelegate = html
@@ -125,10 +132,17 @@ final class CYLCronetVerifyTests: XCTestCase {
     @MainActor
     @available(iOS 17.0, *) // `CYLLocalProxy.apply(to:)`
     func testProxyWithWKWebView() throws {
-        // [EN] Open finding (2026-12-22): on the iOS 26.1 and 26.5 simulators the page through the proxy never commits and
-        // the server logs "certificate unknown"; on 27.2 it passes, and a direct load passes everywhere. Real devices
-        // are untested. [CN] 未解决：iOS 26.x 模拟器上经代理的页面不会提交，服务器记录 "certificate unknown"；27.2 通过。
-        if #unavailable(iOS 27) { throw XCTSkip("known failure on iOS 26 simulators, see the comment") }
+        // [EN] Not run on iOS 26 (simulators 26.1 and 26.5): there the page sometimes commits and never finishes, with and
+        // without the proxy, and the server logs "certificate unknown". On 2026-12-24 an iOS 26.5 simulator passed this
+        // test and the direct one in 10 of 10 repeated runs and in a full run.sh, and failed both in two earlier runs
+        // under a machine load above 400, so the cause is WebKit or the simulator, not `CYLLocalProxy`: a plain Python
+        // CONNECT proxy, `URLSession` through the proxy, and `example.com` through the proxy all passed on 26.5. It passes
+        // on iOS 17.5 and 27.2. No real iPhone was tested. The public-host case below runs on iOS 26.
+        // [CN] iOS 26（模拟器 26.1、26.5）不运行：页面有时 commit 后不会 finish，有无代理都一样，服务器记录 "certificate
+        // unknown"。2026-12-24 的 iOS 26.5 模拟器上，本用例与直连用例重复 10 次、完整 run.sh 都通过，更早两次在机器负载
+        // 400 以上时两个都失败，所以原因在 WebKit 或模拟器，不在 `CYLLocalProxy`：Python CONNECT 代理、经代理的
+        // `URLSession`、经代理的 `example.com` 在 26.5 都通过。iOS 17.5 与 27.2 通过。没有在真机上测试。iOS 26 运行下面的公网用例。
+        try skipOniOS26()
         _ = startProxy()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -142,21 +156,43 @@ final class CYLCronetVerifyTests: XCTestCase {
         XCTAssertNil(delegate.error)
     }
 
+    /// [EN] A public HTTPS host with a normal certificate through `CYLLocalProxy`; runs on iOS 26 too. Needs the internet
+    /// and `CYL_TEST_LIVE=1` (`TEST_RUNNER_CYL_TEST_LIVE=1` with xcodebuild). [CN] 公网 HTTPS 主机（正常证书）经 `CYLLocalProxy`，iOS 26 也运行。
+    @MainActor
+    @available(iOS 17.0, *)
+    func testProxyWithWKWebViewPublicHost() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CYL_TEST_LIVE"] == "1", "needs a public HTTPS host: CYL_TEST_LIVE=1")
+        _ = startProxy()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        CYLLocalProxy.shared.apply(to: configuration.websiteDataStore)
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let delegate = Loaded(expectation(description: "page"), allowed: "example.com")
+        webView.navigationDelegate = delegate
+        webView.load(URLRequest(url: URL(string: "https://example.com/")!))
+        wait(for: [delegate.done], timeout: 60)
+        print("CYLVERIFY webview-proxy-public events=\(delegate.events)")
+        XCTAssertNil(delegate.error)
+        XCTAssertTrue(delegate.events.contains("finish"))
+    }
+
     private final class Loaded: NSObject, WKNavigationDelegate {
         let done: XCTestExpectation
         var error: Error?
         var events: [String] = []
         private let direct: Bool
-        init(_ done: XCTestExpectation, direct: Bool = false) {
+        private let allowed: String
+        init(_ done: XCTestExpectation, direct: Bool = false, allowed: String = "proxy.cyl.test") {
             self.done = done
             self.direct = direct
+            self.allowed = allowed
         }
         /// Only the test page may load.
         func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             let host = action.request.url?.host
             events.append("policy \(host ?? "-")")
-            decisionHandler(host == "proxy.cyl.test" || (direct && host == "localhost") || host == nil ? .allow : .cancel)
+            decisionHandler(host == allowed || (direct && host == "localhost") || host == nil ? .allow : .cancel)
         }
         func webView(_: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                      completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
