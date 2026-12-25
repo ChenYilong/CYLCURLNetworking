@@ -75,6 +75,11 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
   tell. `response.message` is the status line's reason phrase, empty over HTTP/2 and HTTP/3.
   [CN] `response.protocol` 为 `http/1.0`、`http/1.1`、`h2`、`h3`（libcurl 需开启 `http3`），引擎无法判断时为空。
   `response.message` 是状态行的原因短语，HTTP/2 与 HTTP/3 下为空。
+- [EN] libcurl: `http3 = true` races QUIC against TCP. Where the host has an IPv6 address that the network cannot reach,
+  the request can end up on HTTP/2: on an x86_64 emulator libcurl 8.24.0 did so for a dual-stack public host and used
+  HTTP/3 once the host was mapped to its IPv4 address (`hostMappings`).
+  [CN] libcurl：`http3 = true` 时 QUIC 与 TCP 竞速：若主机的 IPv6 地址在当前网络不可达，请求可能落到 HTTP/2；在 x86_64
+  模拟器上 libcurl 8.24.0 对一个双栈公网主机即如此，映射到其 IPv4 地址（`hostMappings`）后使用 HTTP/3。
 - [EN] libcurl: Cancel and `callTimeout` take effect within about a second at any stage, DNS, connect and TLS handshake
   included: each transfer is driven by its own `curl_multi` loop, which `cancel` wakes.
   A request still queued for a thread is taken out of the queue at once. A DNS lookup that hangs is left behind in its
