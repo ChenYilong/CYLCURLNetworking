@@ -132,7 +132,7 @@ cronet.newCall(request).enqueue(object : CYLCallback {
 [EN] `Binaries/android/libcurl/<ABI>/libcylcurl.so` and its headers are built from source by
 `scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, only the `http` and `https`
 protocols, no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
-so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, its ISC-licensed `inet_pton` / `inet_ntop`, nghttp2 and its `sfparse`, nghttp3, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
+so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, its ISC-licensed `inet_pton` / `inet_ntop`, nghttp2, nghttp3, the `sfparse` both of them build, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
 Versions: curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3 1.20.0, ngtcp2 1.27.0. OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in 3.5.11, which had no tag on 2026-12-24.
 [CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。协议只有 `http` 与 `https`。OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。
 

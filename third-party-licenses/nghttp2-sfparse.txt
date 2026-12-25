@@ -1,4 +1,4 @@
-sfparse.c in nghttp2's lib, built into libnghttp2, is under this license.
+sfparse.c in nghttp2's lib and in nghttp3's lib/sfparse, built into libnghttp2 and libnghttp3, is under this license.
 
 Copyright (c) 2023 sfparse contributors
 Copyright (c) 2019 nghttp3 contributors
