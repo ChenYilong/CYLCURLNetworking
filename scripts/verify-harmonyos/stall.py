@@ -135,12 +135,22 @@ def read_body(connection, head, rest):
     if b"content-length:" not in lowered:
         return b""
     size = int(lowered.split(b"content-length:")[1].split(b"\r\n")[0])
-    while len(rest) < size:
-        chunk = connection.recv(65536)
-        if not chunk:
-            raise OSError("closed")
-        rest += chunk
-    return rest[:size]
+    # A bytearray grows in place. `bytes += chunk` copied all of it for every TLS record (16 KB): about 500 MB of copying
+    # for one 4 MB upload, which took a second on a starved machine instead of milliseconds.
+    body = bytearray(rest)
+    began = time.monotonic()
+    try:
+        while len(body) < size:
+            chunk = connection.recv(65536)
+            if not chunk:
+                raise OSError("closed")
+            body += chunk
+    finally:
+        # Says where the time of a slow test went: with this line the request reached the server, without it it did not.
+        if time.monotonic() - began > 5:
+            print("stall.py: %s: %d of %d body bytes after %.1f s" % (path_of(head).decode("latin-1"), len(body), size,
+                  time.monotonic() - began), file=sys.stderr, flush=True)
+    return bytes(body[:size])
 
 
 second_request = threading.Event()

@@ -722,3 +722,12 @@
 - Open SonarCloud findings stay open and are not marked as accepted. / 未解决的 SonarCloud 问题保持打开，不标记为接受。
 - The ten names of the public Swift API stay; old branches stay; the wish "Windows / other" is dropped; the engine switch of `CYLWebViewController` is already done: its master uses the product `CYLNetworkEngine` (libcurl, the default trait) since [CYLWebViewController#67](https://github.com/ChenYilong/CYLWebViewController/pull/67), merged on 2026-12-21; no real devices for now. / 十个公开 Swift API 名称保留；旧分支保留；放弃 “Windows / other”；`CYLWebViewController` 的引擎开关已完成：其 master 自 2026-12-21 合并上述 #67 起使用 `CYLNetworkEngine`（libcurl，默认 trait）；暂不用真机。
 - **Status / 状态:** not scored (the owner scores).
+
+
+## DONE (2026-12-25): CI-IOS-CUT, upload 30 of the cut-upload test got no answer within 60 s (Orca task `task_fd1e042b2a3a`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (PR 33); job `ios` of run 51739158066 on ca27b7d; `ios/` unchanged since a green run.
+- **Cause / 原因:** not reproduced as a 60 s stall. The test server copied the whole body for every 16 KB record (`bytes +=`), about 500 MB per 4 MB upload: 24 ms here, 973 ms at background priority. With a server that reads slowly on purpose, 80 uploads of about 11 s each never made it wait 0.5 s for bytes, so no stall of the library's resend was seen. That this copying made upload 30 exceed 60 s on the runner is a likely explanation, not a proven one. / 未能复现 60 秒停滞。测试服务器每收 16 KB 就复制整个请求体；故意慢读时库没有停顿。该复制是超时的可能原因，但未被证明。
+- **Change / 改动:** `verify-harmonyos/stall.py` reads the body into a `bytearray` and prints a line for a body that takes over 5 s. No timeout raised, no test changed. / 改用 `bytearray`，超过 5 秒时打印一行；未放宽超时，未改测试。
+- **Checks / 检查:** `verify-ios/unit.sh`: 194 run, 193 passed, 1 skipped, 0 failed; the test took 0.8 s.
+- **Status / 状态:** not scored (the owner scores).
