@@ -13,7 +13,7 @@ dependencies:
       ref: 1.101.2
 ```
 
-This is the GitHub release 1.101.2 (a git dependency on its tag). npm, pub.dev and Maven Central can be behind the GitHub release: pub.dev has only 0.3.0, so do not write `^1.101.2`; check the registries before using a registry form.
+This is the GitHub release 1.101.2 (a git dependency on its tag). npm, pub.dev and Maven Central serve 1.101.2 too since 2026-12-25; a later release can reach GitHub first, so check the registry before using a registry form.
 
 - Android: `minSdk` 24. The plugin adds the CYLCURLNetworking Maven repository to every Gradle project itself (override with `-PcylCronetMavenUrl=...`). If the app's `settings.gradle(.kts)` uses `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, add the repository from [android.md](android.md) to the app's settings and, with the user's agreement, switch to `PREFER_SETTINGS`. No permissions to add.
 - SDK: Dart `^3.13.0`, Flutter `>=3.3.0` (`pubspec.yaml`). The plugin pins the same version (1.101.2) of the Android library and of the `CYLCronet` product in this repository's Swift package.

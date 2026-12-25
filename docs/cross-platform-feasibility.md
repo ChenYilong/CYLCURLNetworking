@@ -79,7 +79,7 @@ dependencies:
 
 插件的 Android 构建会自动把上面的 Maven 地址加进 App 的仓库列表（仓库内用相对路径，`-PcylCronetMavenUrl=` 可覆盖）。iOS 侧通过 Flutter 的 SPM 集成依赖本仓库的 `CYLCronet`，需要 `flutter config --enable-swift-package-manager`。
 
-**React Native**：安装发布版附带的包（npm 不能安装 git 仓库的子目录；npm 仓库可能落后于 GitHub 发布，目前只有 0.3.0）：`npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-react-native-1.101.2.tgz`。Android 和 iOS 都自动链接；iOS 走 Swift Package Manager（[Usage-ReactNative.md](Usage-ReactNative.md)）。
+**React Native**：安装发布版附带的包（npm 不能安装 git 仓库的子目录；npm 仓库自 2026-12-25 起也提供 1.101.2）：`npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-react-native-1.101.2.tgz`。Android 和 iOS 都自动链接；iOS 走 Swift Package Manager（[Usage-ReactNative.md](Usage-ReactNative.md)）。
 
 **小程序**：`npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-miniprogram-1.101.2.tgz`，在开发者工具里"构建 npm"。
 
