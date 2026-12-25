@@ -164,9 +164,12 @@ have not been run against released files.
 and the headers from the same curl and libraries as Android (curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3 1.20.0, ngtcp2 1.27.0; only `http` and `https`), with the OpenHarmony NDK (zlib from its sysroot).
 OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in 3.5.11, which had no tag on 2026-12-24.
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
-committed binaries were built on Windows from a clean work dir (2026-12-24), with no local path recorded; licence texts are in
-`Binaries/harmonyos/libcurl/licenses`. The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` was not run.
-[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-24），不含本机路径；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 未运行。
+committed binaries were built on Windows from a clean work dir (2026-12-25), with no local path recorded; licence texts are in
+`Binaries/harmonyos/libcurl/licenses` and, for the HAR, `packages/harmonyos/cyl_curl/third-party-licenses` (nghttp3 and ngtcp2,
+both MIT, are linked in for HTTP/3). The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` is built, not run.
+Build command: `OHOS_NDK_HOME=<DevEco>/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh <work dir>`.
+[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-25），不含本机路径；HTTP/3 链入了 nghttp3 与 ngtcp2（均为 MIT），其许可证随 HAR 发布；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 已构建，未运行。
+构建命令：`OHOS_NDK_HOME=<DevEco>/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh <工作目录>`。
 
 ### Building on Windows / 在 Windows 上构建
 
@@ -232,4 +235,7 @@ Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
   waiting for it, and a later request succeeds. It runs the bridge's C++ on Node.js, not on HarmonyOS. Passed in CI run 51721824238.
   / 主机上的卡住 DNS 查询（Linux、libcurl 8.20 及以上）：查询仍卡住时，取消与连接超时能结束请求，关闭 handle 不等待该查询，之后的请求成功。
   运行的是桥接层 C++ 加 Node.js，不是 HarmonyOS。已在 CI 运行 51721824238 中通过。
+- [x] With the libraries that have HTTP/3 (2026-12-25, x86_64 emulator, `CYL_TEST_LIVE=1 CYL_TEST_SLOW=1`): RCP 28, libcurl 47,
+  no failures, including HTTP/3 to a public host mapped to its IPv4 address.
+  / 带 HTTP/3 的库（2026-12-25，x86_64 模拟器）：RCP 28、libcurl 47 项全部通过，含映射到 IPv4 地址的公网主机 HTTP/3 用例。
 - [ ] A real device (arm64-v8a). / 真机。

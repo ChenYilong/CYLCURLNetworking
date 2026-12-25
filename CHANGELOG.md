@@ -6,10 +6,8 @@
   **[CN]** Android、鸿蒙 libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体还有 64 KiB 以上没有发出。
 - **[EN]** HarmonyOS libcurl: a request no longer holds a thread of the shared async-work pool; slow requests no longer delay other async work of the app. At most 64 run at once; the others wait and can be cancelled at once.
   **[CN]** 鸿蒙 libcurl：请求不再占用共享异步线程池的线程，慢请求不再拖慢应用的其他异步任务。最多同时执行 64 个，其余排队，排队中可立即取消。
-- **[EN]** HarmonyOS libcurl: opt-in HTTP/3 (`new CylCurlEngine({ http3: true })`, falls back to HTTP/2), with ngtcp2 and nghttp3 on OpenSSL 3.5.
-  **[CN]** 鸿蒙 libcurl：可选的 HTTP/3（`new CylCurlEngine({ http3: true })`，失败回退 HTTP/2），基于 OpenSSL 3.5 的 ngtcp2 与 nghttp3。
-- **[EN]** HarmonyOS libcurl: a request no longer holds a thread of the shared async-work pool; slow requests no longer delay other async work of the app.
-  **[CN]** 鸿蒙 libcurl：请求不再占用共享异步线程池的线程，慢请求不再拖慢应用的其他异步任务。
+- **[EN]** HarmonyOS libcurl: opt-in HTTP/3 (`new CylCurlEngine({ http3: true })`, falls back to HTTP/2; HTTP/2 stays the default), with ngtcp2 and nghttp3 on OpenSSL 3.5. `libcylcurl.so` grows by about 0.6 MB per ABI. Tested on an x86_64 emulator only; `arm64-v8a` is built, not run.
+  **[CN]** 鸿蒙 libcurl：可选的 HTTP/3（`new CylCurlEngine({ http3: true })`，失败回退 HTTP/2；默认仍是 HTTP/2），基于 OpenSSL 3.5 的 ngtcp2 与 nghttp3。每个 ABI 的 `libcylcurl.so` 约增大 0.6 MB。仅在 x86_64 模拟器上测试；`arm64-v8a` 已构建，未运行。
 - **[EN]** iOS `CYLLocalProxy`: `start(preferredPort:)` right after `stop()` keeps the port: the new listener starts once the old one has released it (at most 1 s later). The restarts after a listener failure and on return to the foreground wait the same way. `stop()` now ends a start that has not reported its port yet with `completion(0, NWError.posix(.ECANCELED))` (before, that completion could be left uncalled), and a second `start` made meanwhile gets the first one's result.
   **[CN]** iOS `CYLLocalProxy`：`stop()` 后立即 `start(preferredPort:)` 能保持端口：新监听在旧监听释放端口后才启动（最多等 1 秒）。监听失效后以及回到前台时的重建同样等待。`stop()` 现在会让尚未报告端口的启动以 `completion(0, NWError.posix(.ECANCELED))` 结束（此前该回调可能一直不被调用）；期间的第二次 `start` 得到第一次的结果。
 - **[EN]** Android `CYLLocalProxy`: `stop()` waits (up to 1 s) for the port to be released, so `start(port)` right after it gets the same port. Before, the port could still be taken by the accept thread and another one was chosen.
