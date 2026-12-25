@@ -21,8 +21,8 @@ The version must be at least `s.version` of `CYLTabBarController.podspec` on tha
 代码库、镜像库、两处的 skills 与 `.claude-plugin/plugin.json` 使用同一个版本号，只由 `run.sh prepare` 写入；镜像标签必须与之相同。
 The code repository, the mirror, the skills in both and `.claude-plugin/plugin.json` share one version, written only by `run.sh prepare`; a mirror tag must equal it.
 
-标签不能移动：出错就发下一个版本。pub.dev 与 Swift 镜像库已有 1.101.2（2026-12-25），npm 与 Maven Central 目前仍提供 0.3.0；ohpm 尚未发布。1.101.2 先发 GitHub 发布，其余等负责人通知。
-A tag never moves; release a newer version instead. pub.dev and the Swift mirror have 1.101.2 (2026-12-25), npm and Maven Central still serve 0.3.0; ohpm has nothing yet. 1.101.2 goes to the GitHub release first, the rest when the owner says.
+标签不能移动：出错就发下一个版本。pub.dev、Swift 镜像库、npm（两个包）与 Maven Central（五个构件）自 2026-12-25 起都提供 1.101.2；ohpm 尚未发布，目前也不向它发布。
+A tag never moves; release a newer version instead. pub.dev, the Swift mirror, npm (both packages) and Maven Central (all five artifacts) serve 1.101.2 since 2026-12-25; ohpm has nothing, and nothing goes there for now.
 
 已发布版本的 Android 文件（`Binaries/android/maven` 里每个版本标签对应的文件）不得改动或删除，只有 `maven-metadata.xml` 可以变；CI 的 `scripts` 任务运行 `scripts/release/run.sh check-frozen`，按 git 对象编号与标签比较。
 The Android files of a released version (every file in `Binaries/android/maven` at a version tag) must not change or disappear; only `maven-metadata.xml` may. The `scripts` CI job runs `scripts/release/run.sh check-frozen`, which compares git object ids with the tags.
@@ -40,10 +40,14 @@ React Native `createClient` and Flutter `CylHttpClient` need the engines. Before
 
 ## GitHub Actions
 
-npm 和 Maven Central 由 `publish-registries.yml` 发布（手动运行，输入已发布的标签，需在 `release` 环境批准）；Central 上传后仍要在网站点
-Publish。仓库 secret：`NPM_TOKEN`、`MAVEN_CENTRAL_USERNAME`、`MAVEN_CENTRAL_PASSWORD`、`SIGNING_KEY`、`SIGNING_PASSWORD`。
-`publish-registries.yml` publishes npm and Maven Central (run by hand with a released tag, approved in the `release`
-environment); the Central upload is still published by hand on the portal.
+npm 和 Maven Central 由 `publish-registries.yml` 发布（只在手动运行时，输入已发布的标签，需在 `release` 环境批准）；Central 上传后仍要在网站点
+Publish。仓库 secret：`NPM_TOKEN`、`MAVEN_CENTRAL_USERNAME`、`MAVEN_CENTRAL_PASSWORD`、`SIGNING_KEY`、`SIGNING_PASSWORD`、`SWIFT_MIRROR_TOKEN`（只对镜像库有写权限）。
+`publish-registries.yml` publishes npm and Maven Central (only on a manual start with a released tag, approved in the `release`
+environment); the Central upload is still published by hand on the portal. Secrets: the five above and `SWIFT_MIRROR_TOKEN` (write access to the mirror only).
+
+**Swift 镜像库 / Swift mirror.** 发布 GitHub Release 会自动启动该工作流，只运行版本下限检查和 `swift-mirror` 任务（`scripts/release/mirror.sh <tag>`）。镜像复制的是 `master`，所以它必须紧接着 `publish` 运行：在此之前又合并了别的提交时任务失败，什么也不推送。镜像已有该标签且指向同一发布提交时为绿色，指向别的提交时为红色；标签永不移动。
+Publishing the GitHub release starts the workflow by itself; then only the version floor and the `swift-mirror` job run (`scripts/release/mirror.sh <tag>`). The mirror copies `master`, so the run comes directly after `publish`: when something else was merged in between, the job fails and pushes nothing. A mirror tag that is there for the same release commit is green, one for another commit is red; a tag is never moved.
+检查令牌（什么也不发布） / Check the token (publishes nothing): `gh workflow run publish-registries.yml -f mirror_check=true`.
 
 ```sh
 gh workflow run publish-registries.yml -f tag=X.Y.Z
@@ -56,6 +60,9 @@ x86_64 emulator. Record the commit and the result in the task log.
 ```sh
 gh workflow run ci.yml --ref <branch>
 ```
+
+鸿蒙 libcurl 引擎的 HAR（`CYL_RELEASE_CURL_HAR=1`）在 arm64 真机上运行过之前不附到发布里。
+The HarmonyOS libcurl engine HAR (`CYL_RELEASE_CURL_HAR=1`) is not attached to a release before it has run on a real arm64 phone.
 
 ## 包名 / Package names
 
@@ -77,7 +84,7 @@ The owner's naming rule of 2026-12-08: the base is the repository name in kebab 
 ```sh
 (cd packages/flutter/cyl_cronet && flutter pub publish --dry-run && flutter pub publish)
 npm publish <release asset .tgz> --access public    # 先 npm login / after npm login
-ohpm publish cyl-curl-networking-X.Y.Z.har          # 需 ohpm publish_id 与密钥 / needs ohpm's publish_id and key
+ohpm publish cyl-curl-networking-X.Y.Z.har          # 目前不发布 / not for now; 需 ohpm publish_id 与密钥 / needs ohpm's publish_id and key
 ohpm publish cyl-curl-networking-engine-curl-X.Y.Z.har   # 之后发布（依赖上一个同版本）/ after it: it depends on the same version of the first
                                                            # 仅当 GitHub 发布时设置了 CYL_RELEASE_CURL_HAR=1，发布产物里才有此文件 / the release has this file only if it was published with CYL_RELEASE_CURL_HAR=1
 scripts/release/central.sh X.Y.Z                    # 需 Central 令牌和 GPG 密码 / Central token and GPG passphrase

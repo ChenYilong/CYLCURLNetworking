@@ -710,3 +710,15 @@
 - **Prompt (summary) / 摘要:** start the new listener only after the old one reported `.cancelled` (1 s limit), also on restart after a failure and in the foreground; `stop()` wins over a waiting start; tests; CHANGELOG. / 旧监听报告 `.cancelled` 后才启动新监听（上限 1 秒），失效与回前台的重建同样处理；`stop()` 优先于等待中的启动；测试与 CHANGELOG。
 - **Rubric:** 100 = the quick-restart test fails on b7433f0 and passes with the fix; a taken port falls back; a stopped waiting start reports once.
 - **Status / 状态:** not scored (the owner scores). The 1 s limit has no test. / 1 秒上限没有测试。
+
+
+## DONE (2026-12-25): Owner's decisions of 2026-12-25 (draft pull request 33, Orca task `task_565a215c208c`)
+
+- libcurl on iOS stays without HTTP/3 and without a proxy from a PAC file; both are known limits (`Network-Engines.md`). / iOS 的 libcurl 不做 HTTP/3 和 PAC 代理，作为已知限制。
+- Thread Sanitizer, the libcurl comparison and the four bridge app builds stay by hand before a release; `verify-bridges/pin.sh` runs in CI (`ci-cd.md`). / 三项检查仍在发布前手工做；`pin.sh` 进 CI。
+- The Swift mirror follows a published release by itself; npm and Maven Central stay manual (`Release.md`). / 镜像随发布自动同步；npm 与 Maven Central 仍手动。
+- The HarmonyOS libcurl HAR is not attached before it has run on a real arm64 phone; nothing goes to ohpm for now. / 鸿蒙 libcurl HAR 在 arm64 真机跑过前不发布；暂不发 ohpm。
+- The three `NOSONAR` markers stay: `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` line 143 (c:S4423, TLS 1.2 is the minimum, known false positive) and line 385 (c:S995, JNI fixes the parameter types); `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` line 216 (c:S4423, the same). / 三处 `NOSONAR` 保留。
+- Open SonarCloud findings stay open and are not marked as accepted. / 未解决的 SonarCloud 问题保持打开，不标记为接受。
+- The ten names of the public Swift API stay; old branches stay; the wish "Windows / other" is dropped; the engine switch of `CYLWebViewController` belongs to that project; no real devices for now. / 十个公开 Swift API 名称保留；旧分支保留；放弃 “Windows / other”；`CYLWebViewController` 的引擎开关属于该项目；暂不用真机。
+- **Status / 状态:** not scored (the owner scores).

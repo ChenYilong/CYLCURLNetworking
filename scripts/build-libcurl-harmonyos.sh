@@ -158,7 +158,7 @@ for licences in "$dest/licenses" "$repo/packages/harmonyos/cyl_curl/third-party-
     cp "$work/ngtcp2/COPYING" "$licences/ngtcp2-COPYING"
 done
 # Notices that the sources' COPYING files do not hold are kept in the repository: curl's own inet_pton and inet_ntop
-# (ISC) and nghttp2's lib/sfparse.c.
+# (ISC) and sfparse.c, which nghttp2 (lib/) and nghttp3 (lib/sfparse) both build.
 for notice in curl-ISC.txt nghttp2-sfparse.txt; do
     cp "$repo/packages/harmonyos/cyl_curl/third-party-licenses/$notice" "$dest/licenses/"
 done
