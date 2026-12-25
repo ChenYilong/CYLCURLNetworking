@@ -1,6 +1,7 @@
 // Entry of the cyl_curl module's ohosTest. The builder checks run in RcpList.test.ets only.
 import { describe, it, expect } from '@ohos/hypium';
 import { fileIo } from '@kit.CoreFileKit';
+import { connection } from '@kit.NetworkKit';
 import {
   CylCall, CylHttpClient, CylHttpClientBuilder, CylNetworkEngine, CylRequest, CylRequestBody, CylRequestBuilder
 } from 'cyl-curl-networking';
@@ -248,7 +249,17 @@ export default function curlListTest(): void {
       if (!LIVE) {
         return;
       }
-      const client = new CylHttpClientBuilder().engine(new CylCurlEngine({ http3: true })).build();
+      // IPv4 only, as in the Android case: with an IPv6 address that leads nowhere libcurl settles on HTTP/2.
+      const mappings: Record<string, string> = {};
+      const addresses = await connection.getAddressesByName('www.cloudflare.com');
+      for (const address of addresses) {
+        if (address.family !== 2 && address.address.indexOf(':') < 0) {
+          mappings['www.cloudflare.com'] = address.address;
+        }
+      }
+      expect(mappings['www.cloudflare.com'] !== undefined).assertTrue();
+      const engine = new CylCurlEngine({ hostMappings: mappings, http3: true });
+      const client = new CylHttpClientBuilder().engine(engine).build();
       const request = new CylRequestBuilder().url('https://www.cloudflare.com/cdn-cgi/trace').build();
       // The second request takes the pooled handle.
       for (let i = 0; i < 2; i++) {

@@ -18,6 +18,13 @@ declare module '@kit.CoreFileKit' {
   }
   export { fileIo };
 }
+declare module '@kit.NetworkKit' {
+  namespace connection {
+    interface NetAddress { address: string; family?: number; }
+    function getAddressesByName(host: string): Promise<NetAddress[]>;
+  }
+  export { connection };
+}
 declare module '@kit.BasicServicesKit' {
   export interface BusinessError { code: number; message: string; name: string; }
 }
