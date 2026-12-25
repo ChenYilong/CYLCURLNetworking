@@ -21,8 +21,8 @@ The version must be at least `s.version` of `CYLTabBarController.podspec` on tha
 代码库、镜像库、两处的 skills 与 `.claude-plugin/plugin.json` 使用同一个版本号，只由 `run.sh prepare` 写入；镜像标签必须与之相同。
 The code repository, the mirror, the skills in both and `.claude-plugin/plugin.json` share one version, written only by `run.sh prepare`; a mirror tag must equal it.
 
-标签不能移动：出错就发下一个版本。pub.dev、npm 与 Maven Central 目前提供 0.3.0；ohpm 尚未发布。1.101.2 先发 GitHub 发布，其余等负责人通知。
-A tag never moves; release a newer version instead. pub.dev, npm and Maven Central serve 0.3.0; ohpm has nothing yet. 1.101.2 goes to the GitHub release first, the rest when the owner says.
+标签不能移动：出错就发下一个版本。pub.dev 与 Swift 镜像库已有 1.101.2（2026-12-25），npm 与 Maven Central 目前仍提供 0.3.0；ohpm 尚未发布。1.101.2 先发 GitHub 发布，其余等负责人通知。
+A tag never moves; release a newer version instead. pub.dev and the Swift mirror have 1.101.2 (2026-12-25), npm and Maven Central still serve 0.3.0; ohpm has nothing yet. 1.101.2 goes to the GitHub release first, the rest when the owner says.
 
 已发布版本的 Android 文件（`Binaries/android/maven` 里每个版本标签对应的文件）不得改动或删除，只有 `maven-metadata.xml` 可以变；CI 的 `scripts` 任务运行 `scripts/release/run.sh check-frozen`，按 git 对象编号与标签比较。
 The Android files of a released version (every file in `Binaries/android/maven` at a version tag) must not change or disappear; only `maven-metadata.xml` may. The `scripts` CI job runs `scripts/release/run.sh check-frozen`, which compares git object ids with the tags.

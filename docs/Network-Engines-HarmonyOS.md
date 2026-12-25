@@ -222,9 +222,9 @@ Device run / 设备运行（2026-12-24，Windows，x86_64 emulator）：
 - [x] `host-check.sh` step 3 (`curl-addon-test.mjs`, with the queued cancel and read timeout cases) passed 14/14 in CI on
   Ubuntu with the runner's own libcurl; the Windows machine has no host C++ toolchain and ran steps 1 and 2.
   / 第 3 步在 CI 的 Ubuntu 上用系统自带 libcurl 通过 14/14。
-- [ ] A hanging DNS lookup on the host (`host-check.sh` step 3 on Linux with libcurl 8.20 or later, `host/slow_dns.c`
+- [x] A hanging DNS lookup on the host (`host-check.sh` step 3 on Linux with libcurl 8.20 or later, `host/slow_dns.c`
   preloaded): cancel and the connect timeout end the request while the lookup still hangs, its handle is closed without
-  waiting for it, and a later request succeeds. It runs the bridge's C++ on Node.js, not on HarmonyOS.
+  waiting for it, and a later request succeeds. It runs the bridge's C++ on Node.js, not on HarmonyOS. Passed in CI run 51721824238.
   / 主机上的卡住 DNS 查询（Linux、libcurl 8.20 及以上）：查询仍卡住时，取消与连接超时能结束请求，关闭 handle 不等待该查询，之后的请求成功。
-  运行的是桥接层 C++ 加 Node.js，不是 HarmonyOS。
+  运行的是桥接层 C++ 加 Node.js，不是 HarmonyOS。已在 CI 运行 51721824238 中通过。
 - [ ] A real device (arm64-v8a). / 真机。
