@@ -12,6 +12,19 @@ declare module '@kit.ArkTS' {
   }
   export { util };
 }
+declare module '@kit.CoreFileKit' {
+  namespace fileIo {
+    function access(path: string): Promise<boolean>;
+  }
+  export { fileIo };
+}
+declare module '@kit.NetworkKit' {
+  namespace connection {
+    interface NetAddress { address: string; family?: number; }
+    function getAddressesByName(host: string): Promise<NetAddress[]>;
+  }
+  export { connection };
+}
 declare module '@kit.BasicServicesKit' {
   export interface BusinessError { code: number; message: string; name: string; }
 }

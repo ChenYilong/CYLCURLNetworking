@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds with the DevEco NDK on macOS (2026-12-21) and Windows (2026-12-24); x86_64 passed on an emulator, arm64-v8a never ran.
 # Build Binaries/harmonyos/libcurl (libcylcurl.so per ABI: curl with OpenSSL, nghttp2 and the OHOS sysroot's zlib, plus headers).
-# Keep: rerun to upgrade curl, nghttp2 or OpenSSL (change the refs below). Same curl, nghttp2 and OpenSSL as build-libcurl-android.sh.
+# Keep: rerun to upgrade curl or a library (change the refs below). Same refs as build-libcurl-android.sh; HTTP/3 through
+# ngtcp2 and nghttp3 on OpenSSL 3.5 QUIC.
 # Usage: OHOS_NDK_HOME=<.../sdk/default/openharmony/native> scripts/build-libcurl-harmonyos.sh <work dir>
 #        (needs cmake, make, perl; the work dir is emptied)
 set -euo pipefail
@@ -11,6 +12,8 @@ unset CFLAGS CPPFLAGS CXXFLAGS LDFLAGS
 CURL_REF=e84766b621302deca6061aa5687a24e73bfaabbe     # curl 8.24.0 (tag curl-8_24_0)
 NGHTTP2_REF=80dcb8140af050fac91a7e6af4fc6dd013404bd1  # nghttp2 1.71.0
 OPENSSL_REF=938b2b47eb2a7c2d12fd0f23aa14b560249883ca  # openssl-3.5.10 (LTS)
+NGHTTP3_REF=f6368f1b7a43e6884c8a66fbd03058fcbab62350   # nghttp3 1.20.0
+NGTCP2_REF=82fb36443a820bf4af7d7749f955e4351aaada18    # ngtcp2 1.27.0
 ABIS="arm64-v8a x86_64"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +23,7 @@ ndk="${OHOS_NDK_HOME:?set OHOS_NDK_HOME}"
 mkdir -p "$1"
 work="$(cd "$1" && pwd -P)"
 work_logical="$(cd "$1" && pwd)" # the same folder through a symlink, for example /tmp for /private/tmp on macOS
-rm -rf "$work/curl" "$work/nghttp2" "$work/openssl" "$work"/openssl-* "$work/out"
+rm -rf "$work/curl" "$work/nghttp2" "$work/nghttp3" "$work/ngtcp2" "$work/openssl" "$work"/openssl-* "$work/out"
 llvm="$ndk/llvm/bin"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
 # The compiler records paths as it is given them: on Windows (Git Bash) that is C:/..., not /c/...
@@ -38,6 +41,9 @@ fetch() { # <name> <url> <commit>
 fetch curl https://github.com/curl/curl.git "$CURL_REF"
 fetch nghttp2 https://github.com/nghttp2/nghttp2.git "$NGHTTP2_REF"
 fetch openssl https://github.com/openssl/openssl.git "$OPENSSL_REF"
+fetch nghttp3 https://github.com/ngtcp2/nghttp3.git "$NGHTTP3_REF"
+git -C "$work/nghttp3" submodule update -q --init --depth 1
+fetch ngtcp2 https://github.com/ngtcp2/ngtcp2.git "$NGTCP2_REF"
 
 # Git Bash rewrites /cyl-openssl/... in these compiler options into its own install folder, which the library would record.
 export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}-DOPENSSLDIR=;-DENGINESDIR=;-DMODULESDIR=;-DCMAKE_C_FLAGS="
@@ -70,7 +76,7 @@ for abi in $ABIS; do
     (cd "$work/openssl-$abi" \
         && PATH="$work/bin:$llvm:$PATH" CC="$triple-clang" AR=llvm-ar RANLIB=llvm-ranlib \
         ./Configure "$ossl" no-shared no-tests no-docs no-apps no-module no-engine \
-        no-legacy no-comp no-dso no-ssl3 no-dtls no-srp no-quic no-cms no-ts -Os -ffunction-sections -fdata-sections \
+        no-legacy no-comp no-dso no-ssl3 no-dtls no-srp no-cms no-ts -Os -ffunction-sections -fdata-sections \
         --prefix=/cyl-openssl --openssldir=/cyl-openssl/ssl --libdir=lib > "$log" \
         && PATH="$work/bin:$llvm:$PATH" make -j"$jobs" build_libs >> "$log" \
         && PATH="$work/bin:$llvm:$PATH" make install_dev DESTDIR="$work/openssl-install-$abi" >> "$log")
@@ -83,10 +89,19 @@ for abi in $ABIS; do
     cmake -S "$work/nghttp2" -B "$out/build-nghttp2" "${common[@]}" \
         -DENABLE_LIB_ONLY=ON -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF >> "$log"
     cmake --build "$out/build-nghttp2" --target install -j"$jobs" >> "$log"
+    cmake -S "$work/nghttp3" -B "$out/build-nghttp3" "${common[@]}" \
+        -DENABLE_LIB_ONLY=ON -DENABLE_STATIC_LIB=ON -DENABLE_SHARED_LIB=OFF -DBUILD_TESTING=OFF >> "$log"
+    cmake --build "$out/build-nghttp3" --target install -j"$jobs" >> "$log"
+    cmake -S "$work/ngtcp2" -B "$out/build-ngtcp2" "${common[@]}" \
+        -DENABLE_LIB_ONLY=ON -DENABLE_OPENSSL=ON -DENABLE_STATIC_LIB=ON -DENABLE_SHARED_LIB=OFF -DBUILD_TESTING=OFF \
+        -DOPENSSL_ROOT_DIR="$ssl" -DOPENSSL_INCLUDE_DIR="$ssl/include" \
+        -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.a" >> "$log"
+    cmake --build "$out/build-ngtcp2" --target install -j"$jobs" >> "$log"
 
     # One shared library named libcylcurl.so, so it cannot clash with another libcurl.so in the app.
     # OpenSSL and nghttp2 are linked in and hidden, unused sections dropped.
-    cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" \
+    # _GNU_SOURCE: the OHOS toolchain is not "Linux" to curl, and HTTP/3 needs struct mmsghdr and recvmmsg of musl.
+    cmake -S "$work/curl" -B "$out/build-curl" "${common[@]}" -DCMAKE_C_FLAGS="$flags -D_GNU_SOURCE" \
         -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcylcurl -DCURL_LIBCURL_SOVERSION=OFF \
         "${only_http[@]}" -DBUILD_TESTING=OFF -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
         -DENABLE_CURL_MANUAL=OFF -DCURL_ZLIB=ON -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
@@ -94,10 +109,14 @@ for abi in $ABIS; do
         -DCURL_USE_OPENSSL=ON -DOPENSSL_INCLUDE_DIR="$ssl/include" \
         -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.a" \
         -DUSE_NGHTTP2=ON -DNGHTTP2_INCLUDE_DIR="$out/include" -DNGHTTP2_LIBRARY="$out/lib/libnghttp2.a" \
+        -DUSE_NGTCP2=ON -DUSE_NGHTTP3=ON -DNGTCP2_INCLUDE_DIR="$out/include" -DNGTCP2_LIBRARY="$out/lib/libngtcp2.a" \
+        -DNGTCP2_CRYPTO_OSSL_LIBRARY="$out/lib/libngtcp2_crypto_ossl.a" \
+        -DNGHTTP3_INCLUDE_DIR="$out/include" -DNGHTTP3_LIBRARY="$out/lib/libnghttp3.a" \
         -DCURL_CA_BUNDLE=none -DCURL_CA_PATH=none \
         -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--exclude-libs,ALL -Wl,--gc-sections" >> "$log"
     grep -Eq $'^-- Protocols: http https\r?$' "$log" || { echo "curl configured with other protocols than http and https, or without TLS ($abi)" >&2; exit 1; }
     grep -q 'Features:.*HTTP2' "$log" || { echo "curl configured without HTTP/2 ($abi)" >&2; exit 1; }
+    grep -q 'Features:.*HTTP3' "$log" || { echo "curl configured without HTTP/3 ($abi)" >&2; exit 1; }
     cmake --build "$out/build-curl" --target install -j"$jobs" >> "$log"
     "$llvm/llvm-strip" --strip-unneeded "$out/lib/libcylcurl.so"
     # llvm-strings from the NDK: a missing `strings` command would pass this check without looking.
@@ -135,9 +154,11 @@ for licences in "$dest/licenses" "$repo/packages/harmonyos/cyl_curl/third-party-
     cp "$work/curl/COPYING" "$licences/curl-COPYING"
     cp "$work/nghttp2/COPYING" "$licences/nghttp2-COPYING"
     cp "$work/openssl/LICENSE.txt" "$licences/openssl-LICENSE.txt"
+    cp "$work/nghttp3/COPYING" "$licences/nghttp3-COPYING"
+    cp "$work/ngtcp2/COPYING" "$licences/ngtcp2-COPYING"
 done
 # Notices that the sources' COPYING files do not hold are kept in the repository: curl's own inet_pton and inet_ntop
-# (ISC) and nghttp2's lib/sfparse.c.
+# (ISC) and sfparse.c, which nghttp2 (lib/) and nghttp3 (lib/sfparse) both build.
 for notice in curl-ISC.txt nghttp2-sfparse.txt; do
     cp "$repo/packages/harmonyos/cyl_curl/third-party-licenses/$notice" "$dest/licenses/"
 done

@@ -56,6 +56,19 @@ enum CYLCurlProxySetting {
         }
     }
 
+    /// Whether the system settings name a proxy that `proxyServer(for:)` can choose.
+    static var hasSystemProxy: Bool {
+        activate()
+        let settings = proxyQueue.sync { cachedProxySettings }
+        return ["HTTPEnable", "HTTPSEnable", "SOCKSEnable"].contains { (settings?[$0] as? NSNumber)?.boolValue == true }
+    }
+
+    /// For tests: stands for the system settings until the network changes again.
+    static func useSystemSettingsForTests(_ settings: [String: Any]?) {
+        activate()
+        proxyQueue.sync { cachedProxySettings = settings as NSDictionary? }
+    }
+
     /// 基于缓存的系统代理为目标 URL 计算代理串
     /// 返回格式：scheme://host:port；无可用代理时返回 nil
     static func proxyServer(for url: URL?) -> String? {
@@ -172,7 +185,8 @@ enum CYLCurlProxySetting {
             return
         }
 
-        cylLogInfo("EC-Proxy", "Try to update proxy config.")
+        // The log handler is the app's code and may call the engine, which reads the settings on this queue.
+        DispatchQueue.global().async { cylLogInfo("EC-Proxy", "Try to update proxy config.") }
 
         guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() else {
             cachedProxySettings = nil

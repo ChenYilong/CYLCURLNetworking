@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **[EN]** Android and HarmonyOS libcurl: an upload whose reused connection is reset while the body is being sent is sent once more on a new one, when no byte of an answer came, no redirect was followed and more than 64 KiB of the body had still to be sent.
+  **[CN]** Android、鸿蒙 libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体还有 64 KiB 以上没有发出。
+- **[EN]** HarmonyOS libcurl: a request no longer holds a thread of the shared async-work pool; slow requests no longer delay other async work of the app. At most 64 run at once; the others wait and can be cancelled at once.
+  **[CN]** 鸿蒙 libcurl：请求不再占用共享异步线程池的线程，慢请求不再拖慢应用的其他异步任务。最多同时执行 64 个，其余排队，排队中可立即取消。
+- **[EN]** HarmonyOS libcurl: opt-in HTTP/3 (`new CylCurlEngine({ http3: true })`, falls back to HTTP/2; HTTP/2 stays the default), with ngtcp2 and nghttp3 on OpenSSL 3.5. `libcylcurl.so` grows by about 0.6 MB per ABI. Tested on an x86_64 emulator only; `arm64-v8a` is built, not run.
+  **[CN]** 鸿蒙 libcurl：可选的 HTTP/3（`new CylCurlEngine({ http3: true })`，失败回退 HTTP/2；默认仍是 HTTP/2），基于 OpenSSL 3.5 的 ngtcp2 与 nghttp3。每个 ABI 的 `libcylcurl.so` 约增大 0.6 MB。仅在 x86_64 模拟器上测试；`arm64-v8a` 已构建，未运行。
+- **[EN]** iOS `CYLLocalProxy`: `start(preferredPort:)` right after `stop()` keeps the port: the new listener starts once the old one has released it (at most 1 s later). The restarts after a listener failure and on return to the foreground wait the same way. `stop()` now ends a start that has not reported its port yet with `completion(0, NWError.posix(.ECANCELED))` (before, that completion could be left uncalled), and a second `start` made meanwhile gets the first one's result.
+  **[CN]** iOS `CYLLocalProxy`：`stop()` 后立即 `start(preferredPort:)` 能保持端口：新监听在旧监听释放端口后才启动（最多等 1 秒）。监听失效后以及回到前台时的重建同样等待。`stop()` 现在会让尚未报告端口的启动以 `completion(0, NWError.posix(.ECANCELED))` 结束（此前该回调可能一直不被调用）；期间的第二次 `start` 得到第一次的结果。
+- **[EN]** Android `CYLLocalProxy`: `stop()` waits (up to 1 s) for the port to be released, so `start(port)` right after it gets the same port. Before, the port could still be taken by the accept thread and another one was chosen.
+  **[CN]** Android `CYLLocalProxy`：`stop()` 会等端口释放（最多 1 秒），紧接着的 `start(port)` 能拿到同一端口。此前端口可能仍被接受连接的线程占用，从而改用另一个端口。
+- **[EN]** React Native and Flutter, Android: a React Native reload or a Flutter hot restart now cancels the running calls of `createClient` / `CylHttpClient` and drops the clients. Before, a slow request went on to its end, and in Flutter cancelling the first call of the new run could miss it, because both runs number their calls from 1. `CylCronet.request` has no cancel and is unchanged.
+  **[CN]** React Native、Flutter（Android）：React Native reload 或 Flutter hot restart 现在会取消 `createClient` / `CylHttpClient` 进行中的请求并丢弃 client。此前慢请求会一直读到结束；Flutter 中新旧两次运行的请求编号都从 1 开始，取消新运行的第一个请求可能无效。`CylCronet.request` 没有取消接口，行为不变。
+- **[EN]** iOS `CYLCurl`: the request that observers get can be sent again and still goes through CYLCurl; a request of a removed configuration is not reported to the default configuration's observer; a log handler may call the engine on the line "Try to update proxy config.".
+  **[CN]** iOS `CYLCurl`：观察者拿到的请求再次发送时仍经过 CYLCurl；配置已移除的请求不再上报给默认配置的观察者；日志回调在 "Try to update proxy config." 这一行上可以调用引擎。
+- **[EN]** iOS `CYLCurl`: pooled connections are not reused after the device's network path changes; an upload whose reused connection fails while the body is sent is sent once more on a new one (only before any byte of an answer, while the body was not read to its end, without a redirect behind it and with a body that is kept, up to 8 MiB); with a system proxy the proxy is chosen for every redirect hop (the protocol follows the redirects); a log line says when libcurl leaves stored cookies out. A 304 is merged into the cached answer whose validators were sent, also when the cache holds another one by then; one for a redirect target that cannot be asked again fails with `NSURLErrorBadServerResponse`.
+  **[CN]** iOS `CYLCurl`：设备网络路径变化后不再复用池中连接；复用连接在发送请求体时失败的上传，会在新连接上再发一次（仅当尚未收到任何应答字节、请求体尚未读完、此前没有重定向且请求体已保留，最多 8 MiB）；有系统代理时逐跳选择代理（由协议跟随重定向）；libcurl 未发送部分已存 Cookie 时写一条日志。304 并入发出校验值的那份缓存响应（此时缓存里已换成别的响应也一样）；无法再次请求的重定向目标得到的 304 以 `NSURLErrorBadServerResponse` 失败。
+- **[EN]** Correction to 1.101.2: after a request on a connection times out, pooled connections are not reused, so that the following requests do not take a connection that died without a reset. Not seen: a timeout that an app's own `URLSession` makes by `timeoutIntervalForResource` or a shorter `timeoutIntervalForRequest`. Not counted: an upload that the app stopped writing.
+  **[CN]** 对 1.101.2 的更正：某个连接上的请求超时后，不再复用池中的连接，使后续请求不会拿到无复位即失效的连接。无法识别：App 自己的 `URLSession` 以 `timeoutIntervalForResource` 或更短的 `timeoutIntervalForRequest` 造成的超时。不计：App 停止写请求体的上传。
+- **[EN]** Release files: the HarmonyOS `.har` is built in release mode (its `oh-package.json5` no longer says `"debug": true`); its README names no old version and has no link that only works inside the repository; the React Native and mini program `.tgz` packages now contain `README.md` and `LICENSE`.
+  **[CN]** 发布文件：鸿蒙 `.har` 以 release 模式构建（其 `oh-package.json5` 不再写 `"debug": true`）；README 不再提旧版本，也没有只在仓库内有效的链接；React Native 与小程序的 `.tgz` 现在带有 `README.md` 和 `LICENSE`。
+
 ## 1.101.2 (2026-12-24)
 
 ### Upgrading from 0.3.0 / 从 0.3.0 升级

@@ -260,7 +260,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var lastMoved = DispatchTime.now()     // network thread only: when body or answer bytes last moved
     private var timeoutMark: CYLCurlAtomicFlag?
     private var activityBlock: (@Sendable () -> Void)?
-    private var sentCacheValidators = false  // the request carries the validators of the cached answer
+    private var validatedResponse: CachedURLResponse?  // the cached answer whose validators the request carries
     private var lastHeard = DispatchTime(uptimeNanoseconds: 1)  // network thread only
 
     private func heard() {
@@ -368,6 +368,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     }
 
     // 设置DNS解析器
+    /// [EN] The resolver is called on the loading thread that all requests share, before a request starts: it must answer
+    /// from a cache at once (as HTTPDNS SDKs do), or it holds up every request.
+    /// [CN] 解析器在所有请求共用的加载线程上、请求开始前调用：必须立即从缓存返回（HTTPDNS SDK 即如此），否则会拖住所有请求。
     @objc(setDNSResolver:)
     open class func setDNSResolver(_ dnsResolver: CYLCurlProtocolDNSResolver.Type) {
         CYLCurlConfigurationManager.shared.updateDefault { $0.dnsResolver = dnsResolver }
@@ -729,7 +732,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         // 解析此请求应使用的配置
         guard let configuration = resolveConfiguration() else {
-            resolvedConfiguration = defaultConfig  // only for what reports the failure
+            resolvedConfiguration = CYLCurlConfiguration.defaultConfiguration()  // blank: the default one did not run this
             fail(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled,
                                userInfo: [NSLocalizedDescriptionKey: "The configuration of this request is gone"]))
             return
@@ -810,7 +813,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let hooks = CYLCurlTransferHooks(isCancelled: { self.isCancelRequested },
                                          ownerTimedOut: { self.timeoutMark?.value == true },
                                          body: CYLCurlUploadBody(state: { self.bodyState }, resume: { self.bodyPaused = false },
-                                                                 answered: { self.hopAnswered }),
+                                                                 answered: { self.hopAnswered }, rewind: {
+                                                                     self.inputStream != nil && self.seekBody(offset: 0, origin: SEEK_SET) == CURL_SEEKFUNC_OK
+                                                                 }, readToEnd: { self.bodyReached }),
                                          lastHeard: { self.lastHeard })
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval,
                                        hooks: hooks) { succeed, error, metrics in
@@ -1021,6 +1026,15 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     // MARK: - 性能指标
 
+    /// The request as the app's observers get it: without the marks of this protocol, so that sending it once more goes
+    /// through CYLCurl again, with the pins, CA and mapping of its configuration.
+    private var observedRequest: URLRequest {
+        let request = (frozenRequest! as NSURLRequest).mutableCopy() as! NSMutableURLRequest
+        URLProtocol.removeProperty(forKey: kCYLCurlHandledKey, in: request)
+        URLProtocol.removeProperty(forKey: kCYLCurlHopMarkKey, in: request)
+        return request as URLRequest
+    }
+
     private func notifyObservers(success: Bool, error: Error?, metrics: () -> CYLCurlTransactionMetrics) {
         let global = CYLCurlGlobal.metricsObserver
         let instance = resolvedConfiguration.transactionMetricsObserver
@@ -1028,32 +1042,33 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         let value = metrics()
-        global?(frozenRequest, success, error, value)
-        instance?(frozenRequest, success, error, value)
+        let request = observedRequest
+        global?(request, success, error, value)
+        instance?(request, success, error, value)
     }
 
     // 早期错误时通知 observer，metrics 全为 0（无网络活动）
     private func reportEarlyFailure(_ error: NSError) {
         notifyObservers(success: false, error: error) {
             let metrics = CYLCurlTransactionMetrics()
-            metrics.request = frozenRequest
+            metrics.request = observedRequest
             metrics.fetchStartDate = fetchStartDate
             return metrics
         }
-        metricsObserverBlock?(frozenRequest, false, error, 0, 0, 0, 0, 0, 0)
+        metricsObserverBlock?(observedRequest, false, error, 0, 0, 0, 0, 0, 0)
     }
 
     // 缓存命中时通知 observer，所有网络时间为 0
     private func reportCacheHitMetrics(with cachedResponse: CachedURLResponse) {
         notifyObservers(success: true, error: nil) {
             let metrics = CYLCurlTransactionMetrics()
-            metrics.request = frozenRequest
+            metrics.request = observedRequest
             metrics.response = cachedResponse.response
             metrics.fetchStartDate = fetchStartDate
             metrics.responseEndDate = Date()
             return metrics
         }
-        metricsObserverBlock?(frozenRequest, true, nil, 0, 0, 0, 0, 0, 0)
+        metricsObserverBlock?(observedRequest, true, nil, 0, 0, 0, 0, 0, 0)
     }
 
     // 使用 Manager 传入的 metrics 数据，避免访问已释放的 easyHandle
@@ -1089,7 +1104,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         }
 
         // 检查简单性能指标回调（向下兼容）
-        metricsObserverBlock?(frozenRequest,
+        metricsObserverBlock?(observedRequest,
                               success,
                               error,
                               nameLookupTime * 1000,
@@ -1163,7 +1178,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private func createTransactionMetrics(_ metricsData: CYLCurlMetricsData, nameLookupTime: Double) -> CYLCurlTransactionMetrics {
         let metrics = CYLCurlTransactionMetrics()
 
-        metrics.request = frozenRequest
+        metrics.request = observedRequest
         metrics.response = transactionMetricsResponse
         // curl 内部重定向后 URL 可能变化
         if metricsData.redirectCount > 0, let string = metricsData.effectiveURL, !string.isEmpty,
@@ -1340,7 +1355,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // 只对GET请求添加缓存相关条件头
         // cachedResponse 返回的要么是nil，要么是新鲜/可验证的
         // A validator of the app is its own question, and its 304 is its answer: none of ours is added to it.
-        sentCacheValidators = false
+        validatedResponse = nil
         if cacheLookupAllowed, request.value(forHTTPHeaderField: "If-None-Match") == nil,
            request.value(forHTTPHeaderField: "If-Modified-Since") == nil,
            let cachedResponse = CYLCurlGlobal.responseCache.cachedResponse(for: frozenRequest) {
@@ -1351,11 +1366,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             if !isFresh || requiresRevalidation {
                 if let etag = cachedResponse.cylETag() {
                     appendRequestHeader("If-None-Match: \(etag)")
-                    sentCacheValidators = true
+                    validatedResponse = cachedResponse
                 }
                 if let lastModified = cachedResponse.cylLastModified() {
                     appendRequestHeader("If-Modified-Since: \(lastModified)")
-                    sentCacheValidators = true
+                    validatedResponse = cachedResponse
                 }
             }
         }
@@ -1517,6 +1532,11 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 // the cookies a redirect response sets for the next hop. It is seeded with every stored cookie (the
                 // redirect target may be another host).
                 cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIEFILE, "")
+                // libcurl leaves the rest out without a word (MAX_COOKIE_SEND_AMOUNT, MAX_COOKIE_HEADER_LEN).
+                if let header = CYLCurlCookieStorage.shared.cookieString(for: cookieURL(frozenRequest.url)),
+                   "Cookie: ".utf8.count + header.utf8.count >= 8190 || header.components(separatedBy: "; ").count > 150 {
+                    cylLogError("EC-Cookie", "Some stored cookies are not sent: libcurl sends at most 150 and under 8190 bytes of them")
+                }
                 for line in CYLCurlCookieStorage.shared.netscapeLines() {
                     cylcurl_easy_setopt_string(easyHandle, CURLOPT_COOKIELIST, line)
                 }
@@ -1608,6 +1628,8 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         let configuration: CYLCurlConfiguration = resolvedConfiguration
         guard configuration.enableBuiltInRedirection else { return false }
         if configuration.dnsResolver != nil || configuration.dnsResolveHandler != nil { return false }
+        // The system proxy is chosen per URL, and libcurl would keep the choice of the first one.
+        if (configuration.proxyServer ?? "").isEmpty && CYLCurlProxySetting.hasSystemProxy { return false }
         switch (frozenRequest.httpMethod ?? kCYLHTTPMethodGet).uppercased() {
         case kCYLHTTPMethodGet, kCYLHTTPMethodHead, kCYLHTTPMethodPost, kCYLHTTPMethodPut: return true
         default: return false
@@ -1616,8 +1638,10 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
     /// [EN] The request that follows a redirect, by the same rules as the Cronet side (`CYLHop`): the credentials stay behind
     /// when the host changes or https becomes http; a 303 (and a POST after 301 or 302) becomes a GET without a body.
+    /// From http to https on the same host they go on here; a redirect that libcurl follows itself compares scheme and port
+    /// and drops them there.
     /// [CN] 重定向后的请求，规则与 Cronet 一侧（`CYLHop`）一致：主机变化或 https 降为 http 时丢弃凭据；303（以及 301/302 后的
-    /// POST）改为不带 body 的 GET。
+    /// POST）改为不带 body 的 GET。同一主机 http 到 https 时这里保留凭据；libcurl 自己跟随时按协议与端口比较，会丢弃。
     private func keepsCredentials(from source: URL?, to target: URL) -> Bool {
         guard let source, let sourceHost = source.host?.lowercased(), let targetHost = target.host?.lowercased(),
               sourceHost == targetHost else { return false }
@@ -1675,7 +1699,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
             redirected.setValue(nil, forHTTPHeaderField: "Content-Length")
         }
         // Credentials stay behind unless host, port and scheme are kept (http to https on the default ports is allowed, as in
-        // `CYLHop`; a redirect that libcurl follows itself drops them there too). A Host header of the caller belongs to the first
+        // `CYLHop`; a redirect that libcurl follows itself drops them from http to https). A Host header of the caller belongs to the first
         // origin (scheme, host, port): it stays behind when any of the three changes. libcurl 8.24.0 differs on a chain
         // A, B, A that it follows itself: it compares with the first origin, so it sends the header again on the third hop.
         if !keepsCredentials(from: source, to: target) {
@@ -1991,16 +2015,19 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
         // says nothing about that entry. The target is asked again, with its own.
         var redirects = 0
         if let easyHandle { cylcurl_easy_getinfo_long(easyHandle, CURLINFO_REDIRECT_COUNT, &redirects) }
-        // Without a target that can be asked again the 304 stays what it is: never the first URL's entry.
-        if statusCode == 304 && sentCacheValidators && redirects > 0, let target = effectiveHopURL(),
-           let again = redirectRequest(to: target, status: 302, from: frozenRequest.url) {
-            followRedirect(again)
+        // Without a target that can be asked again the request fails: the app sent no validators, so a 304 means nothing to it.
+        if statusCode == 304 && validatedResponse != nil && redirects > 0 {
+            if let target = effectiveHopURL() {
+                if let again = redirectRequest(to: target, status: 302, from: frozenRequest.url) { followRedirect(again) }
+            } else {
+                endRedirect(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse))
+            }
             currentResponse.reset()
             return
         }
-        if statusCode == 304 && sentCacheValidators && redirects == 0,
-           let updated = CYLCurlGlobal.responseCache.updateCachedResponse(headers: currentResponse.headers,
-                                                                          for: frozenRequest) {
+        // Into the answer whose validators were sent: the cache may hold another one by now, or none.
+        if statusCode == 304, let sent = validatedResponse {
+            let updated = CYLCurlGlobal.responseCache.revalidatedResponse(sent, headers: currentResponse.headers, for: frozenRequest)
             invokeOnClientThread {
                 if !self.clientNotified.value {
                     self.client?.urlProtocol(self, didReceive: updated.response, cacheStoragePolicy: .notAllowed)
@@ -2155,7 +2182,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                 bodyPosition = 0
             }
             totalBytesSent += Int64(count)
-            uploadProgressUpdateBlock?(frozenRequest, Int64(count), totalBytesSent, totalBytesExpected)
+            uploadProgressUpdateBlock?(observedRequest, Int64(count), totalBytesSent, totalBytesExpected)
             return count
         }
 
@@ -2194,7 +2221,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
 
         totalBytesSent += Int64(bytesRead)
 
-        uploadProgressUpdateBlock?(frozenRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
+        uploadProgressUpdateBlock?(observedRequest, Int64(bytesRead), totalBytesSent, totalBytesExpected)
 
         return bytesRead
     }

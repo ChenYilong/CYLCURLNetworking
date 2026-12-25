@@ -16,6 +16,12 @@ failed=0
 step() { echo "== $1"; }
 fail() { echo "FAIL: $1"; failed=1; }
 
+step "0. The rule for sending an upload again, the same header in both bridges"
+cmp "$repo/android/cylnetworking-curl/src/main/cpp/cyl_resend.h" "$repo/packages/harmonyos/cyl_curl/src/main/cpp/cyl_resend.h" ||
+  fail "cyl_resend.h differs between the bridges"
+{ cc -Wall -Werror -I "$repo/packages/harmonyos/cyl_curl/src/main/cpp" "$here/host/resend_test.c" -o "$work/resend_test" &&
+  "$work/resend_test"; } || fail "resend rule"
+
 step "1. TypeScript type check (ets copied as ts)"
 mkdir -p "$work/ts"
 (cd "$repo" && find packages/harmonyos scripts/verify-harmonyos -name '*.ets' -not -name '._*' -not -path '*/node_modules/*' -print0) |
@@ -24,7 +30,7 @@ cp -R "$repo/packages/harmonyos/cyl_curl/src/main/cpp/types" "$work/ts/native-ty
 cp "$here"/host/shims/*.d.ts "$work/ts/"
 # A default import of the real d.ts, as ArkTS does for `import curl from 'libcylcurlnapi.so'`.
 printf "import * as ns from './native-types/libcylcurlnapi/index';\nexport default ns;\nexport * from './native-types/libcylcurlnapi/index';\n" > "$work/ts/native-default.ts"
-printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\nexport const LIVE: boolean = false;\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
+printf "export const SERVER_IP: string = '127.0.0.1';\nexport const CA_PEM: string = '';\nexport const LIVE: boolean = false;\nexport const SLOW: boolean = false;\nexport const EMULATOR: boolean = false;\n" > "$work/ts/scripts/verify-harmonyos/VerifyConfig.ts"
 cat > "$work/ts/tsconfig.json" <<'JSON'
 { "compilerOptions": { "strict": true, "noImplicitAny": true, "noEmit": true, "types": [], "target": "ES2020", "lib": ["ES2020"],
     "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": false, "noImplicitOverride": true,
@@ -77,7 +83,17 @@ if "$cxx" -std=c++17 -shared -fPIC -Wall -Wextra -Werror -Wno-deprecated-declara
   for log in server.log server2.log; do  # the server's own "ready" line
     for _ in $(seq 50); do grep -q ready "$work/$log" 2>/dev/null && break; sleep 0.2; done
   done
-  NO_PROXY="*" no_proxy="*" node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
+  # On Linux the node process gets a resolver that hangs for one test name (host/slow_dns.c).
+  slow_dns=()
+  if [[ "$(uname -s)" = Linux ]]; then
+    if cc -Wall -Werror -shared -fPIC "$here/host/slow_dns.c" -o "$work/slow_dns.so" -ldl; then
+      slow_dns=("LD_PRELOAD=$work/slow_dns.so" "CYL_SLOW_DNS_LOG=$work/slow_dns.log")
+      [[ -z "${CYL_HOST_CURL_DIR:-}" ]] || slow_dns+=("CYL_SLOW_DNS_REQUIRED=1")
+    else
+      fail "slow_dns.c does not build"
+    fi
+  fi
+  NO_PROXY="*" no_proxy="*" env ${slow_dns[@]+"${slow_dns[@]}"} node "$here/host/curl-addon-test.mjs" "$work/cylcurlnapi.$ext" "$work/certs/ca.pem" "$work/certs/other.pem" \
     "$port" "$((port + 1))" || fail "addon test"
   kill "$server_pid" "$server2_pid" 2>/dev/null
   if grep -q LEAK "$work/server.log" "$work/server2.log"; then fail "LEAK in a server log"; fi

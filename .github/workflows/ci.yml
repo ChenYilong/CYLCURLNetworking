@@ -52,6 +52,11 @@ jobs:
         run: |
           version=$(sed -n 's/^  "version": "\(.*\)".*/\1/p' .claude-plugin/plugin.json)
           python3 -I scripts/release/bump.py --check "$version"
+      - name: The released Maven files are the same as at their tags (run.sh check-frozen)
+        # Fetches only the trees of the version tags (no AAR), then compares git blob ids with HEAD; maven-metadata.xml may change.
+        run: scripts/release/run.sh check-frozen
+      - name: The npm packages carry the licence of the repository
+        run: cmp LICENSE packages/react-native/LICENSE && cmp LICENSE packages/miniprogram/LICENSE
 
       - uses: actions/setup-node@v5
         with:
@@ -266,6 +271,11 @@ jobs:
           xcrun simctl list runtimes
       - name: The package links for an iOS device (arm64) and the x86_64 simulator (verify-ios/link.sh)
         run: scripts/verify-ios/link.sh
+      - name: Both iOS bridges resolve their pin from GitHub (verify-bridges/pin.sh)
+        # The head commit stands in only for an exact version whose tag does not exist yet (a release pull request).
+        env:
+          CYL_PIN_FALLBACK: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: scripts/verify-bridges/pin.sh
       - name: A simulator of the newest iOS runtime
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -I -c '

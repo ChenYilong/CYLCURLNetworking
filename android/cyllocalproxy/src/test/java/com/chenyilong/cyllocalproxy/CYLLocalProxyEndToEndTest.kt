@@ -177,8 +177,12 @@ class CYLLocalProxyEndToEndTest {
 
     @Test
     fun restartPrefersTheSamePort() {
-        val first = proxy.start()
-        proxy.stop()
-        assertEquals(first, proxy.start(first))
+        var port = proxy.start()
+        // Repeated: on Linux a port can stay taken for a moment after its socket is closed during accept().
+        repeat(50) {
+            Thread.sleep(2) // the accept thread is then inside accept()
+            proxy.stop()
+            assertEquals(port, proxy.start(port).also { port = it })
+        }
     }
 }

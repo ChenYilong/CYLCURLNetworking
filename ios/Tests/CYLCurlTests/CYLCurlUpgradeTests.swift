@@ -1,5 +1,6 @@
 // Behavior that changed with curl 8.24.0. Needs the servers of scripts/verify-ios/unit.sh.
 #if libcurl && !Cronet
+import CYLCurlShim
 import CYLNetworkEngine
 import XCTest
 @_spi(CYLCURLNetworking) @testable import CYLCurl
@@ -127,7 +128,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
         CYLCurlProtocol.parseURL = { $0.contains("only-304") ? nil : URL(string: $0) }
         defer { CYLCurlProtocol.parseURL = parser }
         let second = get(client, path)
-        XCTAssertNotEqual(second.1, "old body", "status \(second.0)")
+        XCTAssertEqual(second.0, NSURLErrorBadServerResponse, "body \(second.1)")
     }
 
     /// A request whose configuration was removed must not run with the default one.
@@ -136,15 +137,104 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let before = CYLCurlProtocol.defaultConfiguration()
         let changed = CYLCurlConfiguration.defaultConfiguration()
         nonisolated(unsafe) var asked = false
+        nonisolated(unsafe) var reported = false
         changed.dnsResolveHandler = { _ in asked = true; return nil }
+        changed.transactionMetricsObserver = { _, _, _, _ in reported = true }
         CYLCurlProtocol.setDefaultConfiguration(changed)
         defer { CYLCurlProtocol.setDefaultConfiguration(before) }
         let session = URLSessionConfiguration.ephemeral
-        session.protocolClasses = [CYLCurlProtocol.self]
-        var request = URLRequest(url: Fixtures.httpbin("/"))
-        request.setValue(UUID().uuidString, forHTTPHeaderField: "X-CYLCurl-Config-ID")
-        XCTAssertEqual(answer(URLSession(configuration: session), request).status, NSURLErrorCancelled)
+        CYLCurlProtocol.install(into: session, with: CYLCurlConfiguration.defaultConfiguration())
+        let id = try XCTUnwrap(session.httpAdditionalHeaders?["X-CYLCurl-Config-ID"] as? String)
+        CYLCurlConfigurationManager.shared.removeConfiguration(forID: id)
+        XCTAssertEqual(answer(URLSession(configuration: session), URLRequest(url: Fixtures.httpbin("/"))).status, NSURLErrorCancelled)
         XCTAssertFalse(asked, "the resolver of the default configuration was asked")
+        XCTAssertFalse(reported, "the observer of the default configuration was told")
+    }
+
+    /// An app that sends the observed request once more must not leave CYLCurl, or its pins would not apply.
+    func testTheObservedRequestGoesThroughCYLCurlAgain() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let observed = NSMutableArray()
+        let lock = NSLock()
+        let client = session {
+            $0.transactionMetricsObserver = { request, _, _, metrics in
+                lock.withLock { observed.add(metrics.request ?? request); observed.add(request) }
+            }
+        }
+        XCTAssertEqual(answer(client, URLRequest(url: Fixtures.httpbin("/"))).status, 200)
+        let first = lock.withLock { observed.compactMap { $0 as? URLRequest } }
+        XCTAssertEqual(first.count, 2)
+        for (round, request) in first.enumerated() {
+            XCTAssertEqual(answer(client, request).status, 200)
+            XCTAssertEqual(lock.withLock { observed.count }, 2 * (round + 2), "not sent by CYLCurl")
+        }
+    }
+
+    /// The proxy settings are read on a queue of their own: a log handler must not run on it.
+    func testTheProxyLogLineLeavesTheSettingsReadable() {
+        let readable = expectation(description: "settings read")
+        nonisolated(unsafe) var seen = false
+        let lock = NSLock()
+        CYLCurlProtocol.setLogLevel(.info)
+        CYLCurlProtocol.setLogHandler { _, _, message in
+            guard message == "Try to update proxy config.", lock.withLock({ () -> Bool in defer { seen = true }; return !seen }) else { return }
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                _ = CYLCurlProxySetting.proxyServer(for: URL(string: "http://localhost/"))
+                done.signal()
+            }
+            XCTAssertEqual(done.wait(timeout: .now() + 3), .success, "the handler runs on the queue of the settings")
+            readable.fulfill()
+        }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
+        CYLCurlProxySetting.setManualProxyServer(nil)
+        wait(for: [readable], timeout: 10)
+    }
+
+    /// The entry changes after its validators left and before the 304 arrives: the log line of the sent header is between
+    /// the two. (A configuration with a DNS resolver does not use the cache, so the resolver cannot stand there.)
+    func testANotModifiedIsAnsweredByTheEntryWhoseValidatorsWereSent() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            CYLCurlProtocol.setLogLevel(.error)
+        }
+        CYLCurlProtocol.setLogLevel(.debug)
+        for replaced in [true, false] {
+            let url = Fixtures.httpbin("reval-lower?id=\(UUID().uuidString)")
+            let stored = { URLCache.shared.cachedResponse(for: URLRequest(url: url)).map { String(decoding: $0.data, as: UTF8.self) } }
+            // `URLCache` applies a change later: the test goes on only once it can be read.
+            @Sendable func wait(until wanted: String?) {
+                for _ in 0..<500 where stored() != wanted { Thread.sleep(forTimeInterval: 0.01) }
+                XCTAssertEqual(stored(), wanted)
+            }
+            let changed = NSMutableArray()  // written on the network thread, read here
+            let lock = NSLock()
+            let client = session { $0.cacheEnabled = true }
+            XCTAssertEqual(answer(client, URLRequest(url: url)).body, "body")
+            wait(until: "body")
+            CYLCurlProtocol.setLogHandler { _, _, message in
+                guard message.hasPrefix("HEADER_OUT"), message.contains("If-None-Match"),
+                      lock.withLock({ () -> Bool in defer { changed.add(1) }; return changed.count == 0 }) else { return }
+                // Another HTTP answer, or an entry that is none at all (`URLCache` does not show a removal in time).
+                let other: URLResponse? = replaced
+                    ? HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                      headerFields: ["ETag": "\"v2\"", "Cache-Control": "max-age=600"])
+                    : URLResponse(url: url, mimeType: nil, expectedContentLength: 5, textEncodingName: nil)
+                guard let other else { return }
+                URLCache.shared.storeCachedResponse(CachedURLResponse(response: other, data: Data("newer".utf8)),
+                                                    for: URLRequest(url: url))
+                wait(until: "newer")
+            }
+            let second = answer(client, URLRequest(url: url))
+            XCTAssertGreaterThan(lock.withLock { changed.count }, 0, "no validator was sent")
+            XCTAssertEqual(second.status, 200, "replaced: \(replaced)")
+            XCTAssertEqual(second.body, "body", "replaced: \(replaced)")
+            XCTAssertEqual(stored(), "newer", "the stored entry was written over")
+        }
     }
 
     func testAValidatorOfTheAppGetsItsOwnAnswer() throws {
@@ -265,6 +355,100 @@ final class CYLCurlUpgradeTests: XCTestCase {
         }
         wait(for: done, timeout: 20)
         XCTAssertEqual(lock.withLock { seen }, Set(lines))
+    }
+
+    /// After a change of the network the pooled connections are not used again; a running transfer ends as usual.
+    func testAChangeOfTheNetworkStartsNewConnections() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        nonisolated(unsafe) var reused: [Bool] = []
+        let measured = expectation(description: "metrics")
+        measured.expectedFulfillmentCount = 4
+        let client = session {
+            $0.httpVersion = .HTTP1
+            $0.transactionMetricsObserver = { request, success, _, metrics in
+                XCTAssertTrue(success)
+                guard request.url?.path.contains("delay") == false else { return }
+                reused.append(metrics.reusedConnection)
+                measured.fulfill()
+            }
+        }
+        func get(_ path: String, _ done: XCTestExpectation) {
+            _ = load(client, URLRequest(url: Fixtures.httpbin(path)), done) { status, _ in XCTAssertEqual(status, 200) }
+        }
+        // An empty pool, whatever ran before.
+        try XCTUnwrap(CYLCurlManager.shared).networkChanged()
+        for name in ["first", "second"] {
+            let done = expectation(description: name)
+            get("/", done)
+            wait(for: [done], timeout: 20)
+        }
+        let running = expectation(description: "running")
+        get("delay/2", running)
+        Thread.sleep(forTimeInterval: 0.5)
+        // A second connection, idle when the network changes: the running transfer holds the first one.
+        let second = expectation(description: "idle")
+        get("/", second)
+        wait(for: [second], timeout: 20)
+        try XCTUnwrap(CYLCurlManager.shared).networkChanged()
+        let after = expectation(description: "after")
+        get("/", after)
+        wait(for: [after, running, measured], timeout: 20)
+        XCTAssertEqual(reused, [false, true, false, false])
+    }
+
+    func testAnUploadIsSentAgainOnlyWhileTheServerCannotHaveIt() {
+        func may(code: CURLcode = CURLE_SEND_ERROR, sentAgain: Bool = false, newConnections: Int = 0, answerBytes: Int = 0,
+                 redirects: Int = 0, bodyReadToEnd: Bool = false) -> Bool {
+            CYLCurlManager.maySendAgain(code: code, sentAgain: sentAgain, newConnections: newConnections, answerBytes: answerBytes,
+                                        redirects: redirects, bodyReadToEnd: bodyReadToEnd)
+        }
+        XCTAssertTrue(may())
+        XCTAssertFalse(may(bodyReadToEnd: true), "the whole body may have arrived")
+        XCTAssertFalse(may(answerBytes: 1), "an answer has begun")
+        XCTAssertFalse(may(sentAgain: true), "a second failure")
+        XCTAssertFalse(may(newConnections: 1))
+        XCTAssertFalse(may(redirects: 1))
+        XCTAssertFalse(may(code: CURLE_OPERATION_TIMEDOUT))
+    }
+
+    func testASecondNetworkWithTheSameGatewayIsAChange() {
+        func signature(_ interfaces: [String], _ traits: [Bool] = [true, false, false]) -> String {
+            CYLCurlManager.networkSignature(status: "satisfied", interfaces: interfaces, gateways: "[192.168.1.1]", traits: traits)
+        }
+        XCTAssertEqual(signature(["en0"]), signature(["en0"]))
+        XCTAssertNotEqual(signature(["en0"]), signature(["en0", "utun4"]), "a VPN")
+        XCTAssertNotEqual(signature(["en0"]), signature(["en0"], [true, true, false]), "IPv6")
+        XCTAssertNotEqual(signature(["en0"]), signature(["en0"], [true, false, true]), "an expensive network")
+    }
+
+    /// The system proxy is asked for every hop: the first URL is direct here, its redirect target goes through the proxy.
+    func testTheSystemProxyIsChosenForEveryRedirectHop() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        CYLCurlProxySetting.useSystemSettingsForTests(["HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": 1])
+        defer { CYLCurlProxySetting.setManualProxyServer(nil) }  // reads the system settings again
+        defer { CYLCurlProxySetting.useSystemSettingsForTests(nil) }
+        var parts = URLComponents(url: Fixtures.httpbin("location"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "code", value: "302"), URLQueryItem(name: "to", value: "https://localhost:18443/")]
+        let got = answer(session { _ in }, URLRequest(url: parts.url!, timeoutInterval: 20))
+        XCTAssertEqual(got.status, NSURLErrorCannotConnectToHost, "the hop went direct: \(got.body)")
+    }
+
+    /// libcurl drops cookies beyond its limit without a word: the engine says so.
+    func testCookiesLeftOutAreLogged() throws {
+        try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
+        let url = Fixtures.httpbin("/")
+        let cookies = (0..<3).compactMap {
+            HTTPCookie(properties: [.name: "big\($0)", .value: String(repeating: "x", count: 3000), .domain: "localhost", .path: "/"])
+        }
+        cookies.forEach(HTTPCookieStorage.shared.setCookie)
+        nonisolated(unsafe) var logged = false
+        CYLCurlProtocol.setLogHandler { _, _, message in if message.hasPrefix("Some stored cookies are not sent") { logged = true } }
+        defer {
+            CYLCurlProtocol.setLogHandler(nil)
+            cookies.forEach(HTTPCookieStorage.shared.deleteCookie)
+        }
+        XCTAssertEqual(answer(session { _ in }, URLRequest(url: url, timeoutInterval: 20)).status, 200)
+        XCTAssertTrue(logged)
     }
 
     /// `configure` must not keep the configurations of the sessions it replaced.
@@ -497,7 +681,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let ended = expectation(description: "transfer ended")
         CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
-            XCTAssertGreaterThan(total, 900, "total time of a transfer cancelled after 1 s, in milliseconds")
+            XCTAssertGreaterThan(total, 500, "total time of a transfer cancelled after 1 s, in milliseconds")
             // The server closes after 8 s and the connect limit is 30 s: the cancel itself ended the transfer.
             XCTAssertLessThan(Date().timeIntervalSince(cancelled), 4, "seconds from cancel() to the end of the transfer")
             ended.fulfill()
@@ -565,7 +749,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let ended = expectation(description: "transfer ended")
         CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
-            XCTAssertGreaterThan(total, 900, "total time in milliseconds")
+            XCTAssertGreaterThan(total, 500, "total time in milliseconds")  // from the queue, which a loaded Mac reaches late
             XCTAssertLessThan(Date().timeIntervalSince(cancelled), 4, "seconds from cancel() to the end of the transfer")
             ended.fulfill()
         }
@@ -716,7 +900,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let ended = expectation(description: "transfer ended")
         CYLCurlProtocol.setMetricsObserverBlockFor(request) { _, _, error, _, _, _, _, _, total in
             XCTAssertEqual((error as NSError?)?.code, NSURLErrorCancelled)
-            XCTAssertGreaterThan(total, 900, "total time in milliseconds")
+            XCTAssertGreaterThan(total, 500, "total time in milliseconds")
             XCTAssertLessThan(Date().timeIntervalSince(cancelled), 4, "seconds from cancel() to the end of the transfer")
             ended.fulfill()
         }

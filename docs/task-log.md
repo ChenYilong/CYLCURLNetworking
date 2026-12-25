@@ -1,5 +1,12 @@
 # Task log
 
+## DONE (2026-12-25): RN-RELOAD-ANDROID, pull request 33 (Orca task `task_194345ee79c0`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (draft pull request 33), Windows, API 34 emulator. The point is in the description of pull request 32 and 33.
+- **Prompt (summary) / 摘要:** test a React Native reload and a Flutter hot restart on Android with a slow request running, and cancel all calls there if the old request goes on or answers into the new run. 在 Android 上带慢请求测试 reload 与 hot restart；旧请求继续或回到新一轮时取消全部请求。
+- **Rubric:** 100 = both frameworks seen without the fix and with it, on all three engines. 80 = fix verified, one "without" run missing.
+- **Status:** DONE, ticked in pull request 33; one case not reached: React Native without the fix on Cronet. With the fix `run.sh` exits 0 for React Native and Flutter. Without it: Flutter shows the fault on all three engines (exit 1), React Native on okhttp and libcurl; its Cronet case was not reached because the app stalled downloading the JavaScript bundle after a reload.
+
 ## TODO (2026-12-24): iOS points of pull request 32
 
 - **Context:** branch `ChenYilong/open-items-2026-12-24` (draft pull request 32), Orca task `task_870977050293`. The points, with "to do" and "done when", are its description.
@@ -686,3 +693,41 @@
 - **Context:** branch `mac/open-items-2026-12-24` from `ChenYilong/open-items-2026-12-24` (135db1d); Windows owns `android/`, `packages/harmonyos/`, `Binaries/`; another Mac worker owns `ios/Sources`, `scripts/verify-ios`, and `docs/Network-Engines.md` except one paragraph.
 - **Prompt (summary) / 摘要:** P31-1 (android job tests and lints `:cyllocalproxy`, prints tests per module), then IOS-SKILLPIN, SECTRANSP-UPKEEP, NOTES-STALE, LOG-TODO, REL-NAMES, SONAR-LOCK, REL-DRY, CI-TSAN, CI-ARM64, HOS-MAC, SKILL-EXAMPLES; evidence in one comment on pull request 32.
 - **Status / 状态:** pushed; not scored (the owner scores). Left open on purpose: SONAR-LOCK (waits for #28), CI-ARM64 and CI-TSAN (owner decisions), the publish half of REL-DRY, the Xcode-project trait and the Android example run of SKILL-EXAMPLES.
+
+
+## DONE (2026-12-25): SKILL-EXAMPLES, iOS part: the engine trait in an Xcode app project (Orca task `task_9fceb2e0e6fd`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (PR 33) at 49702f5; the Android example of SKILL-EXAMPLES belongs to Windows.
+- **Prompt (summary) / 摘要:** in a scratch `.xcodeproj` with the released 1.101.2, find how the trait is written into `project.pbxproj`, build with the default traits and without libcurl, show the link result, and correct `references/ios.md`. / 在临时 `.xcodeproj` 中确认 trait 如何写入 `project.pbxproj`，分别构建默认与不含 libcurl 的应用，用链接结果证明，并更正 `references/ios.md`。
+- **Rubric:** 100 = both builds succeed with libcurl symbols present and absent; `ios.md` states the run, its date and what was not tried.
+- **Result / 结果:** `traits = (Cronet, );` links Cronet and no libcurl; no key links libcurl; `()` links neither. The Xcode window was not tried. / `traits = (Cronet, );` 只链接 Cronet；不写该键链接 libcurl；`()` 两者都不链接。未在 Xcode 窗口中尝试。
+- **Status / 状态:** not scored (the owner scores).
+
+
+## DONE (2026-12-25): IOS-PROXY-PORT, `CYLLocalProxy` keeps its port over a quick restart (Orca task `task_e0b846ee72da`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (PR 33), after b7433f0 (the same defect on Android).
+- **Prompt (summary) / 摘要:** start the new listener only after the old one reported `.cancelled` (1 s limit), also on restart after a failure and in the foreground; `stop()` wins over a waiting start; tests; CHANGELOG. / 旧监听报告 `.cancelled` 后才启动新监听（上限 1 秒），失效与回前台的重建同样处理；`stop()` 优先于等待中的启动；测试与 CHANGELOG。
+- **Rubric:** 100 = the quick-restart test fails on b7433f0 and passes with the fix; a taken port falls back; a stopped waiting start reports once.
+- **Status / 状态:** not scored (the owner scores). The 1 s limit has no test. / 1 秒上限没有测试。
+
+
+## DONE (2026-12-25): Owner's decisions of 2026-12-25 (draft pull request 33, Orca task `task_565a215c208c`)
+
+- libcurl on iOS stays without HTTP/3 and without a proxy from a PAC file; both are known limits (`Network-Engines.md`). / iOS 的 libcurl 不做 HTTP/3 和 PAC 代理，作为已知限制。
+- Thread Sanitizer, the libcurl comparison and the four bridge app builds stay by hand before a release; `verify-bridges/pin.sh` runs in CI (`ci-cd.md`). / 三项检查仍在发布前手工做；`pin.sh` 进 CI。
+- The Swift mirror follows a published release by itself; npm and Maven Central stay manual (`Release.md`). / 镜像随发布自动同步；npm 与 Maven Central 仍手动。
+- The HarmonyOS libcurl HAR is not attached before it has run on a real arm64 phone; nothing goes to ohpm for now. / 鸿蒙 libcurl HAR 在 arm64 真机跑过前不发布；暂不发 ohpm。
+- The three `NOSONAR` markers stay: `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` line 143 (c:S4423, TLS 1.2 is the minimum, known false positive) and line 385 (c:S995, JNI fixes the parameter types); `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` line 216 (c:S4423, the same). / 三处 `NOSONAR` 保留。
+- Open SonarCloud findings stay open and are not marked as accepted. / 未解决的 SonarCloud 问题保持打开，不标记为接受。
+- The ten names of the public Swift API stay; old branches stay; the wish "Windows / other" is dropped; the engine switch of `CYLWebViewController` is already done: its master uses the product `CYLNetworkEngine` (libcurl, the default trait) since [CYLWebViewController#67](https://github.com/ChenYilong/CYLWebViewController/pull/67), merged on 2026-12-21; no real devices for now. / 十个公开 Swift API 名称保留；旧分支保留；放弃 “Windows / other”；`CYLWebViewController` 的引擎开关已完成：其 master 自 2026-12-21 合并上述 #67 起使用 `CYLNetworkEngine`（libcurl，默认 trait）；暂不用真机。
+- **Status / 状态:** not scored (the owner scores).
+
+
+## DONE (2026-12-25): CI-IOS-CUT, upload 30 of the cut-upload test got no answer within 60 s (Orca task `task_fd1e042b2a3a`)
+
+- **Context:** branch `ChenYilong/open-items-after-1.101.2` (PR 33); job `ios` of run 51739158066 on ca27b7d; `ios/` unchanged since a green run.
+- **Cause / 原因:** not reproduced as a 60 s stall. The test server copied the whole body for every 16 KB record (`bytes +=`), about 500 MB per 4 MB upload: 24 ms here, 973 ms at background priority. With a server that reads slowly on purpose, 80 uploads of about 11 s each never made it wait 0.5 s for bytes, so no stall of the library's resend was seen. That this copying made upload 30 exceed 60 s on the runner is a likely explanation, not a proven one. / 未能复现 60 秒停滞。测试服务器每收 16 KB 就复制整个请求体；故意慢读时库没有停顿。该复制是超时的可能原因，但未被证明。
+- **Change / 改动:** `verify-harmonyos/stall.py` reads the body into a `bytearray` and prints a line for a body that takes over 5 s. No timeout raised, no test changed. / 改用 `bytearray`，超过 5 秒时打印一行；未放宽超时，未改测试。
+- **Checks / 检查:** `verify-ios/unit.sh`: 194 run, 193 passed, 1 skipped, 0 failed; the test took 0.8 s.
+- **Status / 状态:** not scored (the owner scores).

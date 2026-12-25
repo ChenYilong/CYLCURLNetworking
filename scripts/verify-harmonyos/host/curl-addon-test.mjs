@@ -3,7 +3,7 @@
 // create / perform / cancel against scripts/verify-ios/server.py on two ports.
 // Usage: node curl-addon-test.mjs <addon> <ca.pem> <other-ca.pem> <port> <second port>
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const [addonPath, caPath, otherCaPath, port, secondPort] = process.argv.slice(2);
@@ -105,6 +105,53 @@ const cases = {
     assert.match(message, /^curl error 7: /);
   },
 };
+
+// A hanging DNS lookup: host-check.sh preloads slow_dns.c, which holds the lookup of hang.cyl.test for 12 s. Without
+// CURLMOPT_QUICK_EXIT, closing the handle of a failed request waits for that lookup, so the time limits below would fail.
+const slowDnsLog = process.env.CYL_SLOW_DNS_LOG;
+const [, major, minor] = curl.version().match(/^libcurl\/(\d+)\.(\d+)/);
+const quickExit = Number(major) > 8 || (Number(major) === 8 && Number(minor) >= 20);
+const marks = (word) => (existsSync(slowDnsLog) ? readFileSync(slowDnsLog, 'utf8').split('\n').filter((line) => line === word).length : 0);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (condition, ms) => {
+  for (const end = Date.now() + ms; !condition(); await sleep(20)) assert.ok(Date.now() < end, 'not reached in ' + ms + ' ms');
+};
+const hanging = (extra) => args('', { url: `https://hang.cyl.test:${port}/json`, connectTo: [], ...extra });
+
+const dnsCases = {
+  async cancelEndsAHangingLookup() {
+    const before = marks('enter');
+    const id = curl.create();
+    const pending = failure(curl.perform(id, hanging()));
+    await until(() => marks('enter') > before, 5000);
+    const started = Date.now();
+    curl.cancel(id);
+    assert.equal(await pending, 'Canceled');
+    assert.ok(Date.now() - started < 3000, 'took ' + (Date.now() - started) + ' ms');
+  },
+  async connectTimeoutEndsAHangingLookup() {
+    const before = marks('enter');
+    const started = Date.now();
+    assert.match(await failure(curl.perform(curl.create(), hanging({ connectTimeoutMs: 1000 }))), /^curl error 28: /);
+    assert.ok(Date.now() - started < 4000, 'took ' + (Date.now() - started) + ' ms');
+    assert.ok(marks('enter') > before);
+  },
+  async aRequestSucceedsWhileALookupHangs() {
+    assert.ok(marks('enter') > marks('return'), 'no lookup is hanging');
+    assert.equal((await run('/json')).code, 200);
+  },
+  async lookupsReturnAfterTheirHandlesWereClosed() {
+    await until(() => marks('return') === marks('enter'), 30000);
+    await sleep(200);
+    assert.equal((await run('/json')).code, 200);
+  },
+};
+if (slowDnsLog && quickExit) {
+  Object.assign(cases, dnsCases);
+} else {
+  assert.ok(!process.env.CYL_SLOW_DNS_REQUIRED, 'the hanging DNS cases must run: ' + curl.version());
+  console.log('NOT RUN: the hanging DNS cases (Linux with libcurl 8.20 or later)');
+}
 
 let failed = 0;
 for (const [name, body] of Object.entries(cases)) {

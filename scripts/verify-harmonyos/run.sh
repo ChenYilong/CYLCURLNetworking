@@ -11,6 +11,7 @@
 # Env: CYL_HARMONY_SIGNING=<file with one signingConfigs entry named "default"> if the install demands a signature;
 #      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`;
 #      CYL_TEST_LIVE=1 also runs the libcurl case that asks a public HTTPS host with the system CA file.
+#      CYL_TEST_SLOW=1 also runs the case of the pool's idle limit, which takes two minutes.
 set -euo pipefail
 deveco=${DEVECO:-/Applications/DevEco-Studio.app/Contents}
 # macOS keeps Java in jbr/Contents/Home and Node in tools/node/bin; Windows has jbr and tools/node.
@@ -50,11 +51,14 @@ signing=""; signing_ref=""
 if [[ -n "${CYL_HARMONY_SIGNING:-}" ]]; then
   signing=$(cat "$CYL_HARMONY_SIGNING"); signing_ref=', "signingConfig": "default"'
 fi
+# Without a device the HARs are for a release: built in release mode, so their oh-package.json5 does not say "debug": true.
+# With a device the tests install debug HAPs, so only the debug mode exists.
+release_mode=""; [[ -n "$target" ]] || release_mode=', { "name": "release" }'
 module_json=""
 for m in "${modules[@]}"; do module_json+="{ \"name\": \"$m\", \"srcPath\": \"./$m\" }, "; done
 cat > "$project/build-profile.json5" <<JSON
 { "app": { "signingConfigs": [ $signing ], "products": [ { "name": "default", "compatibleSdkVersion": "5.1.0(18)",
-      "targetSdkVersion": "6.0.1(21)", "runtimeOS": "HarmonyOS"$signing_ref } ], "buildModeSet": [ { "name": "debug" } ] },
+      "targetSdkVersion": "6.0.1(21)", "runtimeOS": "HarmonyOS"$signing_ref } ], "buildModeSet": [ { "name": "debug" }$release_mode ] },
   "modules": [ ${module_json%, } ] }
 JSON
 cd "$project"
@@ -76,7 +80,7 @@ if [[ -z "$target" ]]; then
   echo '{ "modelVersion": "5.0.0", "dependencies": {}, "overrides": { "cyl-curl-networking": "file:./cyl_cronet" } }' > oh-package.json5
   if [[ "${#modules[@]}" -gt 1 ]]; then "$ohpm" install --all; fi
   for m in "${modules[@]}"; do
-    "$hvigorw" --no-daemon --mode module -p "module=$m@default" -p product=default assembleHar
+    "$hvigorw" --no-daemon --mode module -p "module=$m@default" -p product=default -p buildMode=release assembleHar
   done
   find . -name '*.har' -path '*/build/*'
   echo "work folder: $project"
@@ -141,8 +145,10 @@ JSON
   rm -f "$dir/ets/test/"*.bak
   printf "import suite from './Suite';\nexport default function testsuite(): void {\n  suite();\n}\n" > "$dir/ets/test/List.test.ets"
   live=false; [[ "${CYL_TEST_LIVE:-}" != 1 ]] || live=true
-  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\nexport const LIVE: boolean = %s;\n" \
-    "$server_ip" "$ca_pem" "$live" \
+  slow=false; [[ "${CYL_TEST_SLOW:-}" != 1 ]] || slow=true
+  emulator=false; [[ "$target" != 127.0.0.1:* ]] || emulator=true
+  printf "export const SERVER_IP: string = '%s';\nexport const CA_PEM: string = '%s';\nexport const LIVE: boolean = %s;\nexport const SLOW: boolean = %s;\nexport const EMULATOR: boolean = %s;\n" \
+    "$server_ip" "$ca_pem" "$live" "$slow" "$emulator" \
     > "$dir/ets/test/VerifyConfig.ets"
   cat > "$dir/ets/testability/TestAbility.ets" <<'ETS'
 import { UIAbility, Want, AbilityConstant } from '@kit.AbilityKit';
@@ -194,7 +200,7 @@ for m in "${modules[@]}"; do
     done
   fi
   "$hdc" -t "$target" shell aa test -b com.chenyilong.cylverify -m "${m}_test" -s unittest OpenHarmonyTestRunner \
-    -s timeout 60000 | tee "$work/$m.test.log" || true
+    -s timeout "$([[ "${CYL_TEST_SLOW:-}" == 1 ]] && echo 200000 || echo 60000)" | tee "$work/$m.test.log" || true
   grep -E '^OHOS_REPORT_(RESULT|CODE)' "$work/$m.test.log" || true
   grep -q 'Tests run: [1-9][0-9]*, Failure: 0, Error: 0' "$work/$m.test.log" && grep -q 'OHOS_REPORT_CODE: 0' "$work/$m.test.log" \
     || status=1
@@ -206,8 +212,14 @@ if [[ -n "${CYL_SERVER_IP:-}" ]]; then
   awk '/^ *it\(/ { split($0, part, "\047"); name = part[2] }
     name != "" && (/SERVER_IP !== .127\.0\.0\.1./ || /await failsOnceOnHttp2/) { print name }' "$here/CurlList.test.ets"
 fi
+if [[ "$target" != 127.0.0.1:* ]]; then
+  echo "-- NOT RUN without an emulator target (no assertion ran): libcurl_upload_cut_without_port_forwarding_is_sent_again"
+fi
+if [[ "${CYL_TEST_SLOW:-}" != 1 ]]; then
+  echo "-- NOT RUN without CYL_TEST_SLOW=1 (no assertion ran): libcurl_handle_idle_for_two_minutes_is_closed"
+fi
 if [[ "${CYL_TEST_LIVE:-}" != 1 ]]; then
-  echo "-- NOT RUN without CYL_TEST_LIVE=1 (no assertion ran): libcurl_public_host_is_trusted_through_the_system_ca_file"
+  echo "-- NOT RUN without CYL_TEST_LIVE=1 (no assertion ran): libcurl_public_host_is_trusted_through_the_system_ca_file libcurl_http3_to_a_public_host"
 fi
 echo "-- server logs (count of each line) --"
 sort "$work"/server-*.log | uniq -c

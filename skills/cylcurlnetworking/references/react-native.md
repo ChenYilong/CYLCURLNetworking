@@ -4,7 +4,7 @@ Full document: [Usage-ReactNative.md](https://github.com/ChenYilong/CYLCURLNetwo
 
 ## Add
 
-Install the package attached to the release (npm cannot install a subfolder of a git repository; the npm registry can be behind the GitHub release, it has 0.3.0):
+Install the package attached to the release (npm cannot install a subfolder of a git repository; npm also serves 1.101.2 since 2026-12-25, but a later release can reach GitHub first):
 
 ```bash
 npm install https://github.com/ChenYilong/CYLCURLNetworking/releases/download/1.101.2/cyl-curl-networking-react-native-1.101.2.tgz

@@ -27,6 +27,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(sys.argv[1])
 
 
+idle_watched = threading.Event()
+idle_closed = threading.Event()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -42,6 +46,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/idle-"):
+            self.answer_idle_case()
+            return
         if self.path.startswith("/login"):
             self.redirect_to_auth()
             return
@@ -56,6 +63,30 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         time.sleep(30)  # longer than every client waits
         self.close_connection = True
+
+    def answer_idle_case(self):
+        """The pool's idle limit. `/idle-slow` answers after `/idle-watched`, so the client gets its handle back last and
+        takes it first; `/idle-closed` says whether the connection of `/idle-watched` has been closed."""
+        if self.path == "/idle-slow":
+            idle_watched.clear()
+            idle_closed.clear()
+            idle_watched.wait(10)
+            time.sleep(0.5)
+        body = b"ok"
+        if self.path == "/idle-closed":
+            body = b"closed" if idle_closed.wait(5) else b"open"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        if self.path == "/idle-watched":
+            self.watched = True
+            idle_watched.set()
+
+    def finish(self):
+        if getattr(self, "watched", False):
+            idle_closed.set()
+        super().finish()
 
     def answer_auth_or_cut_gzip(self):
         """/auth sends the Authorization header back; /gzip-cut a gzip body without its trailer."""
@@ -104,15 +135,26 @@ def read_body(connection, head, rest):
     if b"content-length:" not in lowered:
         return b""
     size = int(lowered.split(b"content-length:")[1].split(b"\r\n")[0])
-    while len(rest) < size:
-        chunk = connection.recv(65536)
-        if not chunk:
-            raise OSError("closed")
-        rest += chunk
-    return rest[:size]
+    # A bytearray grows in place. `bytes += chunk` copied all of it for every TLS record (16 KB): about 500 MB of copying
+    # for one 4 MB upload, which took a second on a starved machine instead of milliseconds.
+    body = bytearray(rest)
+    began = time.monotonic()
+    try:
+        while len(body) < size:
+            chunk = connection.recv(65536)
+            if not chunk:
+                raise OSError("closed")
+            body += chunk
+    finally:
+        # Says where the time of a slow test went: with this line the request reached the server, without it it did not.
+        if time.monotonic() - began > 5:
+            print("stall.py: %s: %d of %d body bytes after %.1f s" % (path_of(head).decode("latin-1"), len(body), size,
+                  time.monotonic() - began), file=sys.stderr, flush=True)
+    return bytes(body[:size])
 
 
 second_request = threading.Event()
+cut_upload = threading.Event()  # the next connection is that upload, sent again: it needs no delay
 dropped_heads = set()  # SHA-256 of the head of every request that was dropped at a connection's second request
 LATE_SECONDS = 65
 
@@ -131,8 +173,9 @@ def path_of(head):
 def serve_dying(connection, number, context):
     try:
         connection.settimeout(30)
-        if number:
+        if number and not cut_upload.is_set():
             time.sleep(1.5)  # longer than the client's read timeout
+        cut_upload.clear()
         with context.wrap_socket(connection, server_side=True) as secure:
             head, rest = read_request(secure)
             if path_of(head).startswith(b"/probe"):
@@ -147,6 +190,8 @@ def serve_dying(connection, number, context):
                 read_body(secure, head, rest)  # the body is read first: the client has sent all of it when the connection closes
             if path_of(head).startswith(b"/probe-late"):
                 time.sleep(LATE_SECONDS)
+            if path_of(head).startswith(b"/probe-cut"):
+                cut_upload.set()
     except OSError:
         connection.close()
 

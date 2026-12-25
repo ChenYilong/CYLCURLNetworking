@@ -6,6 +6,9 @@
 # Usage: scripts/verify-bridges/pin.sh [libcurl|cronet]   (default: both). Env CYL_PIN=<commit> uses that commit
 # in place of the exact version or revision in the manifests: before the tag of a release exists, give the pushed commit; or give a
 # wrong one to see the check fail (the manifests in the working copy stay as they are).
+# Env CYL_PIN_FALLBACK=<pushed commit> (CI: the head of the pull request): the pin is used as written, except an exact
+# version whose tag GitHub does not have yet (a release pull request); then that commit is used. A revision that is not on
+# GitHub, and a tag list that cannot be read, stay errors. It prints which of the two it used and why.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -54,9 +57,23 @@ check() {
   # The manifests hold `exact: "<version>"` in a release and `revision: "<commit>"` between releases.
   pin=$(sed -n -E 's/.*(revision|exact): "([0-9a-f.]+)".*/\2/p' "$manifest" | head -n 1)
   [[ -n "$pin" ]] || { echo "$name: no pinned revision or version in the manifest"; return 1; }
-  if [[ -n "${CYL_PIN:-}" ]]; then
-    sed -i '' -E "s/(revision|exact): \"[0-9a-f.]+\"/revision: \"$CYL_PIN\"/" "$manifest"
-    pin=$CYL_PIN
+  local use=${CYL_PIN:-}
+  if [[ -z "$use" && -n "${CYL_PIN_FALLBACK:-}" ]]; then
+    if ! grep -q 'exact: "' "$manifest"; then
+      echo "$name: using the pin as written ($pin): it is a revision, which has no fallback"
+    else
+      local found=0
+      git ls-remote --exit-code --tags https://github.com/ChenYilong/CYLCURLNetworking.git "refs/tags/$pin" > /dev/null || found=$?
+      case $found in
+        0) echo "$name: using the pin as written ($pin): GitHub has the tag" ;;
+        2) use=$CYL_PIN_FALLBACK; echo "$name: using commit $use instead of $pin: GitHub has no tag $pin yet" ;;
+        *) echo "$name: cannot read the tags on GitHub (git ls-remote exit $found)"; return 1 ;;
+      esac
+    fi
+  fi
+  if [[ -n "$use" ]]; then
+    sed -i '' -E "s/(revision|exact): \"[0-9a-f.]+\"/revision: \"$use\"/" "$manifest"
+    pin=$use
   fi
   echo "== $name, CYL_NETWORKING_ENGINES=$trait, pin $pin"
   local options=(--package-path "$dir" --cache-path "$work/cache" --scratch-path "$dir/.build" --disable-sandbox)

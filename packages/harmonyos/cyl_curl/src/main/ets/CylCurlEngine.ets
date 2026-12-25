@@ -17,13 +17,15 @@ export interface CylCurlEngineOptions {
    * the client's connect timeout.
    */
   readTimeoutMillis?: number;
+  /** Try HTTP/3 first and fall back to HTTP/2 or 1.1. Default false: HTTP/2 over TCP. */
+  http3?: boolean;
 }
 
 /**
- * [EN] The libcurl engine: curl with OpenSSL and nghttp2 (HTTP/1.1, HTTP/2), built by
+ * [EN] The libcurl engine: curl with OpenSSL, nghttp2 and ngtcp2/nghttp3 (HTTP/1.1, HTTP/2, opt-in HTTP/3), built by
  * `scripts/build-libcurl-harmonyos.sh` and called through the Node-API module `libcylcurlnapi.so`.
  * Bodies are decoded (gzip, deflate). Create the engine once and share it.
- * [CN] libcurl 引擎：curl + OpenSSL + nghttp2，经 Node-API 模块调用；响应体已解码。
+ * [CN] libcurl 引擎：curl + OpenSSL + nghttp2 + ngtcp2/nghttp3（HTTP/3 需开启），经 Node-API 模块调用；响应体已解码。
  */
 export class CylCurlEngine implements CylNetworkEngine {
   readonly name: string = 'libcurl';
@@ -31,6 +33,7 @@ export class CylCurlEngine implements CylNetworkEngine {
   private readonly caCertificatesPem: string | undefined;
   private readonly connectTo: string[];
   private readonly readTimeoutMillis: number;
+  private readonly http3: boolean;
 
   /** Throws `Error` for a host with `:` or white space, or an address with white space, brackets or `%`. */
   constructor(options?: CylCurlEngineOptions) {
@@ -41,6 +44,7 @@ export class CylCurlEngine implements CylNetworkEngine {
     if (this.readTimeoutMillis < 0) {
       throw new Error('timeout < 0');
     }
+    this.http3 = options?.http3 ?? false;
   }
 
   newExchange(request: CylRequest, options: CylEngineOptions): CylExchange {
@@ -54,6 +58,7 @@ export class CylCurlEngine implements CylNetworkEngine {
       followRedirects: options.followRedirects,
       caPem: this.caCertificatesPem,
       connectTo: this.connectTo,
+      http3: this.http3,
     };
     return new CurlExchange(this.name, request, args);
   }

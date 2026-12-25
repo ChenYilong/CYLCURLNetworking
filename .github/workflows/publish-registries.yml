@@ -1,24 +1,35 @@
-# Publishes a released tag to npm and Maven Central; run by hand. pub.dev and ohpm are published by hand
-# (docs/Release.md). A registry version can never be replaced, so each job runs in the `release` environment
-# (required reviewer) and skips what its registry already has. A tag below the CYLTabBarController master version
-# fails the first job and nothing is published (scripts/release/check-version-floor.py).
+# Publishes a released tag. pub.dev and ohpm are published by hand (docs/Release.md).
+# - A published GitHub release starts it: only the version floor and the Swift mirror run.
+# - A manual start with a tag runs the version floor, npm, Maven Central and the mirror (which is then "already there",
+#   or a retry). npm and Maven Central run only on a manual start: the owner decides about them each time.
+# - A manual start with mirror_check runs one job that tries the mirror token with a dry-run push; nothing is published.
+# A registry version can never be replaced, so the npm and Maven jobs run in the `release` environment (required reviewer)
+# and skip what their registry already has. A tag below the CYLTabBarController master version fails the first job and
+# nothing is published (scripts/release/check-version-floor.py).
 name: Publish registries
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
         description: Existing release tag
-        required: true
+        required: false
+      mirror_check:
+        description: Only try the Swift mirror token (dry-run push); publish nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  TAG: ${{ inputs.tag }}
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   version-floor:
+    if: ${{ !inputs.mirror_check }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -27,6 +38,7 @@ jobs:
         run: python3 -I scripts/release/check-version-floor.py "$TAG"
 
   npm:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.mirror_check }}
     needs: version-floor
     runs-on: ubuntu-latest
     environment: release
@@ -53,6 +65,7 @@ jobs:
           done
 
   maven-central:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.mirror_check }}
     needs: version-floor
     runs-on: ubuntu-latest
     environment: release
@@ -70,3 +83,45 @@ jobs:
           if curl -sfo /dev/null "$pom"; then echo "$TAG is already on Maven Central"; exit 0; fi
           printf '%s' "$SIGNING_KEY" | gpg --batch --import
           scripts/release/central.sh "$TAG"
+
+  # No environment: SWIFT_MIRROR_TOKEN is a repository secret. persist-credentials is off in both jobs: the checkout's own
+  # Authorization header would be sent to the mirror next to the token, and GitHub refuses two.
+  swift-mirror:
+    if: ${{ !inputs.mirror_check }}
+    needs: version-floor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Copy the release to CYLCURLNetworking-Swift (release/mirror.sh)
+        env:
+          CYL_MIRROR_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: scripts/release/mirror.sh "$TAG"
+
+  mirror-check:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mirror_check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: A dry-run push to the mirror passes with the token and is refused without it
+        env:
+          CYL_MIRROR_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          url=https://github.com/ChenYilong/CYLCURLNetworking-Swift.git
+          ref=refs/heads/write-check-$GITHUB_RUN_ID
+          [ -n "$CYL_MIRROR_TOKEN" ] || { echo "the secret SWIFT_MIRROR_TOKEN is empty"; exit 1; }
+          git init -q check && cd check
+          git -c user.name=check -c user.email=check@invalid commit -q --allow-empty -m check
+          if git push --dry-run "$url" "HEAD:$ref"; then echo "a push without a token was NOT refused"; exit 1; fi
+          echo "control: refused without the token"
+          header="Authorization: Basic $(printf 'x-access-token:%s' "$CYL_MIRROR_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=$header" push --dry-run "$url" "HEAD:$ref"
+          echo "the dry-run push with the token passed; nothing was written"
+          if git ls-remote --exit-code "$url" "$ref"; then echo "the ref exists"; exit 1; fi

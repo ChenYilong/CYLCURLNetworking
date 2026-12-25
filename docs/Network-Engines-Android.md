@@ -98,6 +98,11 @@ cronet.newCall(request).enqueue(object : CYLCallback {
   An `Authorization` header of the request wins, and so does a login that a `Location` names itself.
   [CN] libcurl：请求 URL 里的账号密码会发送，并在同源重定向后保留（跨源不带）。请求自带的 `Authorization` 头优先，`Location`
   里自带的账号密码也优先。
+- [EN] libcurl: an upload whose reused connection is reset while the body is being sent is sent once more on a new one, when
+  no byte of an answer came, no redirect was followed and more than 64 KiB of the body had still to be sent. libcurl itself sends a request
+  again, a POST too, when a reused connection closes before any byte of an answer, also after the whole body arrived.
+  [CN] libcurl：复用连接在发送请求体时被重置的上传，会在新连接上再发一次；条件是没有收到任何响应字节、没有跟随过重定向、请求体
+  还有 64 KiB 以上没有发出。libcurl 本身在复用连接于收到任何响应字节前关闭时会重发请求（POST 也会），即使请求体已完整到达。
 - [EN] libcurl: a gzip answer that ends early and an HTTP/2 GOAWAY with an error code fail the request. The engine has no
   proxy setting and does not read the system proxy; libcurl itself still reads the process's `http_proxy`,
   `https_proxy` and `all_proxy` variables if something sets them, and a refused `CONNECT` is untested.
@@ -127,7 +132,7 @@ cronet.newCall(request).enqueue(object : CYLCallback {
 [EN] `Binaries/android/libcurl/<ABI>/libcylcurl.so` and its headers are built from source by
 `scripts/build-libcurl-android.sh` (NDK r27, API 24, 16 KB pages, OpenSSL and nghttp2 linked in and hidden, only the `http` and `https`
 protocols, no local paths). The JNI bridge `android/cylnetworking-curl/src/main/cpp/cyl_curl_jni.c` is compiled by Gradle (CMake),
-so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, its ISC-licensed `inet_pton` / `inet_ntop`, nghttp2 and its `sfparse`, nghttp3, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
+so building `:cylnetworking-curl` needs NDK 27.2.12479018. Licenses: `third-party-licenses/` (curl, its ISC-licensed `inet_pton` / `inet_ntop`, nghttp2, nghttp3, the `sfparse` both of them build, ngtcp2, OpenSSL), also packaged in the libcurl AAR under `META-INF/licenses/cylcurl/`. nghttp3 and ngtcp2 (both MIT) are linked in for HTTP/3.
 Versions: curl 8.24.0, OpenSSL 3.5.10, nghttp2 1.71.0, nghttp3 1.20.0, ngtcp2 1.27.0. OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in 3.5.11, which had no tag on 2026-12-24.
 [CN] `libcylcurl.so` 由 `scripts/build-libcurl-android.sh` 从源码编译（不含本地路径）；JNI 桥由 Gradle（CMake）编译，需要 NDK 27.2.12479018。协议只有 `http` 与 `https`。OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。
 
@@ -182,4 +187,9 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
   New cases: cancel and `callTimeout` during a stalled TLS handshake, the read timeout, a non-ASCII host. A DNS lookup
   that hangs was not tested.
   [CN] 2026-12-24 重建库后（仅 HTTP/HTTPS）在 API 34 x86_64 与 API 30 x86 模拟器上各 26 个用例，无失败（x86 跳过公网 HTTP/3 用例）；卡住的 DNS 查询未测试。
+- [x] [EN] 2026-12-24, API 34 emulator started with a resolver that never answers (`-dns-server 10.255.255.1`,
+  `CYL_TEST_DNS_HANG=1`): a `callTimeout` of 500 ms and `cancel()` each ended a request in its DNS lookup within 1.5 s.
+  [CN] 2026-12-24 在解析器永不应答的 API 34 模拟器上：500 ms 的 `callTimeout` 与 `cancel()` 都在 1.5 秒内结束了处于 DNS 查询中的请求。
+- [ ] [EN] Untested bridge rules: a response of 2 GiB, a failed Java allocation.
+  [CN] 未测试的桥接规则：2 GiB 响应、Java 内存分配失败。
 - [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。

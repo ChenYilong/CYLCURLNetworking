@@ -7,6 +7,9 @@
 # tests that wait more than a minute, and CYL_TEST_KNOWN_DEFECTS=1 the ones that fail today (the tests name them). It takes the ports 8080, 8081, 18443, 18447-18453 and
 # 19443-19449 on this computer, so only one run at a time can use them. Env CYL_ONLY_TESTING=CYLCurlTests/CYLCurlRetryTests
 # (a target, class or test) runs just that instead of both test targets.
+# Thread Sanitizer: Xcode sets halt_on_error=1, so one report ends the test process. A report about `followedHop` of
+# CYLCurlProtocol against its deallocation is a false positive (a small correct program of that shape gives it too).
+# TEST_RUNNER_TSAN_OPTIONS=halt_on_error=0 in front of this script keeps the process running and lists every report.
 set -euo pipefail
 udid=${1:?simulator UDID}
 shift

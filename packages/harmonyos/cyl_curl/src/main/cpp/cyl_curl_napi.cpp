@@ -5,6 +5,8 @@
 
 #include <curl/curl.h>
 
+#include "cyl_resend.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -13,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -20,6 +23,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include <pthread.h>
 #include <strings.h>
 
 namespace {
@@ -29,7 +33,6 @@ const char *const kSystemCaFile = "/etc/ssl/certs/cacert.pem";
 
 struct Task {
     std::atomic<bool> canceled{false};
-    napi_async_work work = nullptr; // Set while the transfer is queued or running; JS thread only.
     std::mutex wake_mutex;
     CURLM *multi = nullptr; // The multi handle of the running transfer, for cancel to wake; guarded by wake_mutex.
 };
@@ -80,6 +83,7 @@ struct Request {
     long connect_timeout_ms = 0;
     long read_timeout_ms = 0; // 0: no limit.
     bool follow_redirects = false;
+    bool http3 = false;
 };
 
 // Output, written by the worker thread.
@@ -99,7 +103,7 @@ struct Call {
     Request request;
     Response response;
     // JS side.
-    napi_async_work work = nullptr;
+    napi_threadsafe_function done = nullptr; // Takes the finished call back to the JS thread.
     napi_deferred deferred = nullptr;
 };
 
@@ -404,6 +408,32 @@ CURLcode Run(const Connection &connection, Task *task, long read_timeout_ms, con
     return result;
 }
 
+// Whether the transfer that just ended is an upload to send once more (cyl_resend.h).
+bool UploadWasCut(CURL *curl, CURLcode code, size_t answered, size_t body_size, bool canceled) {
+    long new_connections = 0;
+    long redirects = 0;
+    curl_off_t sent = 0;
+    return curl_easy_getinfo(curl, CURLINFO_NUM_CONNECTS, &new_connections) == CURLE_OK &&
+           curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects) == CURLE_OK &&
+           curl_easy_getinfo(curl, CURLINFO_SIZE_UPLOAD_T, &sent) == CURLE_OK &&
+           cyl_may_send_again(code == CURLE_SEND_ERROR, new_connections, redirects, static_cast<long long>(answered), sent,
+                              static_cast<long long>(body_size), canceled);
+}
+
+// Runs the transfer, and once more for an upload that was cut (cyl_resend.h).
+CURLcode Transfer(const Connection &connection, const Call *call, char *error, bool *keep) {
+    const Request &request = call->request;
+    const Response &response = call->response;
+    CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error, keep);
+    if (UploadWasCut(connection.easy, code, response.headers.size() + response.body.size(),
+                     request.has_body ? request.body.size() : 0, call->task->canceled.load())) {
+        curl_easy_setopt(connection.easy, CURLOPT_FRESH_CONNECT, 1L);
+        *error = '\0';
+        code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error, keep);
+    }
+    return code;
+}
+
 void Perform(Call *call) {
     const Request &request = call->request;
     Response &response = call->response;
@@ -437,6 +467,8 @@ void Perform(Call *call) {
     if (connect_to_list != nullptr) curl_easy_setopt(curl, CURLOPT_CONNECT_TO, connect_to_list);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // Every encoding libcurl can decode; the body is decoded.
     curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
+    // HTTP/3 with curl's own fallback to HTTP/2 or 1.1; a libcurl built without HTTP/3 refuses the option, and HTTP/2 stays.
+    if (request.http3) curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_3));
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
     if (request.follow_redirects) {
@@ -473,8 +505,7 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
 
     bool keep = true;
-    if (const CURLcode code =
-            Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error.data(), &keep);
+    if (const CURLcode code = Transfer(connection, call, error.data(), &keep);
         code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
@@ -564,18 +595,105 @@ bool ReadRequest(napi_env env, napi_value args, Request *request) {
     }
     value = Property(env, args, "followRedirects");
     if (value != nullptr && napi_get_value_bool(env, value, &request->follow_redirects) != napi_ok) return false;
+    value = Property(env, args, "http3");
+    if (value != nullptr && napi_get_value_bool(env, value, &request->http3) != napi_ok) return false;
     return true;
 }
 
 // An exception that left a Node-API callback would end the app.
-void Execute(napi_env, void *data) {
-    auto *call = static_cast<Call *>(data);
+void Execute(Call *call) {
     try {
         Perform(call);
     } catch (const std::bad_alloc &) {
         call->response.ok = false;
         call->response.error = "out of memory"; // short enough to need no allocation
     }
+}
+
+// Takes a finished call back to the JS thread, which frees it.
+void Deliver(Call *call) {
+    std::unique_ptr<Call> owner(call);
+    const napi_threadsafe_function done = call->done; // The JS thread may free the call as soon as it has it.
+    const int64_t id = call->id;
+    const napi_status status = napi_call_threadsafe_function(done, call, napi_tsfn_blocking);
+    if (status == napi_ok) {
+        static_cast<void>(owner.release());
+    } else {
+        Tasks().Forget(id); // The environment is going away: nobody waits for the answer.
+    }
+    if (status != napi_closing) napi_release_threadsafe_function(done, napi_tsfn_release);
+}
+
+// The transfers that run at once, as OkHttp's dispatcher limits them; the others wait in order, without a thread.
+constexpr size_t kMaxRunning = 64;
+// A thread of its own for each running transfer, not the runtime's async-work pool: a few slow requests would hold all
+// of its threads and delay the async work of every other module of the app.
+constexpr size_t kThreadStack = 1024 * 1024;
+
+void *Work(void *first);
+
+class Dispatcher {
+public:
+    // False when no thread could be started; the call is then still the caller's.
+    bool Start(Call *call) {
+        std::scoped_lock lock(mutex_);
+        if (running_ >= kMaxRunning) {
+            waiting_.push_back(call);
+            return true;
+        }
+        pthread_attr_t attributes;
+        if (pthread_attr_init(&attributes) != 0) return false;
+        pthread_attr_setstacksize(&attributes, kThreadStack);
+        pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+        pthread_t thread;
+        const bool started = pthread_create(&thread, &attributes, Work, call) == 0;
+        pthread_attr_destroy(&attributes);
+        if (started) running_++;
+        return started;
+    }
+
+    // The call a thread runs after the one it finished, or nullptr when the thread is to end.
+    Call *Next() {
+        std::scoped_lock lock(mutex_);
+        if (waiting_.empty()) {
+            running_--;
+            return nullptr;
+        }
+        Call *call = waiting_.front();
+        waiting_.pop_front();
+        return call;
+    }
+
+    // The waiting call with this id, taken out of the queue, or nullptr.
+    Call *Take(int64_t id) {
+        std::scoped_lock lock(mutex_);
+        for (auto call = waiting_.begin(); call != waiting_.end(); ++call) {
+            if ((*call)->id == id) {
+                Call *found = *call;
+                waiting_.erase(call);
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+private:
+    std::mutex mutex_;
+    std::deque<Call *> waiting_;
+    size_t running_ = 0;
+};
+
+Dispatcher &Calls() {
+    static Dispatcher calls;
+    return calls;
+}
+
+void *Work(void *first) {
+    for (auto *call = static_cast<Call *>(first); call != nullptr; call = Calls().Next()) {
+        Execute(call);
+        Deliver(call);
+    }
+    return nullptr;
 }
 
 void Reject(napi_env env, napi_deferred deferred, const char *text) {
@@ -586,15 +704,14 @@ void Reject(napi_env env, napi_deferred deferred, const char *text) {
     napi_reject_deferred(env, deferred, error);
 }
 
-void Complete(napi_env env, napi_status status, void *data) {
+void Complete(napi_env env, napi_value, void *, void *data) {
     std::unique_ptr<Call> call(static_cast<Call *>(data));
     Tasks().Forget(call->id);
+    if (env == nullptr) return; // The environment is going away.
     const Response &response = call->response;
     void *buffer_data = nullptr;
     napi_value body = nullptr;
-    if (status == napi_cancelled) { // cancel() took it out of the queue: Execute never ran.
-        Reject(env, call->deferred, "Canceled");
-    } else if (!response.ok) {
+    if (!response.ok) {
         Reject(env, call->deferred, response.error.c_str());
     } else if (napi_create_arraybuffer(env, response.body.size(), &buffer_data, &body) != napi_ok ||
                (buffer_data == nullptr && !response.body.empty())) { // OpenHarmony can answer napi_ok without a buffer.
@@ -619,7 +736,6 @@ void Complete(napi_env env, napi_status status, void *data) {
         napi_set_named_property(env, result, "httpVersion", value);
         napi_resolve_deferred(env, call->deferred, result);
     }
-    napi_delete_async_work(env, call->work);
 }
 
 napi_value Create(napi_env env, napi_callback_info) {
@@ -659,18 +775,24 @@ napi_value PerformAsync(napi_env env, napi_callback_info info) {
     napi_value name = nullptr;
     if (napi_create_promise(env, &call->deferred, &promise) != napi_ok ||
         napi_create_string_utf8(env, "cylcurl.perform", NAPI_AUTO_LENGTH, &name) != napi_ok ||
-        napi_create_async_work(env, nullptr, name, Execute, Complete, call.get(), &call->work) != napi_ok) {
+        napi_create_threadsafe_function(env, nullptr, nullptr, name, 0, 1, nullptr, nullptr, nullptr, Complete,
+                                        &call->done) != napi_ok) {
         Tasks().Forget(id);
         napi_throw_error(env, nullptr, "perform: could not start the transfer");
         return nullptr;
     }
-    if (napi_queue_async_work(env, call->work) != napi_ok) {
-        napi_delete_async_work(env, call->work);
+    bool started = false;
+    try {
+        started = Calls().Start(call.get());
+    } catch (const std::bad_alloc &) {
+        started = false; // No room in the queue.
+    }
+    if (!started) {
+        napi_release_threadsafe_function(call->done, napi_tsfn_release);
         Tasks().Forget(id);
-        napi_throw_error(env, nullptr, "perform: could not queue the transfer");
+        napi_throw_error(env, nullptr, "perform: could not start the transfer");
         return nullptr;
     }
-    call->task->work = call->work;
     call.release(); // Complete owns it now
     return promise;
 }
@@ -682,15 +804,15 @@ napi_value Cancel(napi_env env, napi_callback_info info) {
     int64_t id = 0;
     if (argc < 1 || napi_get_value_int64(env, argv[0], &id) != napi_ok) return nullptr;
     auto task = Tasks().Find(id); // An unknown id is a no-op.
-    // Only the first cancel goes on: OpenHarmony answers napi_ok to a second napi_cancel_async_work for the same queued
-    // work, which must not get the chance to complete (and free) the call twice.
     if (task != nullptr && !task->canceled.exchange(true)) {
         {
             std::scoped_lock lock(task->wake_mutex);
             if (task->multi != nullptr) curl_multi_wakeup(task->multi);
         }
-        // A queued transfer is taken out of the queue; a running one refuses, and its loop stops it.
-        if (task->work != nullptr) napi_cancel_async_work(env, task->work);
+        if (Call *waiting = Calls().Take(id); waiting != nullptr) { // It has no thread yet: end it at once.
+            waiting->response.error = "Canceled";
+            Deliver(waiting);
+        }
     }
     return nullptr;
 }
