@@ -11,8 +11,11 @@ tag=${1:?release tag, for example 1.101.2}
 [[ $tag =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version tag: $tag"; exit 1; }
 cd "$(dirname "$0")/../.."
 url=${CYL_MIRROR_URL:-https://github.com/ChenYilong/CYLCURLNetworking-Swift.git}
+# Only a shallow clone fetches shallow: --depth would turn a full clone into a shallow one.
+depth=
+[[ $(git rev-parse --is-shallow-repository) = false ]] || depth=--depth=1
 # Forced into the local ref only: a checkout of a tag may hold it without its tag object, and a later fetch then fails.
-git fetch -q --depth=1 --no-tags origin "+refs/tags/$tag:refs/tags/$tag"
+git fetch -q ${depth:+"$depth"} --no-tags origin "+refs/tags/$tag:refs/tags/$tag"
 sha=$(git rev-parse "refs/tags/$tag^{commit}")
 
 there=$(git ls-remote --tags "$url" "refs/tags/$tag")
@@ -28,7 +31,7 @@ if [[ -n "$there" ]]; then
   exit 1
 fi
 
-git fetch -q --depth=1 --no-tags origin +refs/heads/master:refs/remotes/origin/master
+git fetch -q ${depth:+"$depth"} --no-tags origin +refs/heads/master:refs/remotes/origin/master
 master=$(git rev-parse origin/master)
 if [[ "$master" != "$sha" ]]; then
   echo "error: origin/master is $master, not $sha (tag $tag): the mirror copies master, so this must run directly after"
