@@ -18,6 +18,8 @@ dependencyResolutionManagement {
 
 Groovy `settings.gradle`: `maven { url "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/Binaries/android/maven" }`. Projects that declare repositories in the root `build.gradle` `allprojects {}` block add it there.
 
+From 1.101.2 on, Maven Central also has these AARs; `google()` and `mavenCentral()` are then enough (Cronet's artifacts come from Google's Maven).
+
 ## Dependencies and permissions
 
 ```kotlin
@@ -72,7 +74,9 @@ dependencies {
 }
 ```
 
-The three artifacts are in `Binaries/android/maven` of the release, next to `cyl-curl-networking-cronet`. CI builds the Flutter Android bridge against the artifacts in `Binaries/android/maven` and the React Native Android bridge against the same modules published to mavenLocal in the job; this snippet itself was not run in a separate app.
+The three artifacts are in `Binaries/android/maven` of the release, next to `cyl-curl-networking-cronet`. CI builds the Flutter Android bridge against the artifacts in `Binaries/android/maven` and the React Native Android bridge against the same modules published to mavenLocal in the job; this snippet itself was run in a separate app, see below.
+
+Run on 2026-12-25 in a separate app with only `google()` and `mavenCentral()` as repositories: 1.101.2 of the five AARs from Maven Central (the three above, `cyl-curl-networking-cronet` and `cyl-curl-networking-local-proxy`) and Cronet 500.1.0, AGP 8.13.2, Kotlin 2.2.0, JDK 17, Gradle 8.14.3, x86_64 API 34 emulator. The **Use** code of this file, with a public echo host in place of `api.example.com` and that host's IPv4 address in the mappings, answered 200: `CYLCronet.request` before and after `setHostMappings`, and the POST through `CYLOkHttpEngine`, `CYLCurlEngine` (also with `hostMappings`) and `CYLCronetEngine`, all over `h2`. The local proxy was only on the classpath; its code was not run.
 
 | Engine | Gradle project | Set up | HTTPDNS | Trusted CAs |
 | --- | --- | --- | --- | --- |
@@ -82,7 +86,7 @@ The three artifacts are in `Binaries/android/maven` of the release, next to `cyl
 
 ### Or include the modules as Gradle subprojects (to build from source)
 
-These steps were built once in a separate app (AGP 8.13.2, Kotlin 2.2.0, JDK 17, Gradle 8.14.3; NDK 28.2 in place of the pinned 27.2), 2026-12-17. The app was not run, and not run again on 2026-12-24: no emulator was started on the Mac that day (load above 250), so the Android example stays unrun.
+These steps were built once in a separate app (AGP 8.13.2, Kotlin 2.2.0, JDK 17, Gradle 8.14.3; NDK 28.2 in place of the pinned 27.2), 2026-12-17. That app, with the modules as subprojects, was built and not run.
 
 1. Get a **full** checkout of the repository, for example as a git submodule at `CYLCURLNetworking/` (ask before adding one), checked out at the tag `1.101.2` (never a moving branch). These steps were checked on commit `4135ac90ac1588adfa9f76ff8c928808e69ba032`, an earlier commit of the same code. Copying `android/` alone is not enough: the curl module reads `Binaries/android/libcurl`.
 2. In the app's `settings.gradle.kts`, keep the project paths exactly as below, because the modules depend on each other with `project(":...")`. Leave out the engines the app does not use.
