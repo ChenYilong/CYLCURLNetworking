@@ -420,9 +420,9 @@ bool UploadWasCut(CURL *curl, CURLcode code, size_t answered, size_t body_size, 
 }
 
 // Runs the transfer, and once more for an upload that was cut (cyl_resend.h).
-CURLcode Transfer(const Connection &connection, Call *call, char *error, bool *keep) {
+CURLcode Transfer(const Connection &connection, const Call *call, char *error, bool *keep) {
     const Request &request = call->request;
-    Response &response = call->response;
+    const Response &response = call->response;
     CURLcode code = Run(connection, call->task.get(), request.read_timeout_ms, response.headers, error, keep);
     if (UploadWasCut(connection.easy, code, response.headers.size() + response.body.size(),
                      request.has_body ? request.body.size() : 0, call->task->canceled.load())) {
@@ -502,8 +502,8 @@ void Perform(Call *call) {
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
 
     bool keep = true;
-    const CURLcode code = Transfer(connection, call, error.data(), &keep);
-    if (code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
+    if (const CURLcode code = Transfer(connection, call, error.data(), &keep);
+        code == CURLE_ABORTED_BY_CALLBACK && call->task->canceled.load()) {
         response.error = "Canceled";
     } else if (code != CURLE_OK) {
         response.error = "curl error " + std::to_string(static_cast<int>(code)) + ": " +
