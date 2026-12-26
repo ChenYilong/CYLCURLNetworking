@@ -38,8 +38,8 @@
 
 ## 没有检查的部分 / Not covered
 
-- [CN] **测试源码（SonarCloud）**：2026-12-27 之前 SonarCloud 没有索引任何测试文件。`.sonarcloud.properties` 现在设了 `sonar.tests=.`；效果只能在合并到 `master` 后确认（自动分析没有日志）。Swift、Kotlin、JavaScript 的测试文件由上表的工具检查。
-- [EN] **Test sources (SonarCloud):** until 2026-12-27 SonarCloud indexed no test file. `.sonarcloud.properties` now sets `sonar.tests=.`; the effect can only be confirmed after the merge into `master` (Automatic Analysis has no log). The Swift, Kotlin and JavaScript test files are checked by the tools above.
+- [CN] **测试源码（SonarCloud）**：2026-12-27 之前 `master` 上没有任何测试文件被索引。`.sonarcloud.properties` 现在设了 `sonar.tests=.`。PR 35 在提交 `3143fe8` 上的分析把改动过的 Swift、Kotlin、JavaScript 测试文件各一个索引为测试代码（`UTS`）。`master` 上全部测试文件的结果要到合并后才能看到。
+- [EN] **Test sources (SonarCloud):** until 2026-12-27 no test file was indexed on `master`. `.sonarcloud.properties` now sets `sonar.tests=.`. The analysis of pull request 35 at commit `3143fe8` indexed one changed Swift, Kotlin and JavaScript test file each as test code (`UTS`). The result for all test files on `master` shows only after the merge.
 - [CN] **ESLint 的依赖**：`uri-js` 4.4.1（eslint > ajv 6）与 `picomatch` 4.0.7（typescript-eslint > tinyglobby）有已公开的漏洞，且还没有修复的发行版；有修复版本时重新检查。`lint/eslint` 是私有包，只在临时目录中安装，从不发布。
 - [EN] **ESLint's dependencies:** `uri-js` 4.4.1 (eslint > ajv 6) and `picomatch` 4.0.7 (typescript-eslint > tinyglobby) have published advisories and no fixed release; re-check when a fixed release exists. `lint/eslint` is private, installed only into a temporary folder and never shipped.
 - [CN] **Objective-C**（三个 `.m` 文件）：自动分析不支持。`ios` job 只编译其中的 `scripts/verify-ios/VerifyObjCTests.m`；两个 React Native 桥接文件只在手动运行 `verify-react-native` 时编译，因此没有接入编译器的静态分析器。
