@@ -6,7 +6,7 @@
 - **Prompt (verbatim) / 原文:** "Task (item 94): add lint for every platform and language in CYLCURLNetworking, the way SonarCloud quality profiles and quality gates do it." Follow [Lint-Rules-Research.md](https://github.com/ChenYilong/CYLDeallocBlockExecutor/blob/master/docs/Lint-Rules-Research.md); confirm SonarCloud analyzes each language, set a profile and have the gate cover it; where SonarCloud cannot, add the recommended linter and wire it into CI; one draft pull request.
 - **Prompt (中文):** 按 SonarCloud 质量配置与质量门的方式，为每个平台和语言加静态检查；遵循调研文档；SonarCloud 不能分析的语言接入推荐的检查工具；提一个草稿 PR。
 - **Rubric:** 100 = every language is linted on each pull request and covered by the gate. 60 = every language is inventoried, each gap is named, and each gap that has a tool able to run in CI is closed.
-- **Status:** TODO. Inventory and gaps: [Lint.md](Lint.md). Owner decisions (2026-12-27): keep the built-in profile and gate; add SwiftLint, detekt and ESLint with typescript-eslint (done, `scripts/lint/`). Missing for 100: rules switched off with old findings, Objective-C, ArkTS lint rules (only type check and grep), test sources in SonarCloud.
+- **Status:** TODO. Inventory and gaps: [Lint.md](Lint.md). Owner decisions (2026-12-27): keep the built-in profile and gate; add SwiftLint, detekt and ESLint with typescript-eslint (done, `scripts/lint/`). All default rules are on; old findings are in two baseline files. Missing for 100: the baselined findings, Objective-C, ArkTS lint rules (only type check and grep), test sources in SonarCloud.
 
 ## DONE (2026-12-25): RN-RELOAD-ANDROID, pull request 33 (Orca task `task_194345ee79c0`)
 

@@ -1,18 +1,25 @@
 // ESLint: its recommended rules on the tracked JavaScript files, and typescript-eslint's untyped recommended rules on the
-// TypeScript files (scripts/lint/eslint.sh runs it from the repository root).
+// TypeScript files (scripts/lint/eslint.sh runs it from the repository root). The globals are listed here, one list per
+// runtime, so that no-undef reports a name the runtime of a file does not have.
 import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 const readonly = (names) => Object.fromEntries(names.map((name) => [name, 'readonly']));
-// What Node.js defines, taken from the running Node, plus the CommonJS module names.
-const node = readonly(Object.getOwnPropertyNames(globalThis));
-const commonjs = readonly(['require', 'module', 'exports', '__dirname', '__filename']);
+const commonjs = ['require', 'module', 'exports', '__dirname', '__filename'];
+// What the Node.js files of this repository use (tests and test servers).
+const node = ['Buffer', 'console', 'process', 'setTimeout', 'clearTimeout', 'setImmediate', 'setInterval', 'clearInterval', 'TextDecoder', 'URL'];
+// The WeChat mini program package: no Node.js globals.
+const miniprogram = ['wx', 'module', 'require', 'exports', 'console', 'setTimeout', 'clearTimeout'];
 
-export default [
+export default defineConfig(
   js.configs.recommended,
-  ...tseslint.configs.recommended.map((config) => ({ ...config, files: ['**/*.ts', '**/*.tsx'] })),
-  { files: ['**/*.js'], languageOptions: { sourceType: 'commonjs', globals: { ...node, ...commonjs } } },
-  { files: ['**/*.mjs'], languageOptions: { sourceType: 'module', globals: node } },
-  // The WeChat runtime's global in the mini program package.
-  { files: ['packages/miniprogram/**/*.js'], languageOptions: { globals: readonly(['wx']) } },
-];
+  {
+    files: ['**/*.js'],
+    ignores: ['packages/miniprogram/*.js'],
+    languageOptions: { sourceType: 'commonjs', globals: readonly([...commonjs, ...node]) },
+  },
+  { files: ['**/*.mjs'], languageOptions: { sourceType: 'module', globals: readonly(node) } },
+  { files: ['packages/miniprogram/*.js'], languageOptions: { sourceType: 'commonjs', globals: readonly(miniprogram) } },
+  { files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'], extends: [tseslint.configs.recommended] },
+);
