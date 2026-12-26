@@ -30,4 +30,3 @@ class CYLCronetRulesTest {
         CYLCronet.hostResolverRules(mapOf("api.example.com\"" to "203.0.113.10"))
     }
 }
-// Temporary: makes SonarCloud analyze this file in pull request 35; reverted by the next commit.

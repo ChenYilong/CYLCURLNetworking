@@ -27,4 +27,3 @@ enum Fixtures {
         URL(string: ProcessInfo.processInfo.environment[variable] ?? fallback)!
     }
 }
-// Temporary: makes SonarCloud analyze this file in pull request 35; reverted by the next commit.

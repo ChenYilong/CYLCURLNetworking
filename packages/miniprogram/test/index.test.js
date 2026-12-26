@@ -53,4 +53,3 @@ test('host mappings warn once and are ignored', async () => {
   }
   assert.strictEqual(warnings.length, 1);
 });
-// Temporary: makes SonarCloud analyze this file in pull request 35; reverted by the next commit.
