@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# ESLint (lint/eslint/eslint.config.mjs) on every tracked .js and .mjs file outside Binaries/; a warning fails too.
+# TypeScript is not covered. Installs the locked versions into a temporary folder.
+# Usage: scripts/lint/eslint.sh   (needs Node and npm)
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/cyllint.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+cp "$repo/lint/eslint/package.json" "$repo/lint/eslint/package-lock.json" "$repo/lint/eslint/eslint.config.mjs" "$work/"
+(cd "$work" && npm ci --ignore-scripts --no-audit --no-fund)
+cd "$repo"
+git ls-files -z '*.js' '*.mjs' ':!Binaries' | xargs -0 "$work/node_modules/.bin/eslint" --max-warnings 0 --config "$work/eslint.config.mjs"
+echo "eslint: no findings"

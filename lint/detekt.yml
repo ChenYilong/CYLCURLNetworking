@@ -1,0 +1,38 @@
+# detekt 1.23.8 (scripts/lint/detekt.sh), on top of its default config: the default rules that already reported on
+# 2026-12-27 are off. Turn one on again in the pull request that fixes its findings (number in the comment). Counts: docs/Lint.md.
+complexity:
+  CyclomaticComplexMethod:
+    active: false  # 1
+  LargeClass:
+    active: false  # 1
+  LongParameterList:
+    active: false  # 3
+  NestedBlockDepth:
+    active: false  # 2
+  TooManyFunctions:
+    active: false  # 3
+exceptions:
+  InstanceOfCheckForException:
+    active: false  # 3
+  SwallowedException:
+    active: false  # 4
+  TooGenericExceptionCaught:
+    active: false  # 10
+naming:
+  InvalidPackageDeclaration:
+    active: false  # 7
+  PackageNaming:
+    active: false  # 3
+style:
+  ForbiddenComment:
+    active: false  # 2
+  LoopWithTooManyJumpStatements:
+    active: false  # 1
+  MagicNumber:
+    active: false  # 139
+  MaxLineLength:
+    active: false  # 97
+  ReturnCount:
+    active: false  # 4
+  UseCheckOrError:
+    active: false  # 3

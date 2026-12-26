@@ -93,6 +93,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: ESLint of the JavaScript files (lint/eslint.sh)
+        run: scripts/lint/eslint.sh
       - name: React Native and mini program tests
         run: |
           (cd packages/react-native && npm ci --ignore-scripts && npm test)
@@ -156,6 +158,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: detekt on the Kotlin files (lint/detekt.sh)
+        if: github.event_name != 'push'
+        run: scripts/lint/detekt.sh
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
@@ -271,6 +276,8 @@ jobs:
           xcodebuild -version
           swift --version
           xcrun simctl list runtimes
+      - name: SwiftLint on the Swift files (lint/swiftlint.sh)
+        run: scripts/lint/swiftlint.sh
       - name: The package links for an iOS device (arm64) and the x86_64 simulator (verify-ios/link.sh)
         run: scripts/verify-ios/link.sh
       - name: Both iOS bridges resolve their pin from GitHub (verify-bridges/pin.sh)
