@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 cd "$repo"
 files=()
 while IFS= read -r -d '' file; do files+=("$file"); done < <(git ls-files -z '*.js' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.mts' '*.cts' ':!Binaries')
-[ "${#files[@]}" -gt 0 ] || { echo "eslint: no JavaScript or TypeScript files"; exit 0; }
+[[ "${#files[@]}" -gt 0 ]] || { echo "eslint: no JavaScript or TypeScript files"; exit 0; }
 cp "$repo/lint/eslint/package.json" "$repo/lint/eslint/package-lock.json" "$repo/lint/eslint/eslint.config.mjs" "$work/"
 (cd "$work" && npm ci --ignore-scripts --no-audit --no-fund)
 cd "$repo"
