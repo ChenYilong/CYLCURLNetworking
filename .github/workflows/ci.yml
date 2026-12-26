@@ -107,6 +107,8 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter analyze
           flutter test
+      - name: Flutter analyze of the Dart files under scripts/ (verify-flutter/analyze.sh)
+        run: scripts/verify-flutter/analyze.sh
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
