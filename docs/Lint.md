@@ -40,6 +40,8 @@
 
 - [CN] **测试源码（SonarCloud）**：2026-12-27 之前 SonarCloud 没有索引任何测试文件。`.sonarcloud.properties` 现在设了 `sonar.tests=.`；效果只能在合并到 `master` 后确认（自动分析没有日志）。Swift、Kotlin、JavaScript 的测试文件由上表的工具检查。
 - [EN] **Test sources (SonarCloud):** until 2026-12-27 SonarCloud indexed no test file. `.sonarcloud.properties` now sets `sonar.tests=.`; the effect can only be confirmed after the merge into `master` (Automatic Analysis has no log). The Swift, Kotlin and JavaScript test files are checked by the tools above.
+- [CN] **ESLint 的依赖**：`uri-js` 4.4.1（eslint > ajv 6）与 `picomatch` 4.0.7（typescript-eslint > tinyglobby）有已公开的漏洞，且还没有修复的发行版；有修复版本时重新检查。`lint/eslint` 是私有包，只在临时目录中安装，从不发布。
+- [EN] **ESLint's dependencies:** `uri-js` 4.4.1 (eslint > ajv 6) and `picomatch` 4.0.7 (typescript-eslint > tinyglobby) have published advisories and no fixed release; re-check when a fixed release exists. `lint/eslint` is private, installed only into a temporary folder and never shipped.
 - [CN] **Objective-C**（三个 `.m` 文件）：自动分析不支持。`ios` job 只编译其中的 `scripts/verify-ios/VerifyObjCTests.m`；两个 React Native 桥接文件只在手动运行 `verify-react-native` 时编译，因此没有接入编译器的静态分析器。
 - [EN] **Objective-C** (three `.m` files): Automatic Analysis does not analyze it. The `ios` job compiles only `scripts/verify-ios/VerifyObjCTests.m`; the two React Native bridge files are compiled only by a manual `verify-react-native` run, so the compiler's analyzer is not wired in.
 - [CN] **ArkTS 规则**：DevEco 的 `codelinter` 不能在 CI 中安装。2026-12-26 在本机对包的副本运行，它漏掉了故意写入的 `any` 与 `var`（并打印 “Some error occurred during linting”），因此其结果不作为证据。
