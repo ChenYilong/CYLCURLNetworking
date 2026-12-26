@@ -8,8 +8,7 @@
 |:--|:--|:--|
 | Swift | SonarCloud; SwiftLint (`scripts/lint/swiftlint.sh`) | `SonarCloud Code Analysis`, `ios` |
 | Kotlin | SonarCloud; detekt (`scripts/lint/detekt.sh`) | `SonarCloud Code Analysis`, `android` |
-| JavaScript (`.js`, `.mjs`) | SonarCloud; ESLint (`scripts/lint/eslint.sh`) | `SonarCloud Code Analysis`, `packages` |
-| TypeScript | SonarCloud (ESLint 不覆盖 / not covered by ESLint) | `SonarCloud Code Analysis` |
+| JavaScript, TypeScript (`.js`, `.mjs`, `.ts`, `.tsx`) | SonarCloud; ESLint (`scripts/lint/eslint.sh`) | `SonarCloud Code Analysis`, `packages` |
 | C, C++, Python, YAML, XML, JSON | SonarCloud | `SonarCloud Code Analysis` |
 | Shell | SonarCloud; ShellCheck (`scripts/`) | `SonarCloud Code Analysis`, `scripts` |
 | Android (`:cyllocalproxy`) | Android Lint | `android` |
@@ -19,9 +18,9 @@
 
 ## 规则 / Rules
 
-[CN] SwiftLint、detekt、ESLint 检查整个仓库（`Binaries/` 除外，含测试源码），任何发现都使 job 失败。没有 baseline 文件，也没有行内屏蔽。SwiftLint 与 detekt 使用默认规则，但关闭了 2026-12-27 时已有发现的规则；修掉某条规则的发现后应在同一个 PR 打开它。ESLint 使用 `recommended`，没有关闭任何规则。
+[CN] SwiftLint、detekt、ESLint 检查整个仓库（`Binaries/` 除外，含测试源码），任何发现都使 job 失败。没有 baseline 文件，也没有行内屏蔽。SwiftLint 与 detekt 使用默认规则，但关闭了 2026-12-27 时已有发现的规则；修掉某条规则的发现后应在同一个 PR 打开它。ESLint 对 JavaScript 使用 `recommended`，对 TypeScript 另加 `typescript-eslint` 的 `recommended`（不使用类型信息），没有关闭任何规则。
 
-[EN] SwiftLint, detekt and ESLint check the whole repository (not `Binaries/`, test sources included), and any finding fails the job. No baseline file and no inline disables. SwiftLint and detekt run their default rules without those that already reported on 2026-12-27; the pull request that fixes a rule's findings turns it on. ESLint runs `recommended` with no rule off.
+[EN] SwiftLint, detekt and ESLint check the whole repository (not `Binaries/`, test sources included), and any finding fails the job. No baseline file and no inline disables. SwiftLint and detekt run their default rules without those that already reported on 2026-12-27; the pull request that fixes a rule's findings turns it on. ESLint runs `recommended`, and on TypeScript also `typescript-eslint`'s `recommended` (no type information), with no rule off.
 
 | 工具 / Tool | 关闭的规则（发现数） / Rules off (findings) |
 |:--|:--|
@@ -30,8 +29,6 @@
 
 ## 没有检查的部分 / Not covered
 
-- [CN] **TypeScript（ESLint）**：ESLint 解析 TypeScript 需要 `typescript-eslint`，目前没有添加（待所有者决定）。
-- [EN] **TypeScript (ESLint):** ESLint needs `typescript-eslint` to parse TypeScript; it is not added (the owner has not decided).
 - [CN] **测试源码（SonarCloud）**：SonarCloud 没有索引任何测试文件（`ios/Tests`、`android/**/src/test`、`packages/**/test` 等；API 返回的测试文件数为 0）。原因未确认；`.sonarcloud.properties` 设了 `sonar.test.inclusions` 而没有 `sonar.tests`。Swift、Kotlin、JavaScript、Dart 的测试文件仍由上表的工具检查。
 - [EN] **Test sources (SonarCloud):** SonarCloud indexes no test file (`ios/Tests`, `android/**/src/test`, `packages/**/test` and so on; the API reports 0 test files). The cause is not confirmed; `.sonarcloud.properties` sets `sonar.test.inclusions` and no `sonar.tests`. The Swift, Kotlin, JavaScript and Dart test files are still checked by the tools above.
 - [CN] **Objective-C**（三个桥接与测试 `.m` 文件）：自动分析不支持；调研认为不值得为此引入 clang-tidy。
