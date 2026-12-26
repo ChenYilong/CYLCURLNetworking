@@ -16,10 +16,16 @@ export default defineConfig(
   js.configs.recommended,
   {
     files: ['**/*.js'],
-    ignores: ['packages/miniprogram/*.js'],
+    ignores: ['packages/miniprogram/**/*.js'],
     languageOptions: { sourceType: 'commonjs', globals: readonly([...commonjs, ...node]) },
   },
   { files: ['**/*.mjs'], languageOptions: { sourceType: 'module', globals: readonly(node) } },
-  { files: ['packages/miniprogram/*.js'], languageOptions: { sourceType: 'commonjs', globals: readonly(miniprogram) } },
+  {
+    files: ['packages/miniprogram/**/*.js'],
+    ignores: ['packages/miniprogram/test/**'],
+    languageOptions: { sourceType: 'commonjs', globals: readonly(miniprogram) },
+  },
+  // The package's tests run in Node.js.
+  { files: ['packages/miniprogram/test/**/*.js'], languageOptions: { sourceType: 'commonjs', globals: readonly([...commonjs, ...node]) } },
   { files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'], extends: [tseslint.configs.recommended] },
 );
