@@ -88,7 +88,7 @@ async function verify(): Promise<string> {
   }
   for (const [name, run] of afterReload) {
     let verdict = 'PASS';
-    let detail = '';
+    let detail: string;
     try {
       detail = await run();
     } catch (error) {

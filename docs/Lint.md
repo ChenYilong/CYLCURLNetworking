@@ -1,0 +1,50 @@
+# 静态检查 / Lint
+
+[CN] 读取日期 2026-12-26。SonarCloud 使用自动分析（配置在 `.sonarcloud.properties`，没有扫描步骤、没有令牌）。质量配置为内置的 “Sonar way comprehensive”，质量门为内置的 “Sonar way”。免费套餐下不建自定义配置或质量门（[调研](https://github.com/ChenYilong/CYLDeallocBlockExecutor/blob/master/docs/Lint-Rules-Research.md)结论 6）。
+
+[EN] Read on 2026-12-26. SonarCloud uses Automatic Analysis (settings in `.sonarcloud.properties`; no scanner step, no token). The quality profile is the built-in "Sonar way comprehensive", the quality gate the built-in "Sonar way". No custom profile or gate on the free plan ([research](https://github.com/ChenYilong/CYLDeallocBlockExecutor/blob/master/docs/Lint-Rules-Research.md), conclusion 6).
+
+| 语言 / Language | 检查工具 / Linter | CI job |
+|:--|:--|:--|
+| Swift | SonarCloud; SwiftLint (`scripts/lint/swiftlint.sh`) | `SonarCloud Code Analysis`, `ios` |
+| Kotlin | SonarCloud; detekt (`scripts/lint/detekt.sh`) | `SonarCloud Code Analysis`, `android` |
+| JavaScript, TypeScript (`.js`, `.mjs`, `.ts`, `.tsx`) | SonarCloud; ESLint (`scripts/lint/eslint.sh`) | `SonarCloud Code Analysis`, `packages` |
+| C, C++, Python, YAML, XML, JSON | SonarCloud | `SonarCloud Code Analysis` |
+| Shell | SonarCloud; ShellCheck (`scripts/`) | `SonarCloud Code Analysis`, `scripts` |
+| Android (`:cyllocalproxy`) | Android Lint | `android` |
+| Dart (`packages/flutter/cyl_cronet`) | `flutter analyze` | `packages` |
+| Dart (`scripts/`) | `scripts/verify-flutter/analyze.sh` | `packages` |
+| ArkTS (`.ets`) | `verify-harmonyos/host-check.sh`: 类型检查与规则 grep，不是完整的 lint / type check and rule grep, not a full linter | `scripts` |
+
+## 规则 / Rules
+
+[CN] SwiftLint、detekt、ESLint 检查整个仓库（`Binaries/` 除外，含测试源码），任何新发现（含警告）都使 job 失败。所有默认规则都开启。没有行内屏蔽。ESLint 使用 `recommended`，对 TypeScript 另加 `typescript-eslint` 的 `recommended`（不使用类型信息），没有 baseline；全局变量按运行环境逐一列出。
+
+[EN] SwiftLint, detekt and ESLint check the whole repository (not `Binaries/`, test sources included), and any new finding, warnings included, fails the job. Every default rule is on. No inline disables. ESLint runs `recommended`, and on TypeScript also `typescript-eslint`'s `recommended` (no type information), with no baseline; the globals are listed per runtime.
+
+### Baseline
+
+[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条）与 `lint/detekt-baseline.xml`（222 个条目），不再报告。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
+
+- SwiftLint 的 `file_length`、`type_body_length` 等发现带有行数，改动这些超长文件的行数后会再次报告。
+- detekt 按“规则、文件名、签名”记录，同一处新增的相同发现（例如同一个类里的同一个魔法数字）不会报告。
+- 经由 `/tmp`（即 `/private/tmp`）访问的工作目录中，SwiftLint 匹配不到 baseline，会报告全部发现。
+
+[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689) and `lint/detekt-baseline.xml` (222 entries) and not reported. After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
+
+- SwiftLint findings such as `file_length` and `type_body_length` carry a line count: changing the length of such a file reports it again.
+- detekt records rule, file name and signature, so one more finding with the same signature (the same magic number in the same class) is not reported.
+- In a checkout under `/tmp` (that is, `/private/tmp`) SwiftLint does not match the baseline and reports every finding.
+
+## 没有检查的部分 / Not covered
+
+- [CN] **测试源码（SonarCloud）**：2026-12-27 之前 SonarCloud 没有索引任何测试文件。`.sonarcloud.properties` 现在设了 `sonar.tests=.`；效果只能在合并到 `master` 后确认（自动分析没有日志）。Swift、Kotlin、JavaScript 的测试文件由上表的工具检查。
+- [EN] **Test sources (SonarCloud):** until 2026-12-27 SonarCloud indexed no test file. `.sonarcloud.properties` now sets `sonar.tests=.`; the effect can only be confirmed after the merge into `master` (Automatic Analysis has no log). The Swift, Kotlin and JavaScript test files are checked by the tools above.
+- [CN] **ESLint 的依赖**：`uri-js` 4.4.1（eslint > ajv 6）与 `picomatch` 4.0.7（typescript-eslint > tinyglobby）有已公开的漏洞，且还没有修复的发行版；有修复版本时重新检查。`lint/eslint` 是私有包，只在临时目录中安装，从不发布。
+- [EN] **ESLint's dependencies:** `uri-js` 4.4.1 (eslint > ajv 6) and `picomatch` 4.0.7 (typescript-eslint > tinyglobby) have published advisories and no fixed release; re-check when a fixed release exists. `lint/eslint` is private, installed only into a temporary folder and never shipped.
+- [CN] **Objective-C**（三个 `.m` 文件）：自动分析不支持。`ios` job 只编译其中的 `scripts/verify-ios/VerifyObjCTests.m`；两个 React Native 桥接文件只在手动运行 `verify-react-native` 时编译，因此没有接入编译器的静态分析器。
+- [EN] **Objective-C** (three `.m` files): Automatic Analysis does not analyze it. The `ios` job compiles only `scripts/verify-ios/VerifyObjCTests.m`; the two React Native bridge files are compiled only by a manual `verify-react-native` run, so the compiler's analyzer is not wired in.
+- [CN] **ArkTS 规则**：DevEco 的 `codelinter` 不能在 CI 中安装。2026-12-26 在本机对包的副本运行，它漏掉了故意写入的 `any` 与 `var`（并打印 “Some error occurred during linting”），因此其结果不作为证据。
+- [EN] **ArkTS rules:** DevEco's `codelinter` cannot be installed in CI. Run on a copy of the package on this Mac on 2026-12-26, it missed a planted `any` and `var` (and printed "Some error occurred during linting"), so its result is no evidence.
+- [CN] `.sonarcloud.properties` 排除的文件（`Binaries/**` 与几个清单文件）以及 `.podspec`。
+- [EN] The files `.sonarcloud.properties` excludes (`Binaries/**` and a few manifests), and the `.podspec`.
