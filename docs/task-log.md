@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2026-12-26): TEST-RACE, FROZEN-SHALLOW, RELOAD-SENT, open review threads of pull request 33 (Orca task `task_2825c4eb6798`)
+
+- **Context:** branch `ChenYilong/open-items-after-33` from b682620, one draft pull request that tracks what is left after #33.
+- **Prompt (verbatim) / 原文:** "Fix TEST-RACE, FROZEN-SHALLOW and RELOAD-SENT as written in the description file below; add one task-log entry. Prove each: unit.sh with and without Thread Sanitizer for the Swift test; a full temporary clone that lacks a tag stays full after check-frozen; the reload server logs CLIENT LEFT for a client that leaves at once."
+- **Prompt (中文):** 按描述修复三点并逐一验证：Swift 测试带与不带 Thread Sanitizer 跑 unit.sh；缺少某个标签的完整临时克隆在 check-frozen 后仍是完整克隆；客户端立即断开时 reload 服务器仍打印 CLIENT LEFT。
+- **Rubric:** 100 = each of the three fixed and proven as above, with a control that fails without the fix for the two scripts. 60 = fixed, one proof missing.
+- **Status / 状态:** TODO.
+
 ## DONE (2026-12-25): RN-RELOAD-ANDROID, pull request 33 (Orca task `task_194345ee79c0`)
 
 - **Context:** branch `ChenYilong/open-items-after-1.101.2` (draft pull request 33), Windows, API 34 emulator. The point is in the description of pull request 32 and 33.
