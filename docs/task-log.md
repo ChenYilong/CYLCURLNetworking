@@ -760,8 +760,11 @@
 - **Status / 状态:** not scored (the owner scores).
 
 
-## TODO (2026-12-27): agent instruction files layout, draft pull requests skip CI (Orca task `task_f1209bf4c48f`)
+## DONE (2026-12-27): agent instruction files layout, draft pull requests skip CI (Orca task `task_f1209bf4c48f`)
 
 - **Context:** branch `ChenYilong/instructions-layout` from `master` (bbde9fd).
 - **Prompt (summary) / 摘要:** move agent files over 200 lines, the skills files and the learn-codebase files into `docs/instructions/`, keep every used path working, and make `ci.yml` skip draft pull requests. / 超过 200 行的 agent 文件、skills 与 learn-codebase 文件移入 `docs/instructions/`，保持在用路径可用，`ci.yml` 跳过草稿 PR。
 - **Rubric:** 100 = links resolve, version check and a mirror dry run pass, a draft PR runs no job and a ready PR runs them.
+- **Proof / 证明:** pull request 36, merged as `2075ab3`. Draft: CI run 52038741527 skipped every job. Ready: run 52059067290 at `8ca83cf` passed all six jobs. `bump.py --check 1.101.2`, `claude plugin validate` on a mirror dry run into a local bare repository, and the relative link check passed (the two links of `scripts/spm-mirror-README.md` are relative to the mirror). / 草稿时跳过全部 job；标记 ready 后六个 job 全部通过；版本检查、镜像试运行与链接检查通过。
+- **Status / 状态:** DONE, not scored (the owner scores). Left open: the claude-mem watch root on the owner's Mac, and the "execute only once" command that the prompt announces without giving it.
+
