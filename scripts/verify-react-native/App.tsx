@@ -287,7 +287,7 @@ async function verify(): Promise<string> {
 
   for (const [name, run] of cases) {
     let verdict = 'PASS';
-    let detail = '';
+    let detail: string;
     try {
       detail = await within(run(), 20000);
     } catch (error) {
