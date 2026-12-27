@@ -33,7 +33,8 @@ if [[ $step = check-frozen ]]; then
   for tag in $tags; do
     if ! git rev-parse -q --verify "refs/tags/$tag^{tree}" > /dev/null; then
       # In a shallow clone the trees only (a few KB per tag): no AAR is downloaded, since the comparison needs the blob ids
-      # and not the blobs. A full clone already has the objects of a tag on its branches.
+      # and not the blobs. A full clone is fetched without a filter: what it lacks of the tag (AARs too, when the tag is not
+      # on a fetched branch) is downloaded in full.
       git fetch -q ${cheap[@]+"${cheap[@]}"} --no-tags origin "refs/tags/$tag:refs/tags/$tag"
     fi
     list "refs/tags/$tag" > "$work/tag"
