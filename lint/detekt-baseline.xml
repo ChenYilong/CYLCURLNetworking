@@ -1,0 +1,228 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun splitHostPort(authority: String, defaultPort: Int): Pair&lt;String, Int&gt;?</ID>
+    <ID>ForbiddenComment:build.gradle.kts$// TODO: Add your own signing config for the release build.</ID>
+    <ID>ForbiddenComment:build.gradle.kts$// TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).</ID>
+    <ID>InstanceOfCheckForException:CYLLocalProxy.kt$CYLLocalProxy$e !is IOException</ID>
+    <ID>InstanceOfCheckForException:CYLLocalProxy.kt$CYLLocalProxy$e !is RejectedExecutionException</ID>
+    <ID>InvalidPackageDeclaration:CronetEngineVerifyTest.kt$package com.chenyilong.cylnetworking.cronet</ID>
+    <ID>InvalidPackageDeclaration:CronetVerifyTest.kt$package com.chenyilong.cylcronet</ID>
+    <ID>InvalidPackageDeclaration:CurlBridgeVerifyTest.kt$package com.chenyilong.cylnetworking.curl</ID>
+    <ID>InvalidPackageDeclaration:CurlEngineVerifyTest.kt$package com.chenyilong.cylnetworking.curl</ID>
+    <ID>InvalidPackageDeclaration:EngineVerifyCases.kt$package com.chenyilong.cylnetworking</ID>
+    <ID>InvalidPackageDeclaration:OkHttpEngineVerifyTest.kt$package com.chenyilong.cylnetworking</ID>
+    <ID>InvalidPackageDeclaration:ProxyVerifyTest.kt$package com.chenyilong.cyllocalproxy</ID>
+    <ID>LargeClass:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest</ID>
+    <ID>LongParameterList:CYLLocalProxy.kt$CYLLocalProxy$( headSent: CountDownLatch, from: InputStream, to: OutputStream, toSocket: Socket, fromSocket: Socket, relay: Relay, )</ID>
+    <ID>LongParameterList:CYLResponse.kt$CYLResponse$( val request: CYLRequest, val code: Int, val message: String, val headers: CYLHeaders, val body: CYLResponseBody, val url: String, val protocol: String, /** The name of the engine that sent the request. */ val engine: String, )</ID>
+    <ID>LongParameterList:CylHttpClientModule.kt$CylHttpClientModule$( clientId: Int, callId: Int, url: String, method: String, headers: ReadableArray, bodyBase64: String?, promise: Promise, )</ID>
+    <ID>LoopWithTooManyJumpStatements:CYLLocalProxy.kt$CYLLocalProxy$while</ID>
+    <ID>MagicNumber:CYLCronet.kt$CYLCronet.Collector$1024</ID>
+    <ID>MagicNumber:CYLCronet.kt$CYLCronet.Collector$32</ID>
+    <ID>MagicNumber:CYLCronetEngine.kt$CYLCronetEngine.Exchange.Callback$1024</ID>
+    <ID>MagicNumber:CYLCronetEngine.kt$CYLCronetEngine.Exchange.Callback$32</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$0xff</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$127</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$128</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$15</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$3</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$30</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$4</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$64</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Exchange$3</ID>
+    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Exchange$4</ID>
+    <ID>MagicNumber:CYLHttpClient.kt$CYLHttpClient.Builder$10_000L</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$1024</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$10_000</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$128</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$16</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$30_000</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$400</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$502</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$60_000</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$255</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$3</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$4096</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$65535</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$7</ID>
+    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Relay$1_000_000L</ID>
+    <ID>MagicNumber:CYLRequest.kt$CYLHeaders.Builder$127</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$200</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$299</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$300</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$301</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$302</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$303</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$307</ID>
+    <ID>MagicNumber:CYLResponse.kt$CYLResponse$308</ID>
+    <ID>MagicNumber:CronetVerifyTest.kt$CronetVerifyTest$30</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$0xff</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$10</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$100</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1024</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$10_000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$121</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$128</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1500</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$16</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$180_000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1_200</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1_500</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$20</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$200</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$2048</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$20_000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$24</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$2500</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$3</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$300</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$3000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$302</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$303</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$307</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$30_000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$4</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$4096</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$5</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$500</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$5_000</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$6</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$60</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$64</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$7</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$8</ID>
+    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$9</ID>
+    <ID>MagicNumber:CurlEngineVerifyTest.kt$CurlEngineVerifyTest$100</ID>
+    <ID>MagicNumber:CylHttpClientHandler.kt$CylHttpClientHandler$10_000</ID>
+    <ID>MagicNumber:CylHttpClientModule.kt$CylHttpClientModule$10_000L</ID>
+    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$10_000</ID>
+    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$200</ID>
+    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$300</ID>
+    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$302</ID>
+    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$404</ID>
+    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$4_000</ID>
+    <ID>MagicNumber:ProxyVerifyTest.kt$ProxyVerifyTest$10</ID>
+    <ID>MagicNumber:ProxyVerifyTest.kt$ProxyVerifyTest$60</ID>
+    <ID>MaxLineLength:CYLCronet.kt$CYLCronet$/** Replaces the host-to-IP mapping (for example when HTTPDNS answers). Builds a new engine; see the class comment. */</ID>
+    <ID>MaxLineLength:CYLCronet.kt$CYLCronet$/** The JSON for `setExperimentalOptions`, or null when there is no mapping. Built by hand: the characters are checked above. */</ID>
+    <ID>MaxLineLength:CYLCronet.kt$CYLCronetOptions$/** Host name to IP address, for example from HTTPDNS. TLS still uses the host name for SNI and certificate checks. */</ID>
+    <ID>MaxLineLength:CYLCronetRulesTest.kt$CYLCronetRulesTest$assertEquals("MAP api.example.com [2001:db8::1]", CYLCronet.hostResolverRules(mapOf("api.example.com" to "2001:db8::1")))</ID>
+    <ID>MaxLineLength:CYLCronetRulesTest.kt$CYLCronetRulesTest$val rules = CYLCronet.hostResolverRules(mapOf("img.example.com" to "203.0.113.20", "api.example.com" to "203.0.113.10"))</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine$*</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$"Accept-Encoding: identity".takeIf { request.headers["Range"] != null &amp;&amp; request.headers["Accept-Encoding"] == null }</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$*</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$// A ':' means an IPv6 address; "1.2.3.4:8443" would become "[1.2.3.4:8443]" and fail only at request time.</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$// A line the server sent with a name CYLHeaders refuses is skipped, not an exception from execute().</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$// A space or control character has no place there either: a NUL can end the URL for one reader and not another.</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$require</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it &lt; 0) url.length else it }</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$val certificates = store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull { store.getCertificate(it) }</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Exchange$CYLCurlNative.perform(handle, encodeUrl(request.url), request.method, curlHeaderLines(request), request.body?.bytes)</ID>
+    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Exchange$it</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$"HTTP/2 200 \r\ncontent-type: text/plain\r\nx-a: 1\r\nx-a: 2\r\ncontent-encoding: gzip\r\ncontent-length: 9\r\n\r\n"</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList()</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertEquals("http://h/a%20b/%E2%82%AC?q=%E4%BD%A0%20x&amp;r=%41%25#f%20g", CYLCurlEngine.encodeUrl("http://h/a b/€?q=你 x&amp;r=%41%25#f g"))</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertEquals(listOf("Range: bytes=0-1", "Accept-Encoding: br", "Expect:"), CYLCurlEngine.curlHeaderLines(own).toList())</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "203.0.113.7")) }</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "2001:db8::1%wlan0")) }</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "203.0.113.7:8443")) }</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "host:name")) }</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "203.0.113.7")) }</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$client.newCall(CYLRequest.Builder().url(url("/json")).post("{\"a\":1}".toRequestBody("application/json")).build())</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$client.newCall(CYLRequest.Builder().url(url("/start")).put(ByteArray(3) { 0 }.toRequestBody()).build()).execute()</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$listOf("Range: bytes=0-1", "Expect:", "Accept-Encoding: identity")</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$server.enqueue(MockResponse.Builder().code(302).addHeader("Location", secure.url("/tls").toString()).build())</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$val own = CYLRequest.Builder().url("http://h/").header("Range", "bytes=0-1").header("Accept-Encoding", "br").build()</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$val response = client.newCall(CYLRequest.Builder().url("https://api.cyl.test:${server.port}/dns").build()).execute()</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest$val toFirst = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "127.0.0.1"))).build()</ID>
+    <ID>MaxLineLength:CYLCurlEngineTest.kt$CYLCurlEngineTest.&lt;no name provided&gt;$override fun onResponse(call: CYLCall, response: CYLResponse)</ID>
+    <ID>MaxLineLength:CYLCurlUrlTest.kt$CYLCurlUrlTest$"http://attacker.test\uff0f.trusted.test/"</ID>
+    <ID>MaxLineLength:CYLCurlUrlTest.kt$CYLCurlUrlTest$assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("x\uff1a80.test" to "203.0.113.7")) }</ID>
+    <ID>MaxLineLength:CYLHttpClientTest.kt$CYLHttpClientTest$assertEquals("text/csv", own.newBuilder().post("b".toRequestBody("application/json")).build().header("Content-Type"))</ID>
+    <ID>MaxLineLength:CYLHttpClientTest.kt$CYLHttpClientTest$client.newCall(CYLRequest.Builder().url(url("/post")).post("{\"a\":1}".toRequestBody("application/json")).build())</ID>
+    <ID>MaxLineLength:CYLHttpClientTest.kt$CYLHttpClientTest$server.enqueue(MockResponse.Builder().code(201).addHeader("X-A", "1").addHeader("x-a", "2").body("hello").build())</ID>
+    <ID>MaxLineLength:CYLHttpClientTest.kt$CYLHttpClientTest$val</ID>
+    <ID>MaxLineLength:CYLHttpClientTest.kt$CYLHttpClientTest.&lt;no name provided&gt;$override fun onResponse(call: CYLCall, response: CYLResponse)</ID>
+    <ID>MaxLineLength:CYLHttpClientTest.kt$CYLHttpClientTest.&lt;no name provided&gt;.&lt;no name provided&gt;$override</ID>
+    <ID>MaxLineLength:CYLLocalProxy.kt$CYLLocalProxy$*</ID>
+    <ID>MaxLineLength:CYLLocalProxy.kt$CYLLocalProxy.Listener$*</ID>
+    <ID>MaxLineLength:CYLLocalProxyEndToEndTest.kt$CYLLocalProxyEndToEndTest$raw.getOutputStream().write("CONNECT $host:${server.localPort} HTTP/1.1\r\nHost: $host\r\n\r\n".toByteArray())</ID>
+    <ID>MaxLineLength:CYLLocalProxyEndToEndTest.kt$CYLLocalProxyEndToEndTest$s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())</ID>
+    <ID>MaxLineLength:CYLLocalProxyEndToEndTest.kt$CYLLocalProxyEndToEndTest$s.outputStream.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())</ID>
+    <ID>MaxLineLength:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest$"POST http://late.cyl.invalid:${origin.localPort}/pay HTTP/1.1\r\nContent-Length: 4\r\n\r\nbody".toByteArray()</ID>
+    <ID>MaxLineLength:CYLLocalProxyWebView.kt$CYLLocalProxyWebView$fun</ID>
+    <ID>MaxLineLength:CYLOkHttpEngine.kt$CYLOkHttpEngine$if (options.connectTimeoutMillis &gt; 0) builder.connectTimeout(options.connectTimeoutMillis, TimeUnit.MILLISECONDS)</ID>
+    <ID>MaxLineLength:CYLOkHttpEngine.kt$CYLOkHttpEngine.Exchange$// OkHttp keeps a header line with a name CYLHeaders refuses; it is skipped, not an exception from execute().</ID>
+    <ID>MaxLineLength:CYLRequest.kt$CYLHeaders$/** Header lines in order. Names compare case-insensitively; a repeated name keeps every value. Like OkHttp's `Headers`. */</ID>
+    <ID>MaxLineLength:CYLRequest.kt$CYLHeaders.Builder$require(name.isNotEmpty() &amp;&amp; name.none { it &lt;= ' ' || it == ':' || it.code &gt;= 127 }) { "invalid header name: $name" }</ID>
+    <ID>MaxLineLength:CYLRequest.kt$CYLRequest$/** The headers the request set itself: [newBuilder] starts from these, so a new body brings its own `Content-Type`. */</ID>
+    <ID>MaxLineLength:CronetVerifyTest.kt$CronetVerifyTest$CYLCronet.start(context, CYLCronetOptions(hostMappings = mapOf("api.cyl.test" to host, "wrong.cyl.test" to host)))</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$"http://trusted.test\\@127.0.0.1:1/"</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$(context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket)</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$// Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$// Two handles are needed: with one, curl itself closes the old connection when the handle is used again. The call to</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$answering { MockResponse.Builder().addHeaderLenient("Foo Bar", "x").addHeader("X-A", "1").body("ok").build() }</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$client(CYLCurlEngine(readTimeoutMillis = 1000)).newCall(request.url("http://127.0.0.1:$port/").build()).execute()</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$fun</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$private</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$thread { runCatching { socket.use { answerAndWait(it, received, answer, CountDownLatch(1)) } } }</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$thread { runCatching { watched.accept().use { answerAndWait(it, CountDownLatch(0), CountDownLatch(0), closed) } } }</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$val client = client(CYLCurlEngine(pem(certificate))).newBuilder().callTimeout(300, TimeUnit.MILLISECONDS).build()</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization", "Token t").build()</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$val size = (head[0].toInt() and 0xff shl 16) or (head[1].toInt() and 0xff shl 8) or (head[2].toInt() and 0xff)</ID>
+    <ID>MaxLineLength:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$val whole = Buffer().also { sink -&gt; GzipSink(sink).buffer().use { it.writeUtf8("x".repeat(1000)) } }.readByteArray()</ID>
+    <ID>MaxLineLength:CurlEngineVerifyTest.kt$CurlEngineVerifyTest$assumeTrue("live hosts only with CYL_TEST_LIVE=1", InstrumentationRegistry.getArguments().getString("live") == "1")</ID>
+    <ID>MaxLineLength:CurlEngineVerifyTest.kt$CurlEngineVerifyTest$val response = client(engine).newCall(CYLRequest.Builder().url("https://api.cyl.test:18443/close").build()).execute()</ID>
+    <ID>MaxLineLength:CylCronetPlugin.kt$CylCronetPlugin$.</ID>
+    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler$require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }</ID>
+    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler$return Dns { host -&gt; byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }</ID>
+    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler$val client = clients[call.argument&lt;Int&gt;("clientId")] ?: return result.error("not_started", "unknown client", null)</ID>
+    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler.&lt;no name provided&gt;$main.post { result.error(if (call.isCanceled()) "canceled" else "network", e.message ?: "request failed", null) }</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$*</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$.</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$clientId: Int</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$headers.forEach { (name, value) -&gt; lines.pushArray(Arguments.createArray().apply { pushString(name); pushString(value) }) }</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$return Dns { host -&gt; byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }</ID>
+    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$val</ID>
+    <ID>MaxLineLength:EngineVerifyCases.kt$EngineVerifyCases$val put = CYLRequest.Builder().url("$base/goto307?url=/method").put(CYLRequestBody(null, "abc".toByteArray())).build()</ID>
+    <ID>MaxLineLength:ProxyVerifyTest.kt$ProxyVerifyTest$val intent = Intent(instrumentation.targetContext, HostActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</ID>
+    <ID>MaxLineLength:build.gradle.kts$// TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).</ID>
+    <ID>MaxLineLength:build.gradle.kts$// `-PcylEnginesVersion=&lt;version&gt;` (1.101.2 or later: `cyl-curl-networking` and its engines are in Binaries/android/maven; a newer</ID>
+    <ID>MaxLineLength:build.gradle.kts$// is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)</ID>
+    <ID>MaxLineLength:build.gradle.kts$// version can be published to mavenLocal from android/ in the CYLCURLNetworking repository, add mavenLocal to the app). Without it nothing below is compiled.</ID>
+    <ID>MaxLineLength:build.gradle.kts$description.set("Cronet with IP direct connection (HTTPDNS) that keeps SNI and certificate checks on the host name.")</ID>
+    <ID>MaxLineLength:build.gradle.kts$license { name.set("ISC (curl inet_pton, inet_ntop)"); url.set("https://opensource.org/license/isc-license-txt") }</ID>
+    <ID>MaxLineLength:build.gradle.kts$license { name.set("MIT (nghttp2)"); url.set("https://github.com/nghttp2/nghttp2/blob/master/COPYING") }</ID>
+    <ID>MaxLineLength:build.gradle.kts$license { name.set("MIT (nghttp3)"); url.set("https://github.com/ngtcp2/nghttp3/blob/main/COPYING") }</ID>
+    <ID>MaxLineLength:build.gradle.kts$val names = listOf("curl-COPYING", "curl-ISC.txt", "nghttp2-COPYING", "nghttp2-sfparse.txt", "nghttp3-COPYING", "ngtcp2-COPYING", "openssl-LICENSE.txt")</ID>
+    <ID>NestedBlockDepth:CYLLocalProxy.kt$CYLLocalProxy$internal fun acceptLoop(server: ServerSocket, pool: ExecutorService)</ID>
+    <ID>NestedBlockDepth:CYLLocalProxy.kt$CYLLocalProxy$internal fun pump(from: InputStream, to: OutputStream, toSocket: Socket, fromSocket: Socket, relay: Relay)</ID>
+    <ID>PackageNaming:CylCronetPlugin.kt$package com.chenyilong.cyl_cronet</ID>
+    <ID>PackageNaming:CylHttpClientHandler.kt$package com.chenyilong.cyl_cronet</ID>
+    <ID>PackageNaming:MainActivity.kt$package com.chenyilong.cyl_cronet_example</ID>
+    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy$internal fun handle(client: Socket, pool: ExecutorService)</ID>
+    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun parseHead(head: ByteArray): Request?</ID>
+    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun readHead(input: InputStream): Pair&lt;ByteArray, ByteArray&gt;?</ID>
+    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun splitHostPort(authority: String, defaultPort: Int): Pair&lt;String, Int&gt;?</ID>
+    <ID>SwallowedException:CYLCronetEngine.kt$CYLCronetEngine.Exchange$e: ExecutionException</ID>
+    <ID>SwallowedException:CYLLocalProxy.kt$CYLLocalProxy$e: IOException</ID>
+    <ID>SwallowedException:CYLLocalProxy.kt$CYLLocalProxy.Companion$e: IOException</ID>
+    <ID>SwallowedException:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$e: OutOfMemoryError</ID>
+    <ID>TooGenericExceptionCaught:CYLCurlEngine.kt$CYLCurlEngine.Exchange$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CYLHttpClient.kt$RealCall$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:CYLLocalProxy.kt$CYLLocalProxy$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CYLLocalProxy.kt$CYLLocalProxy$e: Throwable</ID>
+    <ID>TooManyFunctions:CYLLocalProxy.kt$CYLLocalProxy</ID>
+    <ID>TooManyFunctions:CYLRequest.kt$CYLRequest$Builder</ID>
+    <ID>TooManyFunctions:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest</ID>
+    <ID>UseCheckOrError:CYLHttpClientTest.kt$CYLHttpClientTest.&lt;no name provided&gt;$throw IllegalStateException("engine bug")</ID>
+    <ID>UseCheckOrError:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest$throw IllegalStateException("resolver failed")</ID>
+    <ID>UseCheckOrError:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest.&lt;no name provided&gt;$throw IllegalStateException("broken")</ID>
+  </CurrentIssues>
+</SmellBaseline>
