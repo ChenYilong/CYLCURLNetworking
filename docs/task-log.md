@@ -5,8 +5,8 @@
 - **Context:** branch `ChenYilong/open-items-after-36` from `master` (`2075ab3`), one draft pull request.
 - **Prompt (summary) / 摘要:** collect every unchecked box, every "not proven" line and every review thread resolved without a code change of pull requests 34, 35 and 36 into one numbered TODO list on a draft pull request; then work on the points that need no device and no other party, one commit per point. / 把 34、35、36 三个 PR 的未勾选项、“未证实”项与无代码改动即关闭的评审意见汇总成一个带编号的清单；再处理无需真机与他人配合的项，每项一个提交。
 - **Rubric:** 100 = every missing point is listed once with its source, why it is open and its proof of done; every point that needs no device and no other party is closed with proof. 60 = listed, some of those points still open.
-- **Done so far / 已完成:** the tracker is [pull request 38](https://github.com/ChenYilong/CYLCURLNetworking/pull/38), 36 points. Closed with proof: TODO-11, 12 (880c62f), 25 (36ccd42), 33 (d771806), 21 (`verify-react-native/run.sh` at d771806, iOS 27.2: 13 of 13 cases, reload passed; libcurl trait only). / 清单见 PR 38，共 36 项，已带证据关闭 5 项。
-- **Still open without a device or another party / 仍可独立完成但未做:** TODO-07, 17, 18, 19, 26, 27, 28, 31, and TODO-30 (needs a Linux host). / 这些项无需真机与他人，但尚未完成。
+- **Done so far / 已完成:** the tracker is [pull request 38](https://github.com/ChenYilong/CYLCURLNetworking/pull/38), 38 points (37 and 38 were found on this branch). Closed with proof (in its first comment): TODO-07, 11, 12, 17, 18, 19, 21, 25, 33. / 清单见 PR 38，共 38 项（37、38 为本分支新发现），已带证据关闭 9 项。
+- **Still open without a device or another party / 仍可独立完成但未做:** TODO-26, 27, 28, 31, 37, 38, and TODO-30 (needs a Linux host). / 这些项无需真机与他人，但尚未完成。
 - **Status / 状态:** TODO.
 
 ## TODO (2026-12-26): lint for every platform and language (Orca task `task_d7f927ba3ca5`, item 94)
