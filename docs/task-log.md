@@ -1,5 +1,12 @@
 # Task log
 
+## TODO (2026-12-27): one tracker for what is left after pull requests 34, 35 and 36 (Orca task `task_28f795b4f402`)
+
+- **Context:** branch `ChenYilong/open-items-after-36` from `master` (`2075ab3`), one draft pull request.
+- **Prompt (summary) / 摘要:** collect every unchecked box, every "not proven" line and every review thread resolved without a code change of pull requests 34, 35 and 36 into one numbered TODO list on a draft pull request; then work on the points that need no device and no other party, one commit per point. / 把 34、35、36 三个 PR 的未勾选项、“未证实”项与无代码改动即关闭的评审意见汇总成一个带编号的清单；再处理无需真机与他人配合的项，每项一个提交。
+- **Rubric:** 100 = every missing point is listed once with its source, why it is open and its proof of done; every point that needs no device and no other party is closed with proof. 60 = listed, some of those points still open.
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-26): lint for every platform and language (Orca task `task_d7f927ba3ca5`, item 94)
 
 - **Context:** branch `ChenYilong/sonar-lint-all-languages` from `master` (`b682620`).
