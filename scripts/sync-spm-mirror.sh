@@ -43,8 +43,11 @@ git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
 if [[ "$SKILLS" != skills ]]; then
     mv "$WORK/archive/$SKILLS" "$WORK/archive/skills"
     rm -rf "$WORK/archive/docs"
-    sed "s|\./$SKILLS/|./skills/|g" "$WORK/archive/.claude-plugin/plugin.json" > "$WORK/plugin.json"
-    cp "$WORK/plugin.json" "$WORK/archive/.claude-plugin/plugin.json"
+    # Without .claude-plugin there is nothing to rewrite; the version check below then reports it.
+    if [[ -f "$WORK/archive/.claude-plugin/plugin.json" ]]; then
+        sed "s|\./$SKILLS/|./skills/|g" "$WORK/archive/.claude-plugin/plugin.json" > "$WORK/plugin.json"
+        cp "$WORK/plugin.json" "$WORK/archive/.claude-plugin/plugin.json"
+    fi
 fi
 
 # One version for the code, the mirror, the skills and the plugin: every sync checks it.

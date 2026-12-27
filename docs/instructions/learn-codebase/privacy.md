@@ -71,7 +71,7 @@ In findings tables, spell out the evidence for each row, for example "read only,
 
 ### 4.5 Stage, check, commit and push
 
-Before any git operation in a run, read [`../instructions/git.md`](../git.md) in full.
+Before any git operation in a run, read [`../git.md`](../git.md) in full.
 
 1. Stage exact paths only, for example `git add docs/instructions/learn-codebase docs/task-log.md`. Do not use `git add .`.
 2. Check the list with `git diff --cached --name-status`. It must not contain `._*` files, settings files or backups.
