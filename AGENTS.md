@@ -51,7 +51,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 
 ## Memory (tag: `memory`)
 
-- Before `/claude-mem:learn-codebase`, read [`docs/learn-codebase/README.md`](docs/learn-codebase/README.md) in full.
+- Before `/claude-mem:learn-codebase`, read [`docs/instructions/learn-codebase/README.md`](docs/instructions/learn-codebase/README.md) in full.
 
 ## Scripts (tag: `scripts`)
 
@@ -82,7 +82,7 @@ CYLCURLNetworking is the networking library for CYLWeb on every platform, built 
 | `testing` | [testing.md](docs/instructions/testing.md) | Verifying |
 | `ci-cd` | [ci-cd.md](docs/instructions/ci-cd.md) | Before any CI or CD operation, in full |
 | `example` | [example.md](docs/instructions/example.md) | Before any example or demo operation, in full |
-| `memory` | [README.md](docs/learn-codebase/README.md) | Before learn-codebase |
+| `memory` | [README.md](docs/instructions/learn-codebase/README.md) | Before learn-codebase |
 | `scripts` | [scripts.md](docs/instructions/scripts.md) | Before any script operation, in full |
 | `git` | [git.md](docs/instructions/git.md) | Before any git operation, in full |
 | `docs-lookup` | [docs-lookup.md](docs/instructions/docs-lookup.md) | A prompt names no document |

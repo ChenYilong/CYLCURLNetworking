@@ -2,8 +2,8 @@
 # Usage: scripts/sync-spm-mirror.sh [<branch>]     e.g. scripts/sync-spm-mirror.sh master
 #
 # Copies the Swift Package files of a PUSHED branch into the same-named branch of the source mirror
-# ChenYilong/CYLCURLNetworking-Swift: Package.swift, LICENSE, ios/Sources, ios/Tests, Binaries/ios, and skills/ and
-# .claude-plugin/ when the commit has them. The mirror's README.md is written from scripts/spm-mirror-README.md
+# ChenYilong/CYLCURLNetworking-Swift: Package.swift, LICENSE, ios/Sources, ios/Tests, Binaries/ios, and skills/ (from
+# docs/instructions/skills/) and .claude-plugin/ when the commit has them. The mirror's README.md is written from scripts/spm-mirror-README.md
 # (@SHA@ and @BRANCH@ are filled in). Everything in the mirror except .git is REPLACED, so never edit the mirror by hand.
 # Never forces a push; the branch must already be on origin; the mirror commit message records the source commit.
 # Env: CYL_MIRROR_URL (default: the real mirror; set it inline to a local bare repository for a dry run),
@@ -33,10 +33,22 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/archive" "$WORK/mirror"
 
 PATHS=(Package.swift LICENSE ios/Sources ios/Tests Binaries/ios third-party-licenses)
-for extra in skills .claude-plugin; do
+# The mirror keeps the skills in skills/; commits from before the move have them there too.
+SKILLS=skills
+if git cat-file -e "$SHA:docs/instructions/skills" 2> /dev/null; then SKILLS=docs/instructions/skills; fi
+for extra in "$SKILLS" .claude-plugin; do
     if git cat-file -e "$SHA:$extra" 2> /dev/null; then PATHS+=("$extra"); fi
 done
 git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
+if [[ "$SKILLS" != skills ]]; then
+    mv "$WORK/archive/$SKILLS" "$WORK/archive/skills"
+    rm -rf "$WORK/archive/docs"
+    # Without .claude-plugin there is nothing to rewrite; the version check below then reports it.
+    if [[ -f "$WORK/archive/.claude-plugin/plugin.json" ]]; then
+        sed "s|\./$SKILLS/|./skills/|g" "$WORK/archive/.claude-plugin/plugin.json" > "$WORK/plugin.json"
+        cp "$WORK/plugin.json" "$WORK/archive/.claude-plugin/plugin.json"
+    fi
+fi
 
 # One version for the code, the mirror, the skills and the plugin: every sync checks it.
 CODE="$(git show "$SHA:packages/react-native/package.json" | sed -nE 's/^[[:space:]]*"version": "([^"]+)".*/\1/p')"

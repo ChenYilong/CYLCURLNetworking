@@ -96,8 +96,8 @@ publish)
   [[ -z "$(git tag -l "$version")" ]] || { echo "tag $version exists; release a new version instead"; exit 1; }
   grep -q "\"version\": \"$version\"" packages/react-native/package.json
   grep -q "\"version\": \"$version\"" .claude-plugin/plugin.json || { echo "plugin.json is not at $version"; exit 1; }
-  grep -qF "This skill describes version $version" skills/cylcurlnetworking/SKILL.md || { echo "the skill is not at $version"; exit 1; }
-  if grep -rniE 'no release contains|unreleased|not released' skills README.md; then
+  grep -qF "This skill describes version $version" docs/instructions/skills/cylcurlnetworking/SKILL.md || { echo "the skill is not at $version"; exit 1; }
+  if grep -rniE 'no release contains|unreleased|not released' docs/instructions/skills README.md; then
     echo "these texts still call released parts unreleased: update them (docs/Release.md)"; exit 1
   fi
   # The engines of the bridges come from this release alone: no pinned commit, no mavenLocal(), no text that says otherwise.
@@ -107,8 +107,8 @@ publish)
     echo "the engines branch of a bridge still pins a commit or reads mavenLocal(): run prepare (docs/Release.md)"; exit 1
   fi
   if grep -niE 'not in release|pinned commit of master' docs/Usage-ReactNative.md docs/Usage-Flutter.md \
-      packages/flutter/cyl_cronet/README.md "${ios_manifests[@]}" skills/cylcurlnetworking/references/react-native.md \
-      skills/cylcurlnetworking/references/flutter.md; then
+      packages/flutter/cyl_cronet/README.md "${ios_manifests[@]}" docs/instructions/skills/cylcurlnetworking/references/react-native.md \
+      docs/instructions/skills/cylcurlnetworking/references/flutter.md; then
     echo "these texts still say the bridge engines are not released: update them (docs/Release.md)"; exit 1
   fi
   [[ -e "$maven/cyl-curl-networking-cronet/$version/cyl-curl-networking-cronet-$version.aar" ]]
