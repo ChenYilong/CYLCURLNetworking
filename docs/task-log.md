@@ -1,5 +1,17 @@
 # Task log
 
+## DONE (2026-12-27): owner's instruction set, non-iOS part (Orca task `task_ceffd280b8e3`)
+
+- **Context:** branch `ChenYilong/cross-platform-owner-instructions` from `master` (`2075ab3`). Android, Flutter, React Native, HarmonyOS and mini program only; `ios/`, Xcode files and Podfiles belong to the Mac side.
+- **Prompt (verbatim, the part for this task) / 原文:** "Locate the files related to the instructions for this project ... If any agent file exceeds the 200-line limit per file, prioritize placing the appropriate files in the instructions folder under docs ... Before performing any Git operations, you must thoroughly read the corresponding Git tag file ... Include platform information (such as iOS, Android, etc.) whenever possible ... Before performing any example operations, you must thoroughly read the corresponding example tag file and then proceed."
+- **Prompt (中文):** 找到本项目的指令文件；单个 agent 文件超过 200 行时移入 docs/instructions；任何 Git 操作前通读 git 规则文件；尽量标注平台；任何示例操作前通读 example 规则文件。
+- **Rubric:** 100 = line counts of every agent file checked, both read-first rules present once, every non-iOS example compared with `example.md` and any wrong statement fixed. 60 = one of the three missing.
+- **Proof / 证明:**
+  - Line limit: the largest agent file is `docs/instructions/skills/cylcurlnetworking/references/ios.md` (187 lines), so nothing moved. / 最大 187 行，无需移动。
+  - Rules: `AGENTS.md` (Git and Examples sections) already holds both read-first rules. / 两条规则已存在。
+  - Examples (Android, Flutter, React Native): the React Native row of `example.md` named only an iOS script for Android and iOS; both rows now say which script runs on which platform, from a reading of the scripts and `ci.yml`. No build or device run: documents only. / 修正 example.md 两行的平台说明；仅改文档，未构建、未上设备。
+- **Status / 状态:** not scored (the owner scores).
+
 ## TODO (2026-12-26): lint for every platform and language (Orca task `task_d7f927ba3ca5`, item 94)
 
 - **Context:** branch `ChenYilong/sonar-lint-all-languages` from `master` (`b682620`).
