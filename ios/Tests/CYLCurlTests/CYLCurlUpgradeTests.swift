@@ -361,6 +361,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
     func testAChangeOfTheNetworkStartsNewConnections() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         nonisolated(unsafe) var reused: [Bool] = []
+        let lock = NSLock()
         let measured = expectation(description: "metrics")
         measured.expectedFulfillmentCount = 4
         let client = session {
@@ -368,7 +369,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
             $0.transactionMetricsObserver = { request, success, _, metrics in
                 XCTAssertTrue(success)
                 guard request.url?.path.contains("delay") == false else { return }
-                reused.append(metrics.reusedConnection)
+                lock.withLock { reused.append(metrics.reusedConnection) }
                 measured.fulfill()
             }
         }
@@ -393,7 +394,7 @@ final class CYLCurlUpgradeTests: XCTestCase {
         let after = expectation(description: "after")
         get("/", after)
         wait(for: [after, running, measured], timeout: 20)
-        XCTAssertEqual(reused, [false, true, false, false])
+        XCTAssertEqual(lock.withLock { reused }, [false, true, false, false])
     }
 
     func testAnUploadIsSentAgainOnlyWhileTheServerCannotHaveIt() {

@@ -1,5 +1,17 @@
 # Task log
 
+## DONE (2026-12-26): TEST-RACE, FROZEN-SHALLOW, RELOAD-SENT, open review threads of pull request 33 (Orca task `task_2825c4eb6798`)
+
+- **Context:** branch `ChenYilong/open-items-after-33` from b682620, one draft pull request that tracks what is left after #33.
+- **Prompt (verbatim) / 原文:** "Fix TEST-RACE, FROZEN-SHALLOW and RELOAD-SENT as written in the description file below; add one task-log entry. Prove each: unit.sh with and without Thread Sanitizer for the Swift test; a full temporary clone that lacks a tag stays full after check-frozen; the reload server logs CLIENT LEFT for a client that leaves at once."
+- **Prompt (中文):** 按描述修复三点并逐一验证：Swift 测试带与不带 Thread Sanitizer 跑 unit.sh；缺少某个标签的完整临时克隆在 check-frozen 后仍是完整克隆；客户端立即断开时 reload 服务器仍打印 CLIENT LEFT。
+- **Rubric:** 100 = each of the three fixed and proven as above, with a control that fails without the fix for the two scripts. 60 = fixed, one proof missing.
+- **Proof (at eb451c8) / 证明:**
+  - TEST-RACE (94489f6): `scripts/verify-ios/unit.sh` on an iOS 26.5 simulator, Xcode 27.2: 194 run, 193 passed, 1 skipped, 0 failed; the same counts with `-enableThreadSanitizer YES` (`halt_on_error=0`). That run printed 2 `thread leak` warnings (a finished libcurl thread created at `CYLCurlManager.swift:337`), no data race; `ios/Sources` is unchanged, and no run on master shows whether they were there before. / 两次均 193 通过、1 跳过、0 失败；TSan 有 2 条线程泄漏警告（非数据竞争），`ios/Sources` 未改，未在 master 上对照。
+  - FROZEN-SHALLOW (c1cdc9d): two full clones without tags, `file://` origin. The b682620 script left its clone shallow (392 commits); the fixed one stayed full (484). Both fetched 3 tags, and `0.3.0` and `1.101.2` matched. In both, `--filter=blob:none` (unchanged) left `remote.origin.promisor=true` and `partialclonefilter=blob:none`; not tried against GitHub. / 旧脚本使克隆变浅，新脚本保持完整；两者都留下部分克隆配置（本次未改）。
+  - RELOAD-SENT (41a7c47): 20 connections reset at once. Before: `UnboundLocalError` 20 times, no CLIENT LEFT line; after: `CLIENT LEFT after 0 s` 20 times. / 修复前 20 次异常，修复后 20 次正确记录。
+- **Status / 状态:** not scored (the owner scores).
+
 ## DONE (2026-12-25): RN-RELOAD-ANDROID, pull request 33 (Orca task `task_194345ee79c0`)
 
 - **Context:** branch `ChenYilong/open-items-after-1.101.2` (draft pull request 33), Windows, API 34 emulator. The point is in the description of pull request 32 and 33.

@@ -76,6 +76,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def slow(self, tag, seconds):
         log(f"SLOW {tag} start")
+        sent = 0
         try:
             self.send_response(200)
             self.send_header("Content-Length", str(seconds))
