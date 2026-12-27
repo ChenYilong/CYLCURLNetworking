@@ -743,3 +743,10 @@
 - **Change / 改动:** `verify-harmonyos/stall.py` reads the body into a `bytearray` and prints a line for a body that takes over 5 s. No timeout raised, no test changed. / 改用 `bytearray`，超过 5 秒时打印一行；未放宽超时，未改测试。
 - **Checks / 检查:** `verify-ios/unit.sh`: 194 run, 193 passed, 1 skipped, 0 failed; the test took 0.8 s.
 - **Status / 状态:** not scored (the owner scores).
+
+
+## TODO (2026-12-27): agent instruction files layout, draft pull requests skip CI (Orca task `task_f1209bf4c48f`)
+
+- **Context:** branch `ChenYilong/instructions-layout` from `master` (bbde9fd).
+- **Prompt (summary) / 摘要:** move agent files over 200 lines, the skills files and the learn-codebase files into `docs/instructions/`, keep every used path working, and make `ci.yml` skip draft pull requests. / 超过 200 行的 agent 文件、skills 与 learn-codebase 文件移入 `docs/instructions/`，保持在用路径可用，`ci.yml` 跳过草稿 PR。
+- **Rubric:** 100 = links resolve, version check and a mirror dry run pass, a draft PR runs no job and a ready PR runs them.

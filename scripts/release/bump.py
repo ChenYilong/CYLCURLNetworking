@@ -12,7 +12,7 @@ CHECK = sys.argv[1] == "--check"
 VERSION = sys.argv[2] if CHECK else sys.argv[1]
 ANY = r"\d+\.\d+\.\d+"
 ROOT = pathlib.Path(sys.argv[3]) if CHECK and len(sys.argv) > 3 else pathlib.Path(__file__).resolve().parents[2]
-SKILL = "skills/cylcurlnetworking/"
+SKILL = "docs/instructions/skills/cylcurlnetworking/"
 FLUTTER_GRADLE = "packages/flutter/cyl_cronet/android/build.gradle.kts"
 
 # (file, pattern whose group 1 is kept in front of the version and group 2 after it)
@@ -80,7 +80,7 @@ MAVEN_LOCAL = [
       r' *if \(cylUseMavenLocal\) mavenLocal\(\)\n']),
 ]
 DOCUMENTS = [str(p.relative_to(ROOT)) for p in (ROOT / SKILL).rglob("*.md") if not p.name.startswith("._")]
-DOCUMENTS += ["skills/README.md", "README.md", "docs/Usage-Android.md", "docs/cyllocalproxy.md",
+DOCUMENTS += ["docs/instructions/skills/README.md", "README.md", "docs/Usage-Android.md", "docs/cyllocalproxy.md",
               "docs/cross-platform-feasibility.md", "docs/CYLCURLNetworking.md", "docs/cronet-ios.md", "docs/Network-Engines-Android.md"]
 
 

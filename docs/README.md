@@ -17,8 +17,8 @@
 | [Usage-HarmonyOS.md](Usage-HarmonyOS.md) | 鸿蒙用法 | HarmonyOS usage |
 | [Network-Engines-HarmonyOS.md](Network-Engines-HarmonyOS.md) | 鸿蒙网络引擎（RCP、libcurl；x86_64 模拟器测试通过，arm64-v8a 与真机未运行） | HarmonyOS network engines (RCP, libcurl; tested on an x86_64 emulator; arm64-v8a and real devices never ran) |
 | [Usage-MiniProgram.md](Usage-MiniProgram.md) | 小程序用法 | Mini program usage |
-| [../skills/](../skills/README.md) | 第三方集成用的 Agent Skill（英文） | Agent skill for third-party integration (English only) |
-| [learn-codebase/](learn-codebase/README.md) | 代码学习笔记流程 | learn-codebase procedure |
+| [instructions/skills/](instructions/skills/README.md) | 第三方集成用的 Agent Skill（英文） | Agent skill for third-party integration (English only) |
+| [instructions/learn-codebase/](instructions/learn-codebase/README.md) | 代码学习笔记流程 | learn-codebase procedure |
 | [Usage-iOS.md](Usage-iOS.md) | 已删除的旧 libcurl 层（指向 0.2.0 标签） | The removed libcurl layer (pointer to tag 0.2.0) |
 | [Observing-and-Debugging.md](Observing-and-Debugging.md) | 日志与调试 | Logging and debugging |
 | [Issues.md](Issues.md) | 已知问题与编译阻塞项 | Known defects and build blockers |
