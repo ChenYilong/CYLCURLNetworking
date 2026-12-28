@@ -6,7 +6,17 @@
 - **Prompt (verbatim) / 原文:** "Task: stop CI when the pull request has a merge conflict." A first job in `ci.yml` reads the merge state and fails on a conflict, every job needs it, required check names and the draft rule stay; prove both outcomes; open one ready pull request.
 - **Prompt (中文):** PR 有合并冲突时停止 CI：`ci.yml` 第一个任务读取合并状态，冲突即失败，其他任务都依赖它；必需检查名与草稿跳过规则不变；证明两种结果；提一个非草稿 PR。
 - **Rubric:** 100 = the job fails on a conflicting PR with every other job skipped, passes on a clean PR, and every check of that PR is green. 60 = both outcomes of the job are shown.
-- **Status:** TODO.
+- **Proof / 证明:** fails on a conflicting PR, other jobs skipped: run 52232389049 (throwaway #44). Passes on #43 without a conflict: run 52232344870. / 冲突 PR 上任务失败且其他任务跳过；无冲突时通过。
+- **Status:** TODO until every check of #43 is green.
+
+## DONE (2026-12-27): CodeGraph full-rebuild script (Orca task `task_28af3d9e9d3d`)
+
+- **Context:** branch `ChenYilong/codegraph-reindex-script` from `master` (`2075ab3`), one draft pull request, Windows with Git Bash, CodeGraph 1.6.7.
+- **Prompt (verbatim) / 原文:** "create script and save in script folder for Fix: codegraph index for a full rebuild for all platforms, not only root path but also sub folder. Run it now"
+- **Prompt (中文):** 写一个脚本存到 scripts 目录：为所有平台完整重建 CodeGraph 索引，不只根目录，还包括子目录；现在就运行。
+- **Rubric:** 100 = the script is in `scripts/` with its catalog row, and a run on the main clone on Windows exits 0 with an index for the root and every listed folder and no change in `git status`. 60 = the script and catalog row exist, the run is incomplete.
+- **Proof / 证明:** `scripts/codegraph-reindex.sh` on the main clone (`master` at `2075ab3`), Windows: exit 0, `git status --porcelain --untracked-files=all` empty before and after, every index `complete`. Files / nodes: root 263 / 10619, `ios` 52 / 1928, `android` 32 / 745, `packages/flutter` 32 / 226, `packages/harmonyos` 13 / 367, `packages/miniprogram` 5 / 108, `packages/react-native` 13 / 226, `scripts` 37 / 803, `CYLCURLNetworkingDemo` 1 / 12. In a temporary clone: first run and rebuild exit 0; with one folder removed and one index broken, the first is skipped, the second fails, the rest run, exit 1. That run had 72 files of `Binaries/` in the root index; the script now excludes `Binaries/` and `docs/` through `codegraph.json`, and a second run on the main clone gave root 191 / 4427, other folders unchanged, exit 0, `git status` still empty. `status --strict` warnings are not counted as failures (`packages/flutter` warns about an empty bridging header). Not run on macOS. / 主仓库运行退出码 0，git 状态前后一致；根索引现已排除 `Binaries/` 与 `docs/`；`--strict` 警告不算失败；未在 macOS 上运行。
+- **Status / 状态:** DONE, 100.
 
 ## TODO (2026-12-26): lint for every platform and language (Orca task `task_d7f927ba3ca5`, item 94)
 
