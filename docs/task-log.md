@@ -9,6 +9,15 @@
 - **Still open without a device or another party / 仍可独立完成但未做:** TODO-26, 27, 28, 31, 37, 38, and TODO-30 (needs a Linux host). / 这些项无需真机与他人，但尚未完成。
 - **Status / 状态:** TODO.
 
+## DONE (2026-12-27): CodeGraph full-rebuild script (Orca task `task_28af3d9e9d3d`)
+
+- **Context:** branch `ChenYilong/codegraph-reindex-script` from `master` (`2075ab3`), one draft pull request, Windows with Git Bash, CodeGraph 1.6.7.
+- **Prompt (verbatim) / 原文:** "create script and save in script folder for Fix: codegraph index for a full rebuild for all platforms, not only root path but also sub folder. Run it now"
+- **Prompt (中文):** 写一个脚本存到 scripts 目录：为所有平台完整重建 CodeGraph 索引，不只根目录，还包括子目录；现在就运行。
+- **Rubric:** 100 = the script is in `scripts/` with its catalog row, and a run on the main clone on Windows exits 0 with an index for the root and every listed folder and no change in `git status`. 60 = the script and catalog row exist, the run is incomplete.
+- **Proof / 证明:** `scripts/codegraph-reindex.sh` on the main clone (`master` at `2075ab3`), Windows: exit 0, `git status --porcelain --untracked-files=all` empty before and after, every index `complete`. Files / nodes: root 263 / 10619, `ios` 52 / 1928, `android` 32 / 745, `packages/flutter` 32 / 226, `packages/harmonyos` 13 / 367, `packages/miniprogram` 5 / 108, `packages/react-native` 13 / 226, `scripts` 37 / 803, `CYLCURLNetworkingDemo` 1 / 12. In a temporary clone: first run and rebuild exit 0; with one folder removed and one index broken, the first is skipped, the second fails, the rest run, exit 1. That run had 72 files of `Binaries/` in the root index; the script now excludes `Binaries/` and `docs/` through `codegraph.json`, and a second run on the main clone gave root 191 / 4427, other folders unchanged, exit 0, `git status` still empty. `status --strict` warnings are not counted as failures (`packages/flutter` warns about an empty bridging header). Not run on macOS. / 主仓库运行退出码 0，git 状态前后一致；根索引现已排除 `Binaries/` 与 `docs/`；`--strict` 警告不算失败；未在 macOS 上运行。
+- **Status / 状态:** DONE, 100.
+
 ## TODO (2026-12-26): lint for every platform and language (Orca task `task_d7f927ba3ca5`, item 94)
 
 - **Context:** branch `ChenYilong/sonar-lint-all-languages` from `master` (`b682620`).
