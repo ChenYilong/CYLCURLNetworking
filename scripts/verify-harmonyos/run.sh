@@ -1,5 +1,6 @@
 #!/bin/bash
-# Passed on an x86_64 emulator on 2026-12-24 (DevEco on Windows); arm64-v8a and real devices never ran.
+# Passed on an x86_64 emulator on 2026-12-24 (DevEco on Windows) and on an arm64-v8a emulator on 2026-12-28 (DevEco on
+# macOS); real devices never ran.
 # Compiles and packages the HarmonyOS HARs (cyl_cronet, and cyl_curl when Binaries/harmonyos/libcurl exists) in a throwaway
 # DevEco project. With an hdc target, also runs the shared engine tests (RCP, libcurl) on that emulator or device against
 # scripts/verify-ios/server.py on ports 18443 and 18444, httpbin.py (plain HTTP, the 303 case) on 18445 and stall.py (servers that
