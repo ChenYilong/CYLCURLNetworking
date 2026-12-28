@@ -234,7 +234,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Read the android job's cache: it holds the emulator tests' libraries. Without this, the newest Linux entry is restored,
+      # which can be the packages job's, without them (Maven Central then answered 429, run 52202289859).
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
         with:
           gradle-version: '8.14'
       - name: Load the Gradle libraries, up to 3 tries, before the emulator starts (no test runs here)
