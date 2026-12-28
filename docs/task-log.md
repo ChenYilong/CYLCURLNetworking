@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2026-12-28): stop CI when a pull request has a merge conflict (Orca task `task_47d9f595c235`)
+
+- **Context:** branch `ChenYilong/ci-conflict-gate` from `master` (2075ab3).
+- **Prompt (verbatim) / 原文:** "Task: stop CI when the pull request has a merge conflict." A first job in `ci.yml` reads the merge state and fails on a conflict, every job needs it, required check names and the draft rule stay; prove both outcomes; open one ready pull request.
+- **Prompt (中文):** PR 有合并冲突时停止 CI：`ci.yml` 第一个任务读取合并状态，冲突即失败，其他任务都依赖它；必需检查名与草稿跳过规则不变；证明两种结果；提一个非草稿 PR。
+- **Rubric:** 100 = the job fails on a conflicting PR with every other job skipped, passes on a clean PR, and every check of that PR is green. 60 = both outcomes of the job are shown.
+- **Status:** TODO.
+
 ## TODO (2026-12-26): lint for every platform and language (Orca task `task_d7f927ba3ca5`, item 94)
 
 - **Context:** branch `ChenYilong/sonar-lint-all-languages` from `master` (`b682620`).
