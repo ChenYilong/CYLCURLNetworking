@@ -29,7 +29,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # First job: every other job needs it, so none starts for a pull request with a merge conflict. It fails only on a
+  # confirmed conflict: the required checks of a skipped job count as passed, so an unknown state lets them run.
+  # GitHub starts no pull_request run while a pull request already has a conflict; this job covers a conflict that
+  # appears after the event, a re-run and a workflow_dispatch (docs/instructions/ci-cd.md). It must succeed on a push.
+  merge-conflict:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Fail when the pull request has a merge conflict
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A workflow_dispatch has no pull request in its event: take the open ones of the branch.
+          prs=${PR:-$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')} \
+            || { echo "::warning::could not list the pull requests; the jobs run"; exit 0; }
+          for pr in $prs; do
+            # GitHub computes `mergeable` after a change and answers UNKNOWN until then.
+            for try in 1 2 3 4 5 6; do
+              state=$(gh pr view "$pr" --json mergeable,mergeStateStatus --jq '.mergeable + " " + .mergeStateStatus') || state=UNKNOWN
+              echo "pull request #$pr, try $try: mergeable and mergeStateStatus: $state"
+              [[ "$state" == UNKNOWN* && "$try" != 6 ]] || break
+              sleep 10
+            done
+            case "$state" in
+              CONFLICTING*) echo "::error::pull request #$pr has a merge conflict; resolve it, then CI runs"; exit 1 ;;
+              MERGEABLE*) ;;
+              *) echo "::warning::the merge state of pull request #$pr is unknown; the jobs run" ;;
+            esac
+          done
+
   scripts:
+    needs: merge-conflict
     if: github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -80,6 +117,7 @@ jobs:
           scripts/verify-harmonyos/host-check.sh
 
   packages:
+    needs: merge-conflict
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -153,6 +191,7 @@ jobs:
           (cd android && "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- ./gradlew --no-daemon :app:assembleDebug)
 
   android:
+    needs: merge-conflict
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -218,6 +257,7 @@ jobs:
           done
 
   android-emulator:
+    needs: merge-conflict
     if: github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -269,6 +309,7 @@ jobs:
           script: scripts/verify-android/run.sh emulator-5554
 
   ios:
+    needs: merge-conflict
     if: github.event_name != 'push' && !github.event.pull_request.draft
     # macos-26-intel, not macos-latest: GitHub had no free arm64 Mac for this repository on 2026-12-24 (the job was cancelled
     # three times without a step). The tests here run the x86_64 simulator slice; the arm64 slice is tested on the maintainer's
