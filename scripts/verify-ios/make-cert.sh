@@ -1,6 +1,7 @@
 #!/bin/bash
 # Writes ca.pem, leaf.pem, leaf.key and expired.pem (a throwaway test root and server certificates) to the current folder.
 set -euo pipefail
+export MSYS2_ARG_CONV_EXCL=/CN= # Git Bash on Windows would rewrite -subj "/CN=..." into a path
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=${CYL_ROOT_CN:-CYL verify root}" -keyout ca.key -out ca.pem \
   -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj "/CN=api.cyl.test" -keyout leaf.key -out leaf.csr 2>/dev/null
