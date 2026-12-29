@@ -24,13 +24,13 @@
 
 ### Baseline
 
-[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条）与 `lint/detekt-baseline.xml`（222 个条目），不再报告。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
+[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条）与 `lint/detekt-baseline.xml`（222 个条目，2026-12-30 减到 147 个），不再报告。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
 
 - SwiftLint 的 `file_length`、`type_body_length` 等发现带有行数，改动这些超长文件的行数后会再次报告。
 - detekt 按“规则、文件名、签名”记录，同一处新增的相同发现（例如同一个类里的同一个魔法数字）不会报告。
 - 经由 `/tmp`（即 `/private/tmp`）访问的工作目录中，SwiftLint 匹配不到 baseline，会报告全部发现。
 
-[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689) and `lint/detekt-baseline.xml` (222 entries) and not reported. After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
+[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689) and `lint/detekt-baseline.xml` (222 entries, 147 since 2026-12-30) and not reported. After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
 
 - SwiftLint findings such as `file_length` and `type_body_length` carry a line count: changing the length of such a file reports it again.
 - detekt records rule, file name and signature, so one more finding with the same signature (the same magic number in the same class) is not reported.

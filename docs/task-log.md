@@ -7,6 +7,7 @@
 - **Rubric:** 100 = every open point listed once with its source and state; every point that can be done on this computer is closed with proof or says what remains. 60 = listed, some of those points not tried.
 - **Done so far / 已完成:** [pull request 45](https://github.com/ChenYilong/CYLCURLNetworking/pull/45), 30 open points, 4 closed with proof: TODO-16 (16 KB pages, API 35 x86_64), TODO-22 (reload and hot restart on an API 34 emulator), TODO-39 (HarmonyOS x86_64, 47 of 47), TODO-42 (the ruleset requires `merge-conflict`). TODO-15 ran under ARM translation only and stays open. / PR 45 共 30 项，已带证据关闭 4 项；TODO-15 仅在指令翻译下运行，保持未完成。
 - **Left / 未完成:** 26 points: Mac side, a real device, the owner, a fixed release or a tag, a Linux host; TODO-27, 28 and 31 (lint) were not done. / 其余 26 项需 Mac 端、真机、所有者、上游版本或 Linux 主机；TODO-27、28、31（静态检查）未做。
+- **Lint follow-up (task `task_5a7eef0b6743`) / 静态检查后续：** TODO-28: the detekt baseline went from 222 to 147 entries, only removals. TODO-27 blocked: DevEco `codelinter` reports nothing planted in `.ets` files. TODO-31 blocked: detekt 1.23.8 cannot read the Kotlin 2.2 class metadata of OkHttp 5.3.2. / detekt baseline 由 222 减到 147（只删除）；TODO-27、TODO-31 受阻。
 - **Status / 状态:** TODO.
 
 ## TODO (2026-12-27): one tracker for what is left after pull requests 34, 35 and 36 (Orca task `task_28f795b4f402`)
