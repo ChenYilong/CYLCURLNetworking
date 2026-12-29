@@ -5,8 +5,8 @@ English only. **Read this file in full before any operation on an example or dem
 | Example | Platform | Built and run by |
 |:---|:---|:---|
 | `CYLCURLNetworkingDemo/` (Swift, on the released Swift package from GitHub) | iOS | `scripts/verify-ios/run.sh <simulator UDID>` |
-| `packages/flutter/cyl_cronet/example/` | Flutter (Android, iOS) | `flutter run` in that folder; `scripts/verify-flutter/run.sh` uses a new app instead |
-| The throwaway app of `scripts/verify-react-native/run.sh` | React Native (Android, iOS) | `scripts/verify-react-native/run.sh` |
+| `packages/flutter/cyl_cronet/example/` | Flutter (Android, iOS) | `flutter run` in that folder; `ci.yml` builds its Android debug APK. `scripts/verify-flutter/run.sh` (iOS) and `scripts/verify-bridge-reload/run.sh` (Android, hot restart) use a new app instead |
+| A new app made by the script; there is no committed example | React Native (Android, iOS) | iOS: `scripts/verify-react-native/run.sh <simulator UDID>`. Android: `scripts/verify-bridge-reload/run.sh` (reload check, Windows Git Bash; `prepare`, `build`, `run <work dir> <serial> rn`); `ci.yml` builds a debug APK |
 
 - An example uses the same public API as an integrator; a bug is fixed in the library, never only in the example.
 - A new API, fix or limit that an example shows updates the example and its document in the same change.
