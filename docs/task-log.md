@@ -1,5 +1,14 @@
 # Task log
 
+## TODO (2026-12-27): one tracker for what is left after pull requests 34, 35 and 36 (Orca task `task_28f795b4f402`)
+
+- **Context:** branch `ChenYilong/open-items-after-36` from `master` (`2075ab3`), one draft pull request.
+- **Prompt (summary) / 摘要:** collect every unchecked box, every "not proven" line and every review thread resolved without a code change of pull requests 34, 35 and 36 into one numbered TODO list on a draft pull request; then work on the points that need no device and no other party, one commit per point. / 把 34、35、36 三个 PR 的未勾选项、“未证实”项与无代码改动即关闭的评审意见汇总成一个带编号的清单；再处理无需真机与他人配合的项，每项一个提交。
+- **Rubric:** 100 = every missing point is listed once with its source, why it is open and its proof of done; every point that needs no device and no other party is closed with proof. 60 = listed, some of those points still open.
+- **Done so far / 已完成:** the tracker is [pull request 38](https://github.com/ChenYilong/CYLCURLNetworking/pull/38), 44 points (37 and 38 were found on this branch, 39 to 43 come from pull requests 42 and 43, 44 from the coordinator). Closed with proof (in its first comment): TODO-07, 11, 12, 17, 18, 19, 21, 25, 33, 34, 38, 41, 43, 44. TODO-37 is open again: the owner does not accept the resolver-thread `thread leak` warnings. / 清单见 PR 38，共 44 项，已带证据关闭 14 项，未完成 30 项；TODO-37 重新打开（所有者不接受这些线程泄漏警告）。
+- **Still open without a device or another party / 仍可独立完成但未做:** TODO-16 (needs a 16 KB system image), 26, 27, 28, 31, 37 (fix before any `ios/Sources` push), 39 (needs a HarmonyOS emulator instance); TODO-30 needs a Linux host. / 这些项无需真机与他人，但尚未完成。
+- **Status / 状态:** TODO.
+
 ## DONE (2026-12-27): owner's instruction set, non-iOS part (Orca task `task_ceffd280b8e3`)
 
 - **Context:** branch `ChenYilong/cross-platform-owner-instructions` from `master` (`2075ab3`). Android, Flutter, React Native, HarmonyOS and mini program only; `ios/`, Xcode files and Podfiles belong to the Mac side.
@@ -19,7 +28,7 @@
 - **Prompt (中文):** PR 有合并冲突时停止 CI：`ci.yml` 第一个任务读取合并状态，冲突即失败，其他任务都依赖它；必需检查名与草稿跳过规则不变；证明两种结果；提一个非草稿 PR。
 - **Rubric:** 100 = the job fails on a conflicting PR with every other job skipped, passes on a clean PR, and every check of that PR is green. 60 = both outcomes of the job are shown.
 - **Proof / 证明:** fails on a conflicting PR, other jobs skipped: run 52232389049 (throwaway #44). Passes on #43 without a conflict: run 52232344870. / 冲突 PR 上任务失败且其他任务跳过；无冲突时通过。
-- **Status:** TODO until every check of #43 is green.
+- **Status:** DONE, not scored (the owner scores). Every check of #43 passed (run 52235798113: `merge-conflict`, `scripts`, `packages`, `android`, both `android-emulator` jobs, `ios`; SonarCloud passed too), and #43 is merged as `6b9c4ea`. / #43 的全部检查通过并已合并。
 
 ## DONE (2026-12-27): CodeGraph full-rebuild script (Orca task `task_28af3d9e9d3d`)
 
@@ -36,7 +45,7 @@
 - **Prompt (verbatim) / 原文:** "Task (item 94): add lint for every platform and language in CYLCURLNetworking, the way SonarCloud quality profiles and quality gates do it." Follow [Lint-Rules-Research.md](https://github.com/ChenYilong/CYLDeallocBlockExecutor/blob/master/docs/Lint-Rules-Research.md); confirm SonarCloud analyzes each language, set a profile and have the gate cover it; where SonarCloud cannot, add the recommended linter and wire it into CI; one draft pull request.
 - **Prompt (中文):** 按 SonarCloud 质量配置与质量门的方式，为每个平台和语言加静态检查；遵循调研文档；SonarCloud 不能分析的语言接入推荐的检查工具；提一个草稿 PR。
 - **Rubric:** 100 = every language is linted on each pull request and covered by the gate. 60 = every language is inventoried, each gap is named, and each gap that has a tool able to run in CI is closed.
-- **Status:** TODO. Inventory and gaps: [Lint.md](Lint.md). Owner decisions (2026-12-27): keep the built-in profile and gate; add SwiftLint, detekt and ESLint with typescript-eslint (done, `scripts/lint/`). All default rules are on; old findings are in two baseline files. Missing for 100: the baselined findings, Objective-C, ArkTS lint rules (only type check and grep), test sources in SonarCloud on `master` (indexed in the pull request's analysis; confirm after the merge).
+- **Status:** TODO. Inventory and gaps: [Lint.md](Lint.md). Owner decisions (2026-12-27): keep the built-in profile and gate; add SwiftLint, detekt and ESLint with typescript-eslint (done, `scripts/lint/`). All default rules are on; old findings are in two baseline files. Missing for 100: the baselined findings, Objective-C, ArkTS lint rules (only type check and grep), test sources in SonarCloud on `master` (confirmed on 2026-12-27: the analysis of `2075ab3` indexed the 23 non-Dart files of `sonar.test.inclusions`; see [Lint.md](Lint.md)).
 
 ## DONE (2026-12-26): TEST-RACE, FROZEN-SHALLOW, RELOAD-SENT, open review threads of pull request 33 (Orca task `task_2825c4eb6798`)
 
@@ -783,11 +792,13 @@
 - **Status / 状态:** not scored (the owner scores).
 
 
-## TODO (2026-12-27): agent instruction files layout, draft pull requests skip CI (Orca task `task_f1209bf4c48f`)
+## DONE (2026-12-27): agent instruction files layout, draft pull requests skip CI (Orca task `task_f1209bf4c48f`)
 
 - **Context:** branch `ChenYilong/instructions-layout` from `master` (bbde9fd).
 - **Prompt (summary) / 摘要:** move agent files over 200 lines, the skills files and the learn-codebase files into `docs/instructions/`, keep every used path working, and make `ci.yml` skip draft pull requests. / 超过 200 行的 agent 文件、skills 与 learn-codebase 文件移入 `docs/instructions/`，保持在用路径可用，`ci.yml` 跳过草稿 PR。
 - **Rubric:** 100 = links resolve, version check and a mirror dry run pass, a draft PR runs no job and a ready PR runs them.
+- **Proof / 证明:** pull request 36, merged as `2075ab3`. Draft: CI run 52038741527 skipped every job. Ready: run 52059067290 at `8ca83cf` passed all six jobs. `bump.py --check 1.101.2`, `claude plugin validate` on a mirror dry run into a local bare repository, and the relative link check passed (the two links of `scripts/spm-mirror-README.md` are relative to the mirror). / 草稿时跳过全部 job；标记 ready 后六个 job 全部通过；版本检查、镜像试运行与链接检查通过。
+- **Status / 状态:** DONE, not scored (the owner scores). Left open: the claude-mem watch root on the owner's Mac, and the "execute only once" command that the prompt announces without giving it.
 
 ## DONE (2026-12-28): HC3b, HarmonyOS engine tests on an arm64-v8a emulator (Orca task `task_7477f7542efc`)
 

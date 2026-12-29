@@ -9,6 +9,8 @@
 # Env CYL_PIN_FALLBACK=<pushed commit> (CI: the head of the pull request): the pin is used as written, except an exact
 # version whose tag GitHub does not have yet (a release pull request); then that commit is used. A revision that is not on
 # GitHub, and a tag list that cannot be read, stay errors. It prints which of the two it used and why.
+# A git or SwiftPM command that could not reach GitHub is run again, up to 3 times (pauses 30 s and 60 s; env CYL_PIN_PAUSE,
+# seconds); any other failure, a wrong pin included, fails at once.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -19,6 +21,21 @@ case "${1:-both}" in
 esac
 work=$(mktemp -d /tmp/cylpin.XXXXXX)
 trap 'rm -rf "$work"' EXIT
+
+# <log file> <command...>: runs the command with its output in the log, again when the log names a network failure.
+network() {
+  local log=$1 try rc
+  shift
+  for try in 1 2 3; do
+    rc=0
+    "$@" > "$log" 2>&1 || rc=$?
+    [[ $rc != 0 && $try != 3 ]] || break
+    grep -qE 'Could not resolve host|Failed to connect|Couldn.t connect|Connection (timed out|reset)|Operation timed out|returned error: (429|5[0-9][0-9])|early EOF|RPC failed' "$log" || break
+    echo "  GitHub was not reached (try $try of 3), again in $((try * ${CYL_PIN_PAUSE:-30})) s"
+    sleep $((try * ${CYL_PIN_PAUSE:-30}))
+  done
+  return $rc
+}
 
 # A package with empty library products: the manifests list them as dependencies, but only the GitHub one is under test.
 stub() {   # <package name> <product>...
@@ -63,11 +80,11 @@ check() {
       echo "$name: using the pin as written ($pin): it is a revision, which has no fallback"
     else
       local found=0
-      git ls-remote --exit-code --tags https://github.com/ChenYilong/CYLCURLNetworking.git "refs/tags/$pin" > /dev/null || found=$?
+      network "$dir/tags.log" git ls-remote --exit-code --tags https://github.com/ChenYilong/CYLCURLNetworking.git "refs/tags/$pin" || found=$?
       case $found in
         0) echo "$name: using the pin as written ($pin): GitHub has the tag" ;;
         2) use=$CYL_PIN_FALLBACK; echo "$name: using commit $use instead of $pin: GitHub has no tag $pin yet" ;;
-        *) echo "$name: cannot read the tags on GitHub (git ls-remote exit $found)"; return 1 ;;
+        *) cat "$dir/tags.log"; echo "$name: cannot read the tags on GitHub (git ls-remote exit $found)"; return 1 ;;
       esac
     fi
   fi
@@ -77,7 +94,7 @@ check() {
   fi
   echo "== $name, CYL_NETWORKING_ENGINES=$trait, pin $pin"
   local options=(--package-path "$dir" --cache-path "$work/cache" --scratch-path "$dir/.build" --disable-sandbox)
-  CYL_NETWORKING_ENGINES=$trait swift package "${options[@]}" resolve > "$dir/resolve.log" 2>&1 \
+  network "$dir/resolve.log" env CYL_NETWORKING_ENGINES=$trait swift package "${options[@]}" resolve \
     || { tail -5 "$dir/resolve.log"; echo "$name: resolving the pin failed"; return 1; }
   grep -q "$pin" "$dir/Package.resolved" || { echo "$name: Package.resolved does not hold $pin"; return 1; }
   # describe does not stop at a product that the pinned commit lacks, so look at the products of the checkout itself.

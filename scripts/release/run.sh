@@ -7,7 +7,7 @@
 # publish: env CYL_RELEASE_CURL_HAR=1 also attaches the HarmonyOS libcurl engine HAR.
 #        scripts/release/run.sh check-frozen   every file of Binaries/android/maven at a version tag (X.Y.Z) must be unchanged and
 #   present in HEAD (git blob ids, no download; maven-metadata.xml and its checksums may change). It fetches the trees of the tags it
-#   lacks from origin (--filter=blob:none, with --depth=1 only in a shallow clone), so a shallow CI checkout is enough. Needs no version, no tools beyond git.
+#   lacks from origin (with --depth=1 --filter=blob:none only in a shallow clone), so a shallow CI checkout is enough. Needs no version, no tools beyond git.
 # Package registries (npm, pub.dev, ohpm, Maven Central) are not touched.
 set -euo pipefail
 step=${1:?prepare, publish or check-frozen}
@@ -26,13 +26,16 @@ if [[ $step = check-frozen ]]; then
   tags=$(git ls-remote --tags --refs origin | sed -n 's|.*refs/tags/\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' | sort -V)
   [[ -n "$tags" ]] || { echo "origin lists no version tag"; exit 1; }
   status=0
-  # Only a shallow clone fetches shallow: --depth would turn a full clone into a shallow one.
-  depth=
-  [[ $(git rev-parse --is-shallow-repository) = false ]] || depth=--depth=1
+  # Only a shallow clone fetches shallow and filtered: in a full clone --depth would turn it into a shallow one, and
+  # --filter would turn it into a partial clone (remote.origin.promisor stays in its config).
+  cheap=()
+  [[ $(git rev-parse --is-shallow-repository) = false ]] || cheap=(--depth=1 --filter=blob:none)
   for tag in $tags; do
     if ! git rev-parse -q --verify "refs/tags/$tag^{tree}" > /dev/null; then
-      # The trees only (a few KB per tag): no AAR is downloaded, since the comparison needs the blob ids and not the blobs.
-      git fetch -q ${depth:+"$depth"} --filter=blob:none --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+      # In a shallow clone the trees only (a few KB per tag): no AAR is downloaded, since the comparison needs the blob ids
+      # and not the blobs. A full clone is fetched without a filter: what it lacks of the tag (AARs too, when the tag is not
+      # on a fetched branch) is downloaded in full.
+      git fetch -q ${cheap[@]+"${cheap[@]}"} --no-tags origin "refs/tags/$tag:refs/tags/$tag"
     fi
     list "refs/tags/$tag" > "$work/tag"
     # Lines of the tag that HEAD does not have: a changed file (same path, other id) or a missing one.
