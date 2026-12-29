@@ -20,17 +20,21 @@
 
 [CN] SwiftLint、detekt、ESLint 检查整个仓库（`Binaries/` 除外，含测试源码），任何新发现（含警告）都使 job 失败。所有默认规则都开启。没有行内屏蔽。ESLint 使用 `recommended`，对 TypeScript 另加 `typescript-eslint` 的 `recommended`（不使用类型信息），没有 baseline；全局变量按运行环境逐一列出。
 
+[CN] detekt 分两遍运行：`.kt` 使用类型解析，classpath 是 `android/` 解析出的库（`scripts/lint/detekt-classpath.init.gradle`，含 React Native 与 Flutter 嵌入库）；`.kts` 不使用（带 classpath 时 detekt 1.23.8 会崩溃）。它的编译器比 OkHttp 的旧，加 `--debug` 时会打印 “incompatible version of Kotlin”，但类型仍能解析：2026-12-30 故意写入一处只有知道 OkHttp 类型才能发现的 `!!`，带 classpath 时被报告，不带时没有。升级依赖后应重做这一检查。
+
 [EN] SwiftLint, detekt and ESLint check the whole repository (not `Binaries/`, test sources included), and any new finding, warnings included, fails the job. Every default rule is on. No inline disables. ESLint runs `recommended`, and on TypeScript also `typescript-eslint`'s `recommended` (no type information), with no baseline; the globals are listed per runtime.
+
+[EN] detekt runs in two passes: `.kt` with type resolution, on the libraries that `android/` resolves (`scripts/lint/detekt-classpath.init.gradle`, React Native and the Flutter embedding included), and `.kts` without it (detekt 1.23.8 crashes on them with a classpath). Its compiler is older than OkHttp's and prints “incompatible version of Kotlin” with `--debug`, yet the types resolve: on 2026-12-30 a planted `!!` that needs an OkHttp type was reported with the classpath and not without it. Repeat that check after a dependency upgrade.
 
 ### Baseline
 
-[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条）与 `lint/detekt-baseline.xml`（222 个条目，2026-12-30 减到 147 个），不再报告。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
+[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条）与 `lint/detekt-baseline.xml`（`.kt`）与 `lint/detekt-baseline-kts.xml`（`.kts`），不再报告。detekt 原有 222 个条目，2026-12-30 减到 147 个，同日开启类型解析后新增 13 个（全部在两个桥接包中），现共 160 个。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
 
 - SwiftLint 的 `file_length`、`type_body_length` 等发现带有行数，改动这些超长文件的行数后会再次报告。
 - detekt 按“规则、文件名、签名”记录，同一处新增的相同发现（例如同一个类里的同一个魔法数字）不会报告。
 - 经由 `/tmp`（即 `/private/tmp`）访问的工作目录中，SwiftLint 匹配不到 baseline，会报告全部发现。
 
-[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689) and `lint/detekt-baseline.xml` (222 entries, 147 since 2026-12-30) and not reported. After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
+[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689) and `lint/detekt-baseline.xml` (`.kt`) and `lint/detekt-baseline-kts.xml` (`.kts`) and not reported. detekt had 222 entries, 147 after the clean-up of 2026-12-30, and 160 once type resolution added 13 the same day (all in the two bridge packages). After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
 
 - SwiftLint findings such as `file_length` and `type_body_length` carry a line count: changing the length of such a file reports it again.
 - detekt records rule, file name and signature, so one more finding with the same signature (the same magic number in the same class) is not reported.
