@@ -9,6 +9,15 @@
 - **Still open without a device or another party / 仍可独立完成但未做:** TODO-26, 27, 28, 31, 37, 38, and TODO-30 (needs a Linux host). / 这些项无需真机与他人，但尚未完成。
 - **Status / 状态:** TODO.
 
+## TODO (2026-12-28): stop CI when a pull request has a merge conflict (Orca task `task_47d9f595c235`)
+
+- **Context:** branch `ChenYilong/ci-conflict-gate` from `master` (2075ab3).
+- **Prompt (verbatim) / 原文:** "Task: stop CI when the pull request has a merge conflict." A first job in `ci.yml` reads the merge state and fails on a conflict, every job needs it, required check names and the draft rule stay; prove both outcomes; open one ready pull request.
+- **Prompt (中文):** PR 有合并冲突时停止 CI：`ci.yml` 第一个任务读取合并状态，冲突即失败，其他任务都依赖它；必需检查名与草稿跳过规则不变；证明两种结果；提一个非草稿 PR。
+- **Rubric:** 100 = the job fails on a conflicting PR with every other job skipped, passes on a clean PR, and every check of that PR is green. 60 = both outcomes of the job are shown.
+- **Proof / 证明:** fails on a conflicting PR, other jobs skipped: run 52232389049 (throwaway #44). Passes on #43 without a conflict: run 52232344870. / 冲突 PR 上任务失败且其他任务跳过；无冲突时通过。
+- **Status:** TODO until every check of #43 is green.
+
 ## DONE (2026-12-27): CodeGraph full-rebuild script (Orca task `task_28af3d9e9d3d`)
 
 - **Context:** branch `ChenYilong/codegraph-reindex-script` from `master` (`2075ab3`), one draft pull request, Windows with Git Bash, CodeGraph 1.6.7.
@@ -617,7 +626,7 @@
 - **Rubric:** 100 = every item below is done with evidence or has a stated reason. 60 = Sonar, B9 and CI done.
 - **Done so far:** Sonar: `sonar.test.inclusions` declares the test sources, which cleared 15 `swift:S1075`; `cpp:S6185` stays because the OpenHarmony toolchain ships libc++ 15 (no usable `std::format`). B9: on 27.2 `testProxyWithWKWebView` and a new no-proxy control both pass; on 26.1 both hang, even for local HTML, so the 26.1 simulator's WebKit is the cause, not `CYLLocalProxy`.
 - **Done / 完成:** T1 closed (curl host test 18/18, none skipped). CI: `android-emulator` (API 34 x86_64 and API 30 x86), `ios` (unit + Cronet verify + demo). C3 (shared `CURLSH` connection reuse, with tests; superseded 2026-12-23: a pool of idle easy handles, one thread owns a handle). B1b (x86 libcurl ABI). B3 on Android: opt-in HTTP/3 (`CYLCurlEngine(http3 = true)`), libcurl rebuilt with nghttp3/ngtcp2 for all four ABIs (binaries about 25% larger); the live h3 test ran and passed on the API 34 x86_64 emulator (0 skipped) and is skipped on the x86 leg by design. ohpm: `cyl_curl.har` depends on the base package by version and is attached to the release; a fresh project installs both HARs.
-- **Not done / 未完成:** B2 (proposal posted, owner decides). B3 on HarmonyOS and iOS (iOS Secure Transport has no QUIC; needs a second OpenSSL binary behind a trait). HarmonyOS libcurl binary not committed (superseded 2026-12-23: committed by the Windows bot), so no curl HAR is released and ohpm publish is the owner's. HC3b: emulator cannot start, the MacData disk is full. B9: proxied WKWebView fails on iOS 26.x simulators, passes on 27.2. The direct control was inconsistent on the same 26.5 runner (passed once, then timed out loading local HTML, possibly a cold WebContent start over 30 s); both WKWebView cases are skipped below iOS 27, so CI runs no WKWebView test. Next experiment: a longer wait; then a real device. May be a library bug on a shipping OS. `cpp:S6185` stays. Builds ran under `/private/tmp` instead of `/tmp/xpr` because MacData is full.
+- **Not done / 未完成:** B2 (proposal posted, owner decides). B3 on HarmonyOS and iOS (iOS Secure Transport has no QUIC; needs a second OpenSSL binary behind a trait). HarmonyOS libcurl binary not committed (superseded 2026-12-23: committed by the Windows bot), so no curl HAR is released and ohpm publish is the owner's. HC3b: emulator cannot start, the MacData disk is full (superseded 2026-12-28: it passed, see the last entry). B9: proxied WKWebView fails on iOS 26.x simulators, passes on 27.2. The direct control was inconsistent on the same 26.5 runner (passed once, then timed out loading local HTML, possibly a cold WebContent start over 30 s); both WKWebView cases are skipped below iOS 27, so CI runs no WKWebView test. Next experiment: a longer wait; then a real device. May be a library bug on a shipping OS. `cpp:S6185` stays. Builds ran under `/private/tmp` instead of `/tmp/xpr` because MacData is full.
 - **Score / 评分:** 85 (every item has evidence or a stated reason; the owner-only and device-only items keep it below 100).
 - **Status / 状态:** not DONE (85). Pushed. The `ios` job was cancelled before it started on 8552032 (GitHub never assigned a macOS runner, "not acquired by Runner", capacity); the rerun that passed is on 229f814, so there was no green final head at that point.
 - **Status (2026-12-24):** DONE, merged in [#29](https://github.com/ChenYilong/CYLCURLNetworking/pull/29) as a28e5bf; what is left is tracked in [#32](https://github.com/ChenYilong/CYLCURLNetworking/pull/32). Old status lines above stay as written; scores are the owner's.
@@ -779,3 +788,11 @@
 - **Proof / 证明:** pull request 36, merged as `2075ab3`. Draft: CI run 52038741527 skipped every job. Ready: run 52059067290 at `8ca83cf` passed all six jobs. `bump.py --check 1.101.2`, `claude plugin validate` on a mirror dry run into a local bare repository, and the relative link check passed (the two links of `scripts/spm-mirror-README.md` are relative to the mirror). / 草稿时跳过全部 job；标记 ready 后六个 job 全部通过；版本检查、镜像试运行与链接检查通过。
 - **Status / 状态:** DONE, not scored (the owner scores). Left open: the claude-mem watch root on the owner's Mac, and the "execute only once" command that the prompt announces without giving it.
 
+## DONE (2026-12-28): HC3b, HarmonyOS engine tests on an arm64-v8a emulator (Orca task `task_7477f7542efc`)
+
+- **Context:** `master` 2075ab3 (PR 29 merged); the disk that blocked HC3b has space again. / 当时阻塞 HC3b 的磁盘已有空间。
+- **Prompt (summary) / 摘要:** run `scripts/verify-harmonyos/run.sh` on an arm64 HarmonyOS emulator on a Mac, report pass or fail with the exact commit, and if it passes update this log and the header of `run.sh`. / 在 Mac 的 arm64 鸿蒙模拟器上运行 `run.sh`，报告结果与提交号；通过则更新日志与脚本头注释。
+- **Rubric:** 100 = the run passes on the named commit and the status texts say so; 60 = the run's result is reported with its failing output.
+- **Result / 结果:** passed (exit 0) on 2075ab3, `arm64-v8a`, API 21, DevEco Studio 6.0.1: RCP 28/28, libcurl 47/47. `hdc fport ls` was empty after cleanup; no `LEAK` in the server logs. / 通过：RCP 28/28，libcurl 47/47。
+- **Not run / 未运行:** 3 of the 47 libcurl cases ran no assertion: the two-minute idle case (`CYL_TEST_SLOW=1`), the public host with the system CA file and HTTP/3 to a public host (`CYL_TEST_LIVE=1`). No real device; the curl HAR stays opt-in. / 47 项中有 3 项未执行断言（长时间空闲、系统 CA 公网主机、公网 HTTP/3）；未跑真机，curl HAR 仍为可选发布。
+- **Emulator / 模拟器:** the two existing instances stopped at a dialog asking to clear their image data, left unanswered; the run used a new throwaway instance, deleted afterwards. / 已有的两个实例停在“清除镜像数据”对话框（未确认），改用新建的临时实例，测试后删除。

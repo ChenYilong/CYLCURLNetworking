@@ -14,7 +14,7 @@ scripts/verify-flutter/run.sh <your booted simulator UDID> [libcurl|cronet]     
 scripts/verify-react-native/run.sh <your booted simulator UDID> [libcurl|cronet]
 # env: CYL_VERIFY_PORT=<port>（默认 / default 18443）, ENGINES=0（不开引擎 / engines off）
 scripts/verify-harmonyos/run.sh                          # DevEco Studio: compile and package
-scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (tested on an x86_64 emulator; arm64-v8a and real devices never ran)
+scripts/verify-harmonyos/run.sh <hdc target>             # + engine tests on an emulator (tested on x86_64 and arm64-v8a emulators; real devices never ran)
 scripts/verify-harmonyos/host-check.sh                   # no DevEco: static checks on Linux or macOS
 ```
 
