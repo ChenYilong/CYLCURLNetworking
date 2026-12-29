@@ -193,3 +193,9 @@ build machine (none is committed). The macOS and Linux paths are unchanged.
 - [ ] [EN] Untested bridge rules: a response of 2 GiB, a failed Java allocation.
   [CN] 未测试的桥接规则：2 GiB 响应、Java 内存分配失败。
 - [x] `x86` (32-bit) ABI for libcurl, tested on an API 30 x86 emulator in CI. / libcurl 的 32 位 x86 ABI，已在 CI 的 API 30 x86 模拟器上测试。
+- [x] [EN] 2026-12-30, 16 KB pages: `run.sh` on an API 35 `google_apis_ps16k` x86_64 emulator (`getconf PAGE_SIZE` 16384), 44
+  device tests, none failed, 3 opt-in cases skipped. arm64 with 16 KB pages did not run.
+  [CN] 2026-12-30，16 KB 页面：API 35 x86_64 16 KB 模拟器上 44 个设备用例无失败（跳过 3 个可选用例）；arm64 的 16 KB 页面未运行。
+- [x] [EN] 2026-12-30, `armeabi-v7a`: `CYL_TEST_ABI=armeabi-v7a run.sh` on an API 30 x86 emulator, which runs ARM code by
+  translation (`libndk_translation`): 44 device tests, none failed, 3 opt-in cases skipped. No ARM hardware ran it.
+  [CN] 2026-12-30，`armeabi-v7a`：API 30 x86 模拟器经指令翻译运行，44 个设备用例无失败（跳过 3 个）；未在 ARM 硬件上运行。
