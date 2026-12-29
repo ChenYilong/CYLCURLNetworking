@@ -537,6 +537,8 @@ class CurlBridgeVerifyTest {
 
     /** 100 calls to [url] that each fail with curl error [code] must not leave a thread each behind. */
     private fun assertNoThreadsLeft(url: String, code: Int) {
+        // Every lookup must be answered: with the silent resolver of CYL_TEST_DNS_HANG=1 it ends in curl's connect timeout.
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dnsHang") != "1")
         val client = client(CYLCurlEngine())
         val before = threads()
         repeat(100) {
