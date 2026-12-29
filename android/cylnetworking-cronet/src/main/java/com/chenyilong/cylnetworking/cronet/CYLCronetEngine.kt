@@ -128,11 +128,11 @@ class CYLCronetEngine : CYLNetworkEngine {
             return CYLResponse(
                 request = request,
                 code = info.httpStatusCode,
-                message = info.httpStatusText ?: "",
+                message = info.httpStatusText.orEmpty(),
                 headers = headers,
                 body = CYLResponseBody(headers[CONTENT_TYPE], body),
                 url = info.url,
-                protocol = info.negotiatedProtocol ?: "",
+                protocol = info.negotiatedProtocol.orEmpty(),
                 engine = name,
             )
         }

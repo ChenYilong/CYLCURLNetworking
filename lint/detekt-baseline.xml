@@ -3,8 +3,6 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun splitHostPort(authority: String, defaultPort: Int): Pair&lt;String, Int&gt;?</ID>
-    <ID>ForbiddenComment:build.gradle.kts$// TODO: Add your own signing config for the release build.</ID>
-    <ID>ForbiddenComment:build.gradle.kts$// TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).</ID>
     <ID>InstanceOfCheckForException:CYLLocalProxy.kt$CYLLocalProxy$e !is IOException</ID>
     <ID>InstanceOfCheckForException:CYLLocalProxy.kt$CYLLocalProxy$e !is RejectedExecutionException</ID>
     <ID>InvalidPackageDeclaration:CronetEngineVerifyTest.kt$package com.chenyilong.cylnetworking.cronet</ID>
@@ -124,8 +122,6 @@
     <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }</ID>
     <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$return Dns { host -&gt; byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }</ID>
     <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$val</ID>
-    <ID>MaxLineLength:build.gradle.kts$// TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).</ID>
-    <ID>MaxLineLength:build.gradle.kts$// is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)</ID>
     <ID>NestedBlockDepth:CYLLocalProxy.kt$CYLLocalProxy$internal fun acceptLoop(server: ServerSocket, pool: ExecutorService)</ID>
     <ID>NestedBlockDepth:CYLLocalProxy.kt$CYLLocalProxy$internal fun pump(from: InputStream, to: OutputStream, toSocket: Socket, fromSocket: Socket, relay: Relay)</ID>
     <ID>PackageNaming:CylCronetPlugin.kt$package com.chenyilong.cyl_cronet</ID>
@@ -146,8 +142,21 @@
     <ID>TooManyFunctions:CYLLocalProxy.kt$CYLLocalProxy</ID>
     <ID>TooManyFunctions:CYLRequest.kt$CYLRequest$Builder</ID>
     <ID>TooManyFunctions:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;Int&gt;("callId")!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;String&gt;("method")!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;String&gt;("url")!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$config.getMap("hostMappings")!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$config.getString("engine")!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$headers.getArray(i)!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$pair.getString(0)!!</ID>
+    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$pair.getString(1)!!</ID>
     <ID>UseCheckOrError:CYLHttpClientTest.kt$CYLHttpClientTest.&lt;no name provided&gt;$throw IllegalStateException("engine bug")</ID>
     <ID>UseCheckOrError:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest$throw IllegalStateException("resolver failed")</ID>
     <ID>UseCheckOrError:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest.&lt;no name provided&gt;$throw IllegalStateException("broken")</ID>
+    <ID>UseOrEmpty:CylCronetModule.kt$CylCronetModule$this?.toHashMap()?.mapValues { it.value.toString() } ?: emptyMap()</ID>
+    <ID>UseOrEmpty:CylCronetPlugin.kt$CylCronetPlugin$call.argument&lt;Map&lt;String, String&gt;&gt;("headers") ?: emptyMap()</ID>
+    <ID>UseOrEmpty:CylCronetPlugin.kt$CylCronetPlugin$call.argument&lt;Map&lt;String, String&gt;&gt;("hostMappings") ?: emptyMap()</ID>
+    <ID>UseOrEmpty:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;List&lt;List&lt;String&gt;&gt;&gt;("headers") ?: emptyList()</ID>
+    <ID>UseOrEmpty:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;Map&lt;String, String&gt;&gt;("hostMappings") ?: emptyMap()</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -185,7 +185,7 @@ class CYLLocalProxyEndToEndTest {
         repeat(50) {
             Thread.sleep(2) // the accept thread is then inside accept()
             proxy.stop()
-            assertEquals(port, proxy.start(port).also { port = it })
+            assertEquals(port, proxy.start(port).also { again -> port = again })
         }
     }
 }
