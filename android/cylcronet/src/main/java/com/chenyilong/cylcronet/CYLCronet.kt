@@ -12,6 +12,9 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
+/** How much of a response body Cronet is asked for at a time. */
+private const val READ_BUFFER_BYTES = 32 * 1024
+
 /** Engine options. The same fields exist on every platform wrapper (iOS, Flutter, React Native, HarmonyOS). */
 data class CYLCronetOptions(
     val enableQuic: Boolean = true,
@@ -138,7 +141,7 @@ object CYLCronet {
         }
 
         override fun onResponseStarted(request: UrlRequest, info: UrlResponseInfo) {
-            request.read(ByteBuffer.allocateDirect(32 * 1024))
+            request.read(ByteBuffer.allocateDirect(READ_BUFFER_BYTES))
         }
 
         override fun onReadCompleted(request: UrlRequest, info: UrlResponseInfo, byteBuffer: ByteBuffer) {
