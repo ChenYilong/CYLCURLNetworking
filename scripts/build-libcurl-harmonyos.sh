@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds with the DevEco NDK on macOS (2026-12-21) and Windows (2026-12-24); x86_64 passed on an emulator, arm64-v8a never ran.
+# Builds with the DevEco NDK on macOS (2026-12-21) and Windows (2026-12-24); x86_64 and arm64-v8a passed on emulators (arm64-v8a 2026-12-28).
 # Build Binaries/harmonyos/libcurl (libcylcurl.so per ABI: curl with OpenSSL, nghttp2 and the OHOS sysroot's zlib, plus headers).
 # Keep: rerun to upgrade curl or a library (change the refs below). Same refs as build-libcurl-android.sh; HTTP/3 through
 # ngtcp2 and nghttp3 on OpenSSL 3.5 QUIC.

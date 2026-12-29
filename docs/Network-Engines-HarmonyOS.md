@@ -1,6 +1,6 @@
 # HarmonyOS network engines / 鸿蒙网络引擎
 
-> **Status / 状态：tested on an x86_64 emulator; arm64-v8a and real devices never ran. / 在 x86_64 模拟器上测试通过；arm64-v8a 与真机从未运行。**
+> **Status / 状态：tested on x86_64 and arm64-v8a emulators; real devices never ran. / 在 x86_64 与 arm64-v8a 模拟器上测试通过；真机从未运行。**
 > [EN] 2026-12-24, DevEco Studio on Windows, Mate 70 Pro emulator (API 21): `verify-harmonyos/run.sh` gave RCP 28/28 and
 > libcurl 27/27 with libcurl 8.24.0; later the same day, with `CYL_TEST_LIVE=1`, libcurl 40/40. [CN] 2026-12-24 在 Windows 的 DevEco Studio 模拟器（API 21）上：RCP 28/28、libcurl 27/27（libcurl 8.24.0）；同日稍后带 `CYL_TEST_LIVE=1`：libcurl 40/40。
 
@@ -22,7 +22,7 @@ the HAR `cyl-curl-networking-engine-curl` holds the libcurl engine.
 | Trusted CAs / 信任的 CA | system, or `caCertificatesPem` | `caCertificatesPem`, else the system CA file `/etc/ssl/certs/cacert.pem` (an HTTPS request with it succeeded on an x86_64 emulator, 2026-12-24); user-installed CAs are never trusted, as on Android | |
 | Sessions / 会话 | one `rcp.Session` per engine (an app can hold about 16): share the engine, `close()` it when done | a pool of libcurl handles that keeps connections (below) | |
 | Read timeout / 读超时 | RCP's own | `CylCurlEngineOptions.readTimeoutMillis`, default 60 s, 0 off | |
-| Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (`arm64-v8a` not run), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
+| Prebuilt binary / 预编译库 | none | `Binaries/harmonyos/libcurl`: committed (not run on a real device), rebuild with `scripts/build-libcurl-harmonyos.sh` | |
 
 [EN] The NetworkKit `http` engine (`@kit.NetworkKit`) is left out on purpose: it is a second system stack with nothing RCP
 lacks, and it cannot map a host to an IP per request. A later change can add it.
@@ -138,10 +138,10 @@ console.info(`${response.engine} ${response.code} ${response.body.string()}`);
 ## Installing the two HARs / 安装两个 HAR
 
 [EN] `cyl-curl-networking-engine-curl` depends on `cyl-curl-networking` by version, and both must come from the same release.
-Releases attach the libcurl HAR only on request (`CYL_RELEASE_CURL_HAR=1`), because `arm64-v8a` has never run; otherwise
+Releases attach the libcurl HAR only on request (`CYL_RELEASE_CURL_HAR=1`), because it has never run on a real device; otherwise
 build it with `scripts/verify-harmonyos/run.sh`. With both files in `libs/`, add them to the module's `oh-package.json5` and
 point the engine's dependency at the local file in the project's `oh-package.json5`:
-[CN] 引擎 HAR 按版本号依赖核心 HAR，两者须来自同一版本。发布时仅在指定时附带 libcurl HAR（`arm64-v8a` 从未运行过）。
+[CN] 引擎 HAR 按版本号依赖核心 HAR，两者须来自同一版本。发布时仅在指定时附带 libcurl HAR（从未在真机上运行过）。
 两个文件放在 `libs/` 时，在模块的 `oh-package.json5` 中添加二者，并在工程级 `oh-package.json5` 中用 `overrides` 指向本地文件：
 
 ```json5
@@ -166,9 +166,9 @@ OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
 committed binaries were built on Windows from a clean work dir (2026-12-25), with no local path recorded; licence texts are in
 `Binaries/harmonyos/libcurl/licenses` and, for the HAR, `packages/harmonyos/cyl_curl/third-party-licenses` (nghttp3 and ngtcp2,
-both MIT, are linked in for HTTP/3). The `x86_64` one passed the engine tests on an emulator; `arm64-v8a` is built, not run.
+both MIT, are linked in for HTTP/3). Both passed the engine tests on an emulator (`x86_64` 2026-12-25, `arm64-v8a` 2026-12-28; HTTP/3 to a public host did not run on `arm64-v8a`); no real device has run them.
 Build command: `OHOS_NDK_HOME=<DevEco>/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh <work dir>`.
-[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-25），不含本机路径；HTTP/3 链入了 nghttp3 与 ngtcp2（均为 MIT），其许可证随 HAR 发布；`x86_64` 在模拟器上通过引擎测试，`arm64-v8a` 已构建，未运行。
+[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-25），不含本机路径；HTTP/3 链入了 nghttp3 与 ngtcp2（均为 MIT），其许可证随 HAR 发布；两者均在模拟器上通过引擎测试（`x86_64` 2026-12-25，`arm64-v8a` 2026-12-28；`arm64-v8a` 上未跑公网主机 HTTP/3 用例）；均未在真机上运行。
 构建命令：`OHOS_NDK_HOME=<DevEco>/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh <工作目录>`。
 
 ### Building on Windows / 在 Windows 上构建
