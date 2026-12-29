@@ -1,5 +1,12 @@
 # Task log
 
+## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
+
+- **Context:** branch `chore/tracker-1.101.3` from `master` (`5d0c848`), one draft pull request.
+- **Prompt (summary) / 摘要:** carry every open point of pull request 38 into one new draft tracker, with the list in one comment under `## TODO`; finish the Android, HarmonyOS, shared, documentation, script and CI points that can be done here; leave iOS points to the Mac side; mark the ones that need a device or the owner as blocked. / 把 PR 38 的所有未完成项带到一个新的草稿清单 PR（清单写在一条评论的 `## TODO` 下）；完成本机能做的 Android、鸿蒙、通用、文档、脚本和 CI 项；iOS 项留给 Mac 端；需真机或所有者决定的项标为受阻。
+- **Rubric:** 100 = every open point listed once with its source and state; every point that can be done on this computer is closed with proof or says what remains. 60 = listed, some of those points not tried.
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-27): one tracker for what is left after pull requests 34, 35 and 36 (Orca task `task_28f795b4f402`)
 
 - **Context:** branch `ChenYilong/open-items-after-36` from `master` (`2075ab3`), one draft pull request.
