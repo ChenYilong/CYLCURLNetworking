@@ -12,6 +12,7 @@ docs/todo/
 ._*
 .DS_Store
 .claude/.cc-writes
+.codegraph/
 xcuserdata/
 *.xcuserstate
 __pycache__/
