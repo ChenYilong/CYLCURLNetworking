@@ -6,7 +6,8 @@
 - **Prompt (verbatim, coordinator):** "Scope: ios/Sources only (CYLCurlManager.finish(): the gaveUp silence measurement and the dropPooledConnections() skip). Smallest change that makes finish() drop the pooled connections when a request has been silent since it was started, not since it was enqueued. Keep the public API unchanged." Later: "Owner decides this, not us. Do not push to ios/Sources yet. Prepare the ios/Sources fix and the regression test on a local branch from master, and run the local unit check with TSan if it supports it."
 - **Prompt (中文):** 只改 ios/Sources，让 finish() 按请求开始时间而非入队时间判断静默并丢弃连接池；公共 API 不变。所有者决定前不推送：在本地分支准备修复与回归测试，运行本地单测（含 TSan）。
 - **Rubric:** 100 = the new test fails without the fix and passes with it, 3 full `unit.sh` runs pass, the TSan result is reported. 60 = fix and test written, runs incomplete.
-- **Status / 状态:** TODO.
+- **Evidence / 证据:** without the fix the new test fails with -1001. With it, 3 plain full `unit.sh` runs: 195 run, 194 passed, 1 skipped, 0 failed. Thread Sanitizer run: same counts, 2 resolver-thread `thread leak` warnings (TODO-37) and the documented `followedHop` report. / 无修复时新测试以 -1001 失败；有修复时 3 次完整运行均通过；TSan 仍报 2 条解析线程泄漏警告（TODO-37）。
+- **Status / 状态:** TODO. Not pushed: the owner allows the push only when Thread Sanitizer shows no leak warning, which needs a patched and rebuilt libcurl. / 未推送：所有者要求 TSan 无泄漏警告才可推送，这需要修改并重新编译 libcurl。
 
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
