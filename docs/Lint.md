@@ -14,6 +14,7 @@
 | Android (`:cyllocalproxy`) | Android Lint | `android` |
 | Dart (`packages/flutter/cyl_cronet`) | `flutter analyze` | `packages` |
 | Dart (`scripts/`) | `scripts/verify-flutter/analyze.sh` | `packages` |
+| Objective-C (`.m`) | Clang static analyzer (`scripts/lint/clang-analyze.sh`) | `ios` |
 | ArkTS (`.ets`) | `verify-harmonyos/host-check.sh`: 类型检查与规则 grep，不是完整的 lint / type check and rule grep, not a full linter | `scripts` |
 
 ## 规则 / Rules
@@ -25,6 +26,10 @@
 [EN] SwiftLint, detekt and ESLint check the whole repository (not `Binaries/`, test sources included), and any new finding, warnings included, fails the job. Every default rule is on. No inline disables. ESLint runs `recommended`, and on TypeScript also `typescript-eslint`'s `recommended` (no type information), with no baseline; the globals are listed per runtime.
 
 [EN] detekt runs in two passes: `.kt` with type resolution, on the libraries that `android/` resolves (`scripts/lint/detekt-classpath.init.gradle`, React Native and the Flutter embedding included), and `.kts` without it (detekt 1.23.8 crashes on them with a classpath). Its compiler is older than OkHttp's and prints “incompatible version of Kotlin” with `--debug`, yet the types resolve: on 2026-12-30 a planted `!!` that needs an OkHttp type was reported with the classpath and not without it. Repeat that check after a dependency upgrade.
+
+[CN] Objective-C（三个 `.m` 文件，SonarCloud 自动分析不支持）由 Clang 静态分析器检查：默认检查器与 `-Wall`，任何警告都使 job 失败，没有 baseline。React Native 的头文件取自 `react-native` 0.79.2 发行包；该版本升级时要同步修改脚本中的地址与哈希。
+
+[EN] Objective-C (three `.m` files; SonarCloud's Automatic Analysis does not analyze it) is checked by the Clang static analyzer: the default checkers and `-Wall`, any warning fails the job, and there is no baseline. The React Native headers come from the `react-native` 0.79.2 package; change the URL and the hash in the script with that version.
 
 ### Baseline
 
@@ -46,8 +51,6 @@
 - [EN] **Test sources (SonarCloud):** `.sonarcloud.properties` sets `sonar.tests=.` (until 2026-12-27 no test file was indexed on `master`). The analysis of `master` at `2075ab3` indexed 23 test files (`UTS`), exactly the non-Dart files that match `sonar.test.inclusions`; the matching Dart tests are not analyzed. The test sources under `scripts/verify-*` are outside the pattern and analyzed as main code.
 - [CN] **ESLint 的依赖**：`uri-js` 4.4.1（eslint > ajv 6）与 `picomatch` 4.0.7（typescript-eslint > tinyglobby）有已公开的漏洞，且还没有修复的发行版；有修复版本时重新检查。`lint/eslint` 是私有包，只在临时目录中安装，从不发布。
 - [EN] **ESLint's dependencies:** `uri-js` 4.4.1 (eslint > ajv 6) and `picomatch` 4.0.7 (typescript-eslint > tinyglobby) have published advisories and no fixed release; re-check when a fixed release exists. `lint/eslint` is private, installed only into a temporary folder and never shipped.
-- [CN] **Objective-C**（三个 `.m` 文件）：自动分析不支持。`ios` job 只编译其中的 `scripts/verify-ios/VerifyObjCTests.m`；两个 React Native 桥接文件只在手动运行 `verify-react-native` 时编译，因此没有接入编译器的静态分析器。
-- [EN] **Objective-C** (three `.m` files): Automatic Analysis does not analyze it. The `ios` job compiles only `scripts/verify-ios/VerifyObjCTests.m`; the two React Native bridge files are compiled only by a manual `verify-react-native` run, so the compiler's analyzer is not wired in.
 - [CN] **ArkTS 规则**：DevEco 的 `codelinter` 不能在 CI 中安装。2026-12-26 在本机对包的副本运行，它漏掉了故意写入的 `any` 与 `var`（并打印 “Some error occurred during linting”），因此其结果不作为证据。2026-12-30 在 Windows 上（DevEco 6.0.1）给每个模块补齐 `build-profile.json5` 与 `hvigorfile.ts` 后运行完整结束：`@typescript-eslint/no-explicit-any` 报告了 `.ts` 文件中的 `any`，对 `.ets` 中故意写入的 `any` 与 `var` 没有任何报告，所以它仍不能检查 ArkTS。`.ts` 文件中的 `var` 同样未被报告，说明该规则可能根本没有启用。
 - [EN] **ArkTS rules:** DevEco's `codelinter` cannot be installed in CI. Run on a copy of the package on this Mac on 2026-12-26, it missed a planted `any` and `var` (and printed "Some error occurred during linting"), so its result is no evidence. On 2026-12-30 on Windows (DevEco 6.0.1), with a `build-profile.json5` and a `hvigorfile.ts` in every module, the run completed: `@typescript-eslint/no-explicit-any` reported an `any` in a `.ts` file, and nothing was reported for the `any` and `var` planted in an `.ets` file, so it still cannot lint ArkTS. The `var` in the `.ts` file was not reported either, so that rule may not be active at all.
 - [CN] `.sonarcloud.properties` 排除的文件（`Binaries/**` 与几个清单文件）以及 `.podspec`。

@@ -331,6 +331,8 @@ jobs:
           xcrun simctl list runtimes
       - name: SwiftLint on the Swift files (scripts/lint/swiftlint.sh)
         run: scripts/lint/swiftlint.sh
+      - name: Clang static analyzer on the Objective-C files (scripts/lint/clang-analyze.sh)
+        run: scripts/lint/clang-analyze.sh
       - name: The package links for an iOS device (arm64) and the x86_64 simulator (verify-ios/link.sh)
         run: scripts/verify-ios/link.sh
       - name: Both iOS bridges resolve their pin from GitHub (verify-bridges/pin.sh)
