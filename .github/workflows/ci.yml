@@ -212,11 +212,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: detekt on the Kotlin files (scripts/lint/detekt.sh)
-        run: scripts/lint/detekt.sh
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           gradle-version: '8.14'
+      # Type resolution needs the libraries of android/, which Gradle loads here (tried again on a download problem).
+      - name: detekt on the Kotlin files (scripts/lint/detekt.sh)
+        env:
+          GRADLE: gradle
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          scripts/verify-android/load-dependencies.sh -- scripts/lint/detekt.sh
       - name: Cache of the pinned curl
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

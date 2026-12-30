@@ -10,12 +10,15 @@ class CYLCurlUrlTest {
     @Test
     fun hostsThatMapToUrlDelimitersAreRefused() {
         val urls = listOf(
-            "http://attacker.test\uff0f.trusted.test/", "http://trusted.test\uff20attacker.test/", "http://x.test\u2100.trusted.test/",
+            "http://attacker.test\uff0f.trusted.test/", "http://trusted.test\uff20attacker.test/",
+                "http://x.test\u2100.trusted.test/",
         )
         for (url in urls) {
             assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.encodeUrl(url) }
         }
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("x\uff1a80.test" to "203.0.113.7")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            CYLCurlEngine.connectToLines(mapOf("x\uff1a80.test" to "203.0.113.7"))
+        }
     }
 
     @Test

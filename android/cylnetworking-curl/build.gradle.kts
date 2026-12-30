@@ -43,7 +43,8 @@ val checkLicences = tasks.register("checkCylCurlLicences") {
     group = "verification"
     description = "Fails when a licence text of the libraries linked into libcylcurl.so is missing."
     doLast {
-        val names = listOf("curl-COPYING", "curl-ISC.txt", "nghttp2-COPYING", "nghttp2-sfparse.txt", "nghttp3-COPYING", "ngtcp2-COPYING", "openssl-LICENSE.txt")
+        val names = listOf("curl-COPYING", "curl-ISC.txt", "nghttp2-COPYING", "nghttp2-sfparse.txt", "nghttp3-COPYING",
+            "ngtcp2-COPYING", "openssl-LICENSE.txt")
         val missing = names.filterNot { licenceSources.resolve(it).isFile }
         check(missing.isEmpty()) { "missing licence texts in $licenceSources: $missing" }
     }
@@ -80,10 +81,13 @@ publishing {
                     license { name.set("MIT"); url.set("https://opensource.org/licenses/MIT") }
                     // Linked into libcylcurl.so.
                     license { name.set("curl"); url.set("https://curl.se/docs/copyright.html") }
-                    license { name.set("ISC (curl inet_pton, inet_ntop)"); url.set("https://opensource.org/license/isc-license-txt") }
+                    license { name.set("ISC (curl inet_pton, inet_ntop)");
+                        url.set("https://opensource.org/license/isc-license-txt") }
                     license { name.set("Apache-2.0 (OpenSSL)"); url.set("https://www.apache.org/licenses/LICENSE-2.0") }
-                    license { name.set("MIT (nghttp2)"); url.set("https://github.com/nghttp2/nghttp2/blob/master/COPYING") }
-                    license { name.set("MIT (nghttp3)"); url.set("https://github.com/ngtcp2/nghttp3/blob/main/COPYING") }
+                    license { name.set("MIT (nghttp2)"); url.set(
+                        "https://github.com/nghttp2/nghttp2/blob/master/COPYING") }
+                    license { name.set("MIT (nghttp3)"); url.set(
+                        "https://github.com/ngtcp2/nghttp3/blob/main/COPYING") }
                     license { name.set("MIT (ngtcp2)"); url.set("https://github.com/ngtcp2/ngtcp2/blob/main/COPYING") }
                 }
                 developers { developer { id.set("ChenYilong"); name.set("ChenYilong") } }

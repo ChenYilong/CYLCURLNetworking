@@ -83,7 +83,8 @@ class CYLLocalProxyEndToEndTest {
         val seen = CompletableFuture.supplyAsync {
             origin.accept().use { s ->
                 val head = readHead(s)
-                s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
+                s.getOutputStream().write(
+                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
                 head
             }
         }
@@ -151,7 +152,8 @@ class CYLLocalProxyEndToEndTest {
                 s.startHandshake()
                 val names = (s.session as ExtendedSSLSession).requestedServerNames
                 readHead(s)
-                s.outputStream.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
+                s.outputStream.write(
+                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
                 s.outputStream.flush()
                 names.filterIsInstance<SNIHostName>().map { it.asciiName }
             }
@@ -161,7 +163,8 @@ class CYLLocalProxyEndToEndTest {
         val proxyPort = proxy.start()
         // What a WebView does: CONNECT, then TLS over the tunnel to the host name, with host name verification on.
         Socket("127.0.0.1", proxyPort).use { raw ->
-            raw.getOutputStream().write("CONNECT $host:${server.localPort} HTTP/1.1\r\nHost: $host\r\n\r\n".toByteArray())
+            raw.getOutputStream().write(
+                "CONNECT $host:${server.localPort} HTTP/1.1\r\nHost: $host\r\n\r\n".toByteArray())
             assertTrue(readHead(raw).startsWith("HTTP/1.1 200"))
             val tls = clientContext.socketFactory.createSocket(raw, host, server.localPort, false) as SSLSocket
             tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
@@ -182,7 +185,7 @@ class CYLLocalProxyEndToEndTest {
         repeat(50) {
             Thread.sleep(2) // the accept thread is then inside accept()
             proxy.stop()
-            assertEquals(port, proxy.start(port).also { port = it })
+            assertEquals(port, proxy.start(port).also { again -> port = again })
         }
     }
 }

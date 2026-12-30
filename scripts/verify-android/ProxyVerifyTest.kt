@@ -35,7 +35,8 @@ class ProxyVerifyTest {
         val loaded = CountDownLatch(1)
         var failure: String? = null
         var page: String? = null
-        val intent = Intent(instrumentation.targetContext, HostActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(instrumentation.targetContext, HostActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK)
         val activity = instrumentation.startActivitySync(intent)
         instrumentation.runOnMainSync {
             val webView = WebView(activity)

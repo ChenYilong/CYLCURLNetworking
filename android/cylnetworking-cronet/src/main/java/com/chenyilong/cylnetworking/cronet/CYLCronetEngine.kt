@@ -20,6 +20,9 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
+/** How much of a response body Cronet is asked for at a time. */
+private const val READ_BUFFER_BYTES = 32 * 1024
+
 /**
  * [EN] The Cronet engine (HTTP/2, QUIC). Requests go to the engine of [CYLCronet], so call
  * `CYLCronet.start(context, options)` first; its host mappings (HTTPDNS) apply. Cronet has no connect timeout: use
@@ -83,7 +86,7 @@ class CYLCronetEngine : CYLNetworkEngine {
             }
 
             override fun onResponseStarted(request: UrlRequest, info: UrlResponseInfo) {
-                request.read(ByteBuffer.allocateDirect(32 * 1024))
+                request.read(ByteBuffer.allocateDirect(READ_BUFFER_BYTES))
             }
 
             override fun onReadCompleted(request: UrlRequest, info: UrlResponseInfo, byteBuffer: ByteBuffer) {
@@ -125,11 +128,11 @@ class CYLCronetEngine : CYLNetworkEngine {
             return CYLResponse(
                 request = request,
                 code = info.httpStatusCode,
-                message = info.httpStatusText ?: "",
+                message = info.httpStatusText.orEmpty(),
                 headers = headers,
                 body = CYLResponseBody(headers[CONTENT_TYPE], body),
                 url = info.url,
-                protocol = info.negotiatedProtocol ?: "",
+                protocol = info.negotiatedProtocol.orEmpty(),
                 engine = name,
             )
         }

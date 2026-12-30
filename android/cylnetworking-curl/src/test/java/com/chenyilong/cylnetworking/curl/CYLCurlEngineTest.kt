@@ -53,7 +53,8 @@ class CYLCurlEngineTest {
 
     @Test
     fun urlsAreEncodedLikeOkHttp() {
-        assertEquals("http://h/a%20b/%E2%82%AC?q=%E4%BD%A0%20x&r=%41%25#f%20g", CYLCurlEngine.encodeUrl("http://h/a b/€?q=你 x&r=%41%25#f g"))
+        assertEquals("http://h/a%20b/%E2%82%AC?q=%E4%BD%A0%20x&r=%41%25#f%20g",
+            CYLCurlEngine.encodeUrl("http://h/a b/€?q=你 x&r=%41%25#f g"))
         assertEquals("https://u:p@h:8443/p?x=1", CYLCurlEngine.encodeUrl("https://u:p@h:8443/p?x=1"))
         assertEquals("http://xn--bcher-kva.example/", CYLCurlEngine.encodeUrl("http://bücher.example/"))
         assertEquals("http://[::1]:80/x", CYLCurlEngine.encodeUrl("http://[::1]:80/x"))
@@ -80,10 +81,13 @@ class CYLCurlEngineTest {
     fun aRangeRequestAsksForNoCompression() {
         val range = CYLRequest.Builder().url("http://h/").header("Range", "bytes=0-1").build()
         assertEquals(
-            listOf("Range: bytes=0-1", "Expect:", "Accept-Encoding: identity"), CYLCurlEngine.curlHeaderLines(range).toList(),
+            listOf("Range: bytes=0-1", "Expect:", "Accept-Encoding: identity"),
+                CYLCurlEngine.curlHeaderLines(range).toList(),
         )
-        val own = CYLRequest.Builder().url("http://h/").header("Range", "bytes=0-1").header("Accept-Encoding", "br").build()
-        assertEquals(listOf("Range: bytes=0-1", "Accept-Encoding: br", "Expect:"), CYLCurlEngine.curlHeaderLines(own).toList())
+        val own = CYLRequest.Builder().url("http://h/").header("Range", "bytes=0-1").header("Accept-Encoding",
+            "br").build()
+        assertEquals(listOf("Range: bytes=0-1", "Accept-Encoding: br", "Expect:"),
+            CYLCurlEngine.curlHeaderLines(own).toList())
     }
 
     @Test
@@ -97,7 +101,8 @@ class CYLCurlEngineTest {
     fun parseKeepsTheLastResponse() {
         val raw = "HTTP/1.1 302 Found\r\nLocation: /b\r\nX-Old: 1\r\n\r\n" +
             "HTTP/1.1 100 Continue\r\n\r\n" +
-            "HTTP/2 200 \r\ncontent-type: text/plain\r\nx-a: 1\r\nx-a: 2\r\ncontent-encoding: gzip\r\ncontent-length: 9\r\n\r\n"
+            "HTTP/2 200 \r\ncontent-type: text/plain\r\nx-a: 1\r\nx-a: 2\r\n" +
+                "content-encoding: gzip\r\ncontent-length: 9\r\n\r\n"
         val (message, headers) = CYLCurlEngine.parseHeaders(raw.toByteArray())
         assertEquals("", message)
         assertEquals(listOf("1", "2"), headers.values("X-A"))
@@ -131,7 +136,8 @@ class CYLCurlEngineTest {
         server.enqueue(MockResponse.Builder().body("ok").build())
         server.enqueue(MockResponse.Builder().body("ok").build())
 
-        client.newCall(CYLRequest.Builder().url(url("/json")).post("{\"a\":1}".toRequestBody("application/json")).build())
+        client.newCall(CYLRequest.Builder().url(url("/json")).post(
+            "{\"a\":1}".toRequestBody("application/json")).build())
             .execute()
         client.newCall(CYLRequest.Builder().url(url("/put")).put(ByteArray(3) { 0 }.toRequestBody()).build()).execute()
 
@@ -166,7 +172,8 @@ class CYLCurlEngineTest {
         server.enqueue(MockResponse.Builder().code(307).addHeader("Location", "/next").build())
         server.enqueue(MockResponse.Builder().body("ok").build())
 
-        client.newCall(CYLRequest.Builder().url(url("/start")).put(ByteArray(3) { 0 }.toRequestBody()).build()).execute()
+        client.newCall(CYLRequest.Builder().url(url("/start")).put(
+            ByteArray(3) { 0 }.toRequestBody()).build()).execute()
             .body.string()
 
         val first = server.takeRequest()
@@ -215,7 +222,8 @@ class CYLCurlEngineTest {
             secure.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf).build().sslSocketFactory())
             secure.start()
             secure.enqueue(MockResponse.Builder().body("secure").build())
-            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", secure.url("/tls").toString()).build())
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location",
+                secure.url("/tls").toString()).build())
             val https = CYLHttpClient.Builder().engine(CYLCurlEngine(root.certificatePem().toByteArray())).build()
 
             val response = https.newCall(CYLRequest.Builder().url(url("/start")).build()).execute()
@@ -241,14 +249,25 @@ class CYLCurlEngineTest {
         assertEquals("http://xn--fa-hia.test/", CYLCurlEngine.encodeUrl("http://fa\u00df.test/"))
         assertEquals(
             listOf("api.cyl.test::203.0.113.7:", "v6.cyl.test::[2001:db8::1]:"),
-            CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7", "v6.cyl.test" to "2001:db8::1"))!!.toList(),
+            CYLCurlEngine.connectToLines(mapOf("API.cyl.test" to "203.0.113.7",
+                "v6.cyl.test" to "2001:db8::1"))!!.toList(),
         )
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test:443" to "203.0.113.7")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            CYLCurlEngine.connectToLines(mapOf("a.test:443" to "203.0.113.7"))
+        }
         assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "")) }
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "2001:db8::1%wlan0")) }
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "203.0.113.7:8443")) }
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine.connectToLines(mapOf("a.test" to "host:name")) }
-        assertThrows(IllegalArgumentException::class.java) { CYLCurlEngine(hostMappings = mapOf("a.test:443" to "203.0.113.7")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            CYLCurlEngine.connectToLines(mapOf("a.test" to "2001:db8::1%wlan0"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CYLCurlEngine.connectToLines(mapOf("a.test" to "203.0.113.7:8443"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CYLCurlEngine.connectToLines(mapOf("a.test" to "host:name"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CYLCurlEngine(hostMappings = mapOf("a.test:443" to "203.0.113.7"))
+        }
     }
 
     @Test
@@ -261,7 +280,8 @@ class CYLCurlEngineTest {
         val engine = CYLCurlEngine(root.certificatePem().toByteArray(), mapOf("api.cyl.test" to "127.0.0.1"))
         val client = CYLHttpClient.Builder().engine(engine).build()
 
-        val response = client.newCall(CYLRequest.Builder().url("https://api.cyl.test:${server.port}/dns").build()).execute()
+        val response = client.newCall(CYLRequest.Builder().url(
+            "https://api.cyl.test:${server.port}/dns").build()).execute()
 
         assertEquals("mapped", response.body.string())
         assertEquals("api.cyl.test", server.takeRequest().url.host) // :authority over h2, Host over HTTP/1.1
@@ -325,7 +345,8 @@ class CYLCurlEngineTest {
             first.enqueue(MockResponse.Builder().body("first").build())
             second.enqueue(MockResponse.Builder().body("second").build())
             val ca = root.certificatePem().toByteArray()
-            val toFirst = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "127.0.0.1"))).build()
+            val toFirst = CYLHttpClient.Builder().engine(CYLCurlEngine(ca,
+                mapOf("api.cyl.test" to "127.0.0.1"))).build()
             val toSecond = CYLHttpClient.Builder().engine(CYLCurlEngine(ca, mapOf("api.cyl.test" to "::1"))).build()
             val https = "https://api.cyl.test:${first.port}/dns"
 
@@ -366,7 +387,9 @@ class CYLCurlEngineTest {
         calls.forEachIndexed { index, call ->
             call.enqueue(object : CYLCallback {
                 override fun onFailure(call: CYLCall, e: IOException) { results[index].completeExceptionally(e) }
-                override fun onResponse(call: CYLCall, response: CYLResponse) { results[index].complete(response.body.string()) }
+                override fun onResponse(call: CYLCall, response: CYLResponse) {
+                    results[index].complete(response.body.string())
+                }
             })
         }
         calls.filterIndexed { index, _ -> index % 4 == 3 }.forEach { it.cancel() }

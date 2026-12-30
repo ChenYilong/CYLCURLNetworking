@@ -13,6 +13,19 @@ import java.io.IOException
 import java.security.KeyStore
 import java.security.cert.Certificate
 
+// Positions in the array that CYLCurlNative.perform returns.
+private const val RESULT_CODE = 0
+private const val RESULT_URL = 1
+private const val RESULT_HEADERS = 2
+private const val RESULT_BODY = 3
+private const val RESULT_PROTOCOL = 4
+
+// libcurl's numbers for the two HTTP versions whose values do not follow from their names.
+private const val CURL_HTTP_VERSION_2 = 3
+private const val CURL_HTTP_VERSION_3 = 30
+
+private const val PEM_LINE_LENGTH = 64
+
 /**
  * [EN] The libcurl engine: curl 8.24.0 with OpenSSL 3.5 and nghttp2 (HTTP/1.1, HTTP/2), built by
  * `scripts/build-libcurl-android.sh`. Bodies are decoded (gzip, deflate).
@@ -89,15 +102,15 @@ class CYLCurlEngine @JvmOverloads constructor(
                     this.handle = 0L
                 }
             }
-            val (message, headers) = parseHeaders(result[2] as ByteArray)
+            val (message, headers) = parseHeaders(result[RESULT_HEADERS] as ByteArray)
             return CYLResponse(
                 request = request,
-                code = result[0] as Int,
+                code = result[RESULT_CODE] as Int,
                 message = message,
                 headers = headers,
-                body = CYLResponseBody(headers["Content-Type"], result[3] as ByteArray),
-                url = result[1] as String,
-                protocol = protocolName(result[4] as Int),
+                body = CYLResponseBody(headers["Content-Type"], result[RESULT_BODY] as ByteArray),
+                url = result[RESULT_URL] as String,
+                protocol = protocolName(result[RESULT_PROTOCOL] as Int),
                 engine = name,
             )
         }
@@ -133,7 +146,7 @@ class CYLCurlEngine @JvmOverloads constructor(
          * non-ASCII host becomes punycode.
          */
         fun encodeUrl(url: String): String {
-            val schemeEnd = url.indexOf("://") + 3
+            val schemeEnd = url.indexOf("://") + "://".length
             val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
             val authority = url.substring(schemeEnd, authorityEnd)
             // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
@@ -212,8 +225,8 @@ class CYLCurlEngine @JvmOverloads constructor(
         fun protocolName(version: Int): String = when (version) {
             1 -> "http/1.0"
             2 -> "http/1.1"
-            3 -> "h2"
-            30 -> "h3"
+            CURL_HTTP_VERSION_2 -> "h2"
+            CURL_HTTP_VERSION_3 -> "h3"
             else -> ""
         }
 
@@ -226,7 +239,7 @@ class CYLCurlEngine @JvmOverloads constructor(
         }
 
         private fun pem(certificates: List<Certificate>): ByteArray = certificates.joinToString("") {
-            val base64 = Base64.encodeToString(it.encoded, Base64.NO_WRAP).chunked(64).joinToString("\n")
+            val base64 = Base64.encodeToString(it.encoded, Base64.NO_WRAP).chunked(PEM_LINE_LENGTH).joinToString("\n")
             "-----BEGIN CERTIFICATE-----\n$base64\n-----END CERTIFICATE-----\n"
         }.toByteArray(Charsets.US_ASCII)
     }

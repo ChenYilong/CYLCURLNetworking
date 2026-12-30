@@ -7,6 +7,7 @@
 #        ... scripts/verify-android/run.sh --compile-only   (no emulator: runs the unit tests, builds the instrumented tests)
 #        ... scripts/verify-android/run.sh --load-only      (no emulator, no test: compiles both kinds of tests and loads the libraries
 #             that the emulator run needs; used by load-dependencies.sh)
+# Env CYL_TEST_ABI=<abi> puts only that ABI into the test APKs (armeabi-v7a on an x86 image that translates ARM).
 # Env CYL_VERIFY_WORK=<folder> reuses that folder (and its build output) instead of a new one.
 set -euo pipefail
 compile_only=false
@@ -53,6 +54,9 @@ tasks.withType<Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 KTS
+  if [[ -n "${CYL_TEST_ABI:-}" ]]; then
+    printf '\nandroid.defaultConfig.ndk.abiFilters.apply { clear(); add("%s") }\n' "$CYL_TEST_ABI" >> "android/$module/build.gradle.kts"
+  fi
 done
 cp "$here/CronetVerifyTest.kt" android/cylcronet/src/androidTest/java/
 cp "$here/ProxyVerifyTest.kt" android/cyllocalproxy/src/androidTest/java/
