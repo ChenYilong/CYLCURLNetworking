@@ -1,5 +1,12 @@
 # Task log
 
+## TODO (2026-12-30): iOS demo screenshot in the pull request comment (Orca task `task_4dfab7042d3f`)
+
+- **Context:** branch `ChenYilong/ios-screenshots`, stacked on `ci/android-pr-screenshots` (pull request 48).
+- **Prompt (summary of the dispatch) / 摘要:** learn how CYLTableViewPlaceHolder appends screenshots to a pull request as comments and add the same here, a git bot and a GitHub action; later: add only the iOS job `ios-screenshots` on the Windows branch and reuse its publish script. / 学习 CYLTableViewPlaceHolder 如何把截图作为评论追加到 PR 并在本仓库加入同样的机器人与 action；后续：在 Windows 分支上只加 iOS 任务，复用其发布脚本。
+- **Rubric:** 100 = the iOS screenshot is seen on GitHub next to the Android one; 60 = the capture works locally but the run on GitHub is not seen.
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-30): Android example screenshots committed to pull requests (Orca task `task_19cf6e784801`)
 
 - **Context:** branch `ci/android-pr-screenshots` from `chore/tracker-1.120.0` (pull request 45), one draft pull request.

@@ -52,16 +52,17 @@ When a task needs build or test results, use these in order:
 
 ## Example screenshots
 
-The last three jobs of `ci.yml` show the Android example in the pull request without a download. None of them is a required check.
+The last four jobs of `ci.yml` show the Android example and the iOS demo in the pull request without a download. None of them is a required check.
 
 | Job | What it does |
 |:---|:---|
 | `screenshot-changes` | Sets the output `needed` |
 | `android-screenshots` | Builds the Flutter example (`packages/flutter/cyl_cronet/example`; React Native has no committed example), launches it on an API 34 x86_64 emulator with `scripts/ci-screenshot-android.sh` and uploads `example-screenshot-android-flutter`. Without a screenshot the job fails |
+| `ios-screenshots` | Builds `CYLCURLNetworkingDemo` against the pull request's package on a simulator (`scripts/verify-ios/run.sh` with `CYL_DEMO_ONLY=1`, `macos-26-intel`) and uploads `example-screenshot-ios-CYLCURLNetworkingDemo`. Without a screenshot the job fails |
 | `example-screenshots` | Runs `scripts/ci-publish-screenshots.sh`; the only job with `contents: write` and `pull-requests: write`, with the built-in `GITHUB_TOKEN` |
 
-- **When:** `needed` is true when the change touches `packages/flutter/cyl_cronet/example/`, `CYLCURLNetworkingDemo/`, `scripts/ci-publish-screenshots.sh` or a `scripts/ci-screenshot-*.sh`, and on every `workflow_dispatch`. Other runs skip the other two jobs and post no comment. A draft pull request runs nothing.
+- **When:** `needed` is true when the change touches `packages/flutter/cyl_cronet/example/`, `CYLCURLNetworkingDemo/`, `scripts/ci-publish-screenshots.sh` or a `scripts/ci-screenshot-*.sh`, and on every `workflow_dispatch`. Other runs skip the other three jobs and post no comment. A draft pull request runs nothing.
 - **Where:** the PNGs are committed by `github-actions[bot]` to the `ci-screenshots` branch, in `pr-<number>/` (without a pull request: a folder named after the branch). Each run replaces that folder.
 - **Comment:** one per pull request, found by the marker `<!-- cyl-example-screenshots -->` and updated in place; a push to `master` posts none. The job summary shows the same text.
 - **Fork pull requests:** the token is read-only, so nothing is pushed or commented; the job summary names the artifacts.
-- **Adding a platform (iOS):** a capture job with the same `needs` and `if` as `android-screenshots`, an artifact `example-screenshot-ios-<example>` (in a job named `ios-screenshots`) holding `ios-<example>.png` (file names must differ between platforms), its name added to the `needs` of `example-screenshots`, and its paths added to `screenshot-changes` if they are not covered. Keep one publish job: it replaces the whole folder.
+- **Adding a platform:** a capture job with the same `needs` and `if` as `android-screenshots`, an artifact `example-screenshot-<platform>-<example>` holding `<platform>-<example>.png` (file names must differ between platforms), its name added to the `needs` of `example-screenshots`, and its paths added to `screenshot-changes` if they are not covered. Keep one publish job: it replaces the whole folder.
