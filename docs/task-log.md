@@ -1,11 +1,12 @@
 # Task log
 
-## TODO (2026-12-31): Sonar findings in `CurlBridgeVerifyTest.kt` (Orca task `task_e9518563f034`)
+## DONE (2026-12-31): Sonar findings in `CurlBridgeVerifyTest.kt` (Orca task `task_e9518563f034`)
 
 - **Context:** branch `fix/curl-bridge-verify-sonar` from `master` (`053c0c6`), one draft pull request. Android only.
 - **Prompt (summary) / 摘要:** fix the open SonarCloud findings of `scripts/verify-android/CurlBridgeVerifyTest.kt` (two S5332, four duplicated string literals) without suppressions; open a draft pull request. / 不使用任何屏蔽，修复该测试文件的 SonarCloud 发现（两个 S5332、四个重复字面量），并开草稿 PR。
 - **Rubric:** 100 = all six findings fixed in code, detekt and the emulator run pass, draft pull request open. 60 = fixed but not run on an emulator.
-- **Status / 状态:** TODO.
+- **Proof / 证明:** [pull request 54](https://github.com/ChenYilong/CYLCURLNetworking/pull/54) (draft); detekt passes; `verify-android/run.sh` on an API 34 emulator passes, `CurlBridgeVerifyTest` 40 tests, 0 failures, 3 opt-in skipped. SonarCloud confirmation comes with its analysis. / detekt 与模拟器验证通过；SonarCloud 以其分析结果为准。
+- **Status / 状态:** DONE.
 
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
