@@ -13,6 +13,14 @@
 - **Evidence / 证据:** without the fix the new test fails with -1001. With it, 3 plain full `unit.sh` runs: 195 run, 194 passed, 1 skipped, 0 failed. Thread Sanitizer run: same counts, 2 resolver-thread `thread leak` warnings (TODO-37) and the documented `followedHop` report. / 无修复时新测试以 -1001 失败；有修复时 3 次完整运行均通过；TSan 仍报 2 条解析线程泄漏警告（TODO-37）。
 - **Status / 状态:** TODO. Owner decision of 2026-12-30 (item 251): push now, the resolver-thread leak warnings are an accepted exception to TODO-37 (`docs/instructions/ci-cd.md`); the curl patch and libcurl rebuild are a separate pull request, TODO-37 stays open. / 所有者 2026-12-30 决定现在推送：解析线程泄漏警告是 TODO-37 的已接受例外；curl 补丁与 libcurl 重新编译另开 PR，TODO-37 保持打开。
 
+## TODO (2026-12-30): iOS demo screenshot in the pull request comment (Orca task `task_4dfab7042d3f`)
+
+- **Context:** branch `ChenYilong/ios-screenshots`, stacked on `ci/android-pr-screenshots` (pull request 48).
+- **Prompt (summary of the dispatch) / 摘要:** learn how CYLTableViewPlaceHolder appends screenshots to a pull request as comments and add the same here, a git bot and a GitHub action; later: add only the iOS job `ios-screenshots` on the Windows branch and reuse its publish script. / 学习 CYLTableViewPlaceHolder 如何把截图作为评论追加到 PR 并在本仓库加入同样的机器人与 action；后续：在 Windows 分支上只加 iOS 任务，复用其发布脚本。
+- **Rubric:** 100 = the iOS screenshot is seen on GitHub next to the Android one; 60 = the capture works locally but the run on GitHub is not seen.
+- **Publish (task `task_ae8bbc64537d`) / 发布:** owner-confirmed: a second publish step in `example-screenshots` runs the same script with `CYL_PLATFORM=ios`, to `ChenYilong/ChenYilong`. / 经所有者确认：`example-screenshots` 中增加一步，用 `CYL_PLATFORM=ios` 运行同一脚本，发布到 `ChenYilong/ChenYilong`。
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-30): Android example screenshots committed to pull requests (Orca task `task_19cf6e784801`)
 
 - **Context:** branch `ci/android-pr-screenshots` from `chore/tracker-1.120.0` (pull request 45), one draft pull request.
