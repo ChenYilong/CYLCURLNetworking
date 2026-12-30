@@ -30,39 +30,50 @@ concurrency:
 
 jobs:
   # First job: every other job needs it, so none starts for a pull request with a merge conflict. It fails only on a
-  # confirmed conflict: the required checks of a skipped job count as passed, so an unknown state lets them run.
-  # GitHub starts no pull_request run while a pull request already has a conflict; this job covers a conflict that
-  # appears after the event, a re-run and a workflow_dispatch (docs/instructions/ci-cd.md). It must succeed on a push.
+  # conflict with named files: the required checks of a skipped job count as passed, so any other failure (checkout,
+  # missing base branch, API) lets them run. GitHub starts no pull_request run while a pull request already has a
+  # conflict; this job covers a conflict that appears after the event, a re-run and a workflow_dispatch
+  # (docs/instructions/ci-cd.md). It must succeed on a push.
   merge-conflict:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
     steps:
-      - name: Fail when the pull request has a merge conflict
+      # The head itself, not refs/pull/N/merge, which a pull request with a conflict does not get.
+      - name: Check out the pull request head or the dispatched commit
+        id: checkout
+        if: github.event_name != 'push'
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Merge the base branch into the head
         if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.base_ref }}
+          CHECKOUT: ${{ steps.checkout.outcome }}
         run: |
-          # A workflow_dispatch has no pull request in its event: take the open ones of the branch.
-          prs=${PR:-$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')} \
+          [[ "$CHECKOUT" == success ]] || { echo "::warning::the checkout failed; the jobs run"; exit 0; }
+          # A workflow_dispatch has no base branch in its event: take those of the open pull requests of the branch.
+          bases=${BASE_REF:-$(gh pr list --head "$GITHUB_REF_NAME" --state open --json baseRefName --jq '.[].baseRefName')} \
             || { echo "::warning::could not list the pull requests; the jobs run"; exit 0; }
-          for pr in $prs; do
-            # GitHub computes `mergeable` after a change and answers UNKNOWN until then.
-            for try in 1 2 3 4 5 6; do
-              state=$(gh pr view "$pr" --json mergeable,mergeStateStatus --jq '.mergeable + " " + .mergeStateStatus') || state=UNKNOWN
-              echo "pull request #$pr, try $try: mergeable and mergeStateStatus: $state"
-              [[ "$state" == UNKNOWN* && "$try" != 6 ]] || break
-              sleep 10
-            done
-            case "$state" in
-              CONFLICTING*) echo "::error::pull request #$pr has a merge conflict; resolve it, then CI runs"; exit 1 ;;
-              MERGEABLE*) ;;
-              *) echo "::warning::the merge state of pull request #$pr is unknown; the jobs run" ;;
-            esac
+          for base in $bases; do
+            if ! git -c user.name=ci -c user.email=ci@localhost merge --no-commit --no-ff "origin/$base"; then
+              files=$(git diff --name-only --diff-filter=U)
+              if [[ -n "$files" ]]; then
+                echo "::error::merging $base into this head has a conflict; resolve it, then CI runs"
+                echo "$files"
+                exit 1
+              fi
+              echo "::warning::could not merge $base, with no conflicted file; the jobs run"
+            fi
+            git reset --quiet --hard
           done
 
   scripts:
