@@ -41,9 +41,9 @@ React Native `createClient` and Flutter `CylHttpClient` need the engines. Before
 ## GitHub Actions
 
 npm 和 Maven Central 由 `publish-registries.yml` 发布（只在手动运行时，输入已发布的标签，需在 `release` 环境批准）；Central 上传后仍要在网站点
-Publish。仓库 secret：`NPM_TOKEN`、`MAVEN_CENTRAL_USERNAME`、`MAVEN_CENTRAL_PASSWORD`、`SIGNING_KEY`、`SIGNING_PASSWORD`、`SWIFT_MIRROR_TOKEN`（只对镜像库有写权限）。
+Publish。仓库 secret：`NPM_TOKEN`、`MAVEN_CENTRAL_USERNAME`、`MAVEN_CENTRAL_PASSWORD`、`SIGNING_KEY`、`SIGNING_PASSWORD`、`SWIFT_MIRROR_TOKEN`（对镜像库有写权限；CI 的截图任务还需要它对 `ChenYilong/ChenYilong` 有 Contents 写权限）。
 `publish-registries.yml` publishes npm and Maven Central (only on a manual start with a released tag, approved in the `release`
-environment); the Central upload is still published by hand on the portal. Secrets: the five above and `SWIFT_MIRROR_TOKEN` (write access to the mirror only).
+environment); the Central upload is still published by hand on the portal. Secrets: the five above and `SWIFT_MIRROR_TOKEN` (write access to the mirror; the screenshot job of CI also needs Contents write on `ChenYilong/ChenYilong`).
 
 **Swift 镜像库 / Swift mirror.** 发布 GitHub Release 会自动启动该工作流，只运行版本下限检查和 `swift-mirror` 任务（`scripts/release/mirror.sh <tag>`）。镜像复制的是 `master`，所以它必须紧接着 `publish` 运行：在此之前又合并了别的提交时任务失败，什么也不推送。镜像已有该标签且指向同一发布提交时为绿色，指向别的提交时为红色；标签永不移动。
 Publishing the GitHub release starts the workflow by itself; then only the version floor and the `swift-mirror` job run (`scripts/release/mirror.sh <tag>`). The mirror copies `master`, so the run comes directly after `publish`: when something else was merged in between, the job fails and pushes nothing. A mirror tag that is there for the same release commit is green, one for another commit is red; a tag is never moved.

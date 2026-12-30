@@ -5,7 +5,7 @@
 # HarmonyOS compile and device tests stay local), and the React Native and Flutter iOS bridges (verify-react-native,
 # verify-flutter run on a simulator locally) (docs/instructions/ci-cd.md).
 # A change of an example or demo app, or of the screenshot scripts, also gets screenshots of the Android example, committed to
-# the ci-screenshots branch and shown in a pull request comment (the last three jobs).
+# the ci-screenshots branch of ChenYilong/ChenYilong and shown in a pull request comment (the last three jobs).
 name: CI
 
 on:
@@ -437,9 +437,9 @@ jobs:
           path: build/screenshots/*.png
           if-no-files-found: error
 
-  # The one job with write permissions. It replaces the whole folder of the pull request, so every screenshot job of
-  # every platform is listed in `needs` and uploads an `example-screenshot-<platform>-<example>` artifact.
-  # A fork's token is read-only, so its run only links the artifacts.
+  # Publishes the Android screenshots: its own folder on ChenYilong/ChenYilong and its own section of the one comment. The
+  # push uses a repository secret (it needs Contents write on that repository), the comment github.token. A refused push
+  # fails the job, except where the run has no secrets (a fork, Dependabot): it then links the artifacts.
   example-screenshots:
     needs: [screenshot-changes, android-screenshots]
     # Not on a cancelled run: its finished screenshots would replace the folder with a partial set.
@@ -449,17 +449,22 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    # Publishers take turns: each reads the comment, then writes it with its own section replaced.
+    concurrency:
+      group: example-screenshots-comment-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
         with:
-          pattern: example-screenshot-*
+          pattern: example-screenshot-android-*
           merge-multiple: true
           path: build/screenshots
       - name: Publish screenshots (ci-publish-screenshots.sh)
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          CYL_PUSH_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
           GH_TOKEN: ${{ github.token }}
+          CYL_NO_SECRETS: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
