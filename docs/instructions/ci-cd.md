@@ -52,18 +52,19 @@ When a task needs build or test results, use these in order:
 
 ## Example screenshots
 
-The last three jobs of `ci.yml` show the Android example in the pull request without a download. None of them is a required check.
+The last four jobs of `ci.yml` show the Android example and the iOS demo in the pull request without a download. None of them is a required check.
 
 | Job | What it does |
 |:---|:---|
 | `screenshot-changes` | Sets the output `needed` |
 | `android-screenshots` | Builds the Flutter example (`packages/flutter/cyl_cronet/example`; React Native has no committed example), launches it on an API 34 x86_64 emulator with `scripts/ci-screenshot-android.sh` and uploads `example-screenshot-android-flutter`. Without a screenshot the job fails |
-| `example-screenshots` | Runs `scripts/ci-publish-screenshots.sh` on the Android artifacts; it has `contents: write` and `pull-requests: write` |
+| `ios-screenshots` | Builds `CYLCURLNetworkingDemo` against the pull request's package on a simulator (`scripts/verify-ios/run.sh` with `CYL_DEMO_ONLY=1`, `macos-26`) and uploads `example-screenshot-ios-CYLCURLNetworkingDemo`. Without a screenshot the job fails |
+| `example-screenshots` | Runs `scripts/ci-publish-screenshots.sh` on the Android artifacts, then on the iOS artifacts (`CYL_PLATFORM=ios`); it has `contents: write` and `pull-requests: write` |
 
-- **When:** `needed` is true when the change touches `packages/flutter/cyl_cronet/example/`, `CYLCURLNetworkingDemo/`, `scripts/ci-publish-screenshots.sh` or a `scripts/ci-screenshot-*.sh`, and on every `workflow_dispatch`. Other runs skip the other two jobs and post no comment. A draft pull request runs nothing.
+- **When:** `needed` is true when the change touches `packages/flutter/cyl_cronet/example/`, `CYLCURLNetworkingDemo/`, `scripts/ci-publish-screenshots.sh` or a `scripts/ci-screenshot-*.sh`, and on every `workflow_dispatch`. Other runs skip the other three jobs and post no comment. A draft pull request runs nothing.
 - **Where:** the branch `ci-screenshots` of the public repository `ChenYilong/ChenYilong` (created by the first push; its default branch is never touched), in `CYLCURLNetworking/pr-<number>/<platform>/<name>.png` (without a pull request: the branch name in place of `pr-<number>`). A run replaces only its own platform folder. The image URLs are pinned to the commit the run pushed. The images show in the comment only while that repository is public.
-- **Tokens:** the push uses the `SWIFT_MIRROR_TOKEN` secret, given to the publish step only; it needs Contents write on `ChenYilong/ChenYilong`. The comment uses `github.token`. A refused push fails the job.
+- **Tokens:** the push uses the `SWIFT_MIRROR_TOKEN` secret, given to the two publish steps only; it needs Contents write on `ChenYilong/ChenYilong`. The comment uses `github.token`. A refused push fails the job.
 - **URL check:** each image URL must have that form and load (HTTP success, with retries) before anything is written; otherwise the job fails and no comment is posted. File names may hold `A-Z a-z 0-9 . _ -` only.
-- **Comment:** one per pull request, found among the comments of `github-actions[bot]` by the marker `<!-- cyl-example-screenshots -->`, with a section `### Android` and a section `### iOS`. A run rewrites its own section and keeps the other. A push to `master` posts none. The job summary shows the run's section.
+- **Comment:** one per pull request, found among the comments of `github-actions[bot]` by the marker `<!-- cyl-example-screenshots -->`, with a section `### Android` and a section `### iOS`. A run rewrites its own section and keeps the other. A push to `master` posts none. The job summary shows each published section.
 - **Fork and Dependabot pull requests:** the run has no secrets, so nothing is pushed or commented; the job passes and its summary names the artifacts.
-- **Adding a platform (iOS):** after its capture job, a publish step that runs the same script with `CYL_PLATFORM=ios` on the `example-screenshot-ios-*` artifacts, with the env of the Android publish step. Either add the step to `example-screenshots` (and the capture job to its `needs`), or give the publishing job the same permissions and `concurrency` group. Add its paths to `screenshot-changes` if they are not covered.
+- **Adding a platform:** a capture job with the same `needs` and `if` as `android-screenshots`, an artifact `example-screenshot-<platform>-<example>` holding `<platform>-<example>.png`, its name in the `needs` of `example-screenshots`, a publish step there with its own `CYL_PLATFORM` (the script accepts `android` and `ios` today), and its paths in `screenshot-changes` if they are not covered.

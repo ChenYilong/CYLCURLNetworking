@@ -4,8 +4,8 @@
 # Not here: the HarmonyOS toolchain (DevEco Studio is a manual download and its emulator needs a desktop session, so
 # HarmonyOS compile and device tests stay local), and the React Native and Flutter iOS bridges (verify-react-native,
 # verify-flutter run on a simulator locally) (docs/instructions/ci-cd.md).
-# A change of an example or demo app, or of the screenshot scripts, also gets screenshots of the Android example, committed to
-# the ci-screenshots branch of ChenYilong/ChenYilong and shown in a pull request comment (the last three jobs).
+# A change of an example or demo app, or of the screenshot scripts, also gets screenshots of the Android example and the iOS demo,
+# committed to the ci-screenshots branch of ChenYilong/ChenYilong and shown in a pull request comment (the last four jobs).
 name: CI
 
 on:
@@ -448,11 +448,44 @@ jobs:
           path: build/screenshots/*.png
           if-no-files-found: error
 
-  # Publishes the Android screenshots: its own folder on ChenYilong/ChenYilong and its own section of the one comment. The
-  # push uses a repository secret (it needs Contents write on that repository), the comment github.token. A refused push
+  # Builds the iOS demo against this package, sends its request and uploads the screenshot (verify-ios/run.sh, demo part).
+  # A run without a screenshot fails.
+  ios-screenshots:
+    needs: screenshot-changes
+    if: needs.screenshot-changes.outputs.needed == 'true'
+    runs-on: macos-26 # as the `ios` job
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: A simulator of the newest iOS runtime
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -I -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = {r: re.search(r"iOS-(\d+)-(\d+)$", r) for r in runtimes}
+          ios = {r: [int(n) for n in m.groups()] for r, m in ios.items() if m and any(d["name"].startswith("iPhone") for d in runtimes[r])}
+          newest = max(ios, key=ios.get)
+          print(next(d["udid"] for d in runtimes[newest] if d["name"].startswith("iPhone")))
+          ')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+      - name: Launch the demo and take the screenshot (verify-ios/run.sh)
+        env:
+          CYL_DEMO_ONLY: '1'
+          CYL_SCREENSHOT_DIR: ${{ github.workspace }}/build/screenshots
+        run: scripts/verify-ios/run.sh "$UDID"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: example-screenshot-ios-CYLCURLNetworkingDemo
+          path: build/screenshots/*.png
+          if-no-files-found: error
+
+  # Publishes the screenshots: each platform has its own folder on ChenYilong/ChenYilong and its own section of the one comment.
+  # The push uses a repository secret (it needs Contents write on that repository), the comment github.token. A refused push
   # fails the job, except where the run has no secrets (a fork, Dependabot): it then links the artifacts.
   example-screenshots:
-    needs: [screenshot-changes, android-screenshots]
+    needs: [screenshot-changes, android-screenshots, ios-screenshots]
     # Not on a cancelled run: its finished screenshots would replace the folder with a partial set.
     if: ${{ !cancelled() && needs.screenshot-changes.outputs.needed == 'true' }}
     runs-on: ubuntu-latest
@@ -471,6 +504,11 @@ jobs:
           pattern: example-screenshot-android-*
           merge-multiple: true
           path: build/screenshots
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: example-screenshot-ios-*
+          merge-multiple: true
+          path: build/screenshots-ios
       - name: Publish screenshots (ci-publish-screenshots.sh)
         env:
           CYL_PUSH_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
@@ -481,3 +519,16 @@ jobs:
         run: |
           mkdir -p build/screenshots
           scripts/ci-publish-screenshots.sh build/screenshots
+      - name: Publish iOS screenshots (ci-publish-screenshots.sh)
+        # Also after a failed Android publish.
+        if: ${{ !cancelled() }}
+        env:
+          CYL_PLATFORM: ios
+          CYL_PUSH_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          CYL_NO_SECRETS: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p build/screenshots-ios
+          scripts/ci-publish-screenshots.sh build/screenshots-ios
