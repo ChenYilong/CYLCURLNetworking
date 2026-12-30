@@ -1,5 +1,9 @@
 # Task log
 
+## TODO (2026-12-30): move the iOS CI job off the stuck `macos-26-intel` queue (Orca task `task_ebeb390a6caf`)
+
+- Branch `ChenYilong/ios-runner-label`, [pull request 51](https://github.com/ChenYilong/CYLCURLNetworking/pull/51). Prompt (verbatim) / 原文: "Switch iOS jobs to another macOS label via PR." / 通过 PR 把 iOS 任务换到另一个 macOS 标签。 Rubric: 100 = the `ios` check gets a runner and passes on `macos-26`; 60 = label changed, check still queued. Status / 状态: TODO.
+
 ## TODO (2026-12-27): one tracker for what is left after pull requests 34, 35 and 36 (Orca task `task_28f795b4f402`)
 
 - **Context:** branch `ChenYilong/open-items-after-36` from `master` (`2075ab3`), one draft pull request.
