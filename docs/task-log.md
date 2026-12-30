@@ -5,6 +5,8 @@
 - **Context:** branch `ci/android-pr-screenshots` from `chore/tracker-1.120.0` (pull request 45), one draft pull request.
 - **Prompt (summary) / 摘要:** learn from CYLTableViewPlaceHolder how screenshots are appended to a pull request as a comment, then add a git bot and a GitHub Action here, so that a pull request which needs screenshots gets them committed and commented; Android only. / 学习 CYLTableViewPlaceHolder 把截图以评论形式追加到 PR 的做法，在本仓库添加 git bot 和 GitHub Action：需要截图的 PR 自动提交截图并评论；本任务只做 Android。
 - **Rubric:** 100 = capture and publish jobs, both scripts, the documents, local tests with output, a draft pull request, and one real CI run that posted the comment. 60 = written and not tested.
+- **Done so far / 已完成:** [pull request 48](https://github.com/ChenYilong/CYLCURLNetworking/pull/48) (draft). Windows: shellcheck clean; publish script 9 of 9 against a local bare repository; the capture script on an API 34 x86_64 emulator shows `HTTP 200`. / 草稿 PR 48；本机 shellcheck 通过，发布脚本 9/9，API 34 模拟器截图成功。
+- **Left / 未完成:** the real CI run, the push to `ci-screenshots` and the comment (needs the pull request to leave draft: the owner). / 真实 CI 运行、推送与评论尚未发生（需所有者将 PR 转为 ready）。
 - **Status / 状态:** TODO.
 
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
