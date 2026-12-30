@@ -30,9 +30,9 @@ class CurlEngineVerifyTest {
 
     @Test
     fun hostMappingsReachTheServer() {
-        val engine = CYLCurlEngine(testCa(), mapOf("api.cyl.test" to host))
+        val engine = CYLCurlEngine(testCa(), mapOf(EngineVerifyCases.TEST_HOST to host))
         val response = client(engine).newCall(CYLRequest.Builder().url(
-            "https://api.cyl.test:18443/close").build()).execute()
+            "https://${EngineVerifyCases.TEST_HOST}:18443/close").build()).execute()
         assertEquals("A:0", response.body.string())
     }
 

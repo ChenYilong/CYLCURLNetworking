@@ -5,6 +5,7 @@ import com.chenyilong.cylnetworking.CYLHttpClient
 import com.chenyilong.cylnetworking.CYLRequest
 import com.chenyilong.cylnetworking.CYLRequestBody
 import com.chenyilong.cylnetworking.CYLResponse
+import com.chenyilong.cylnetworking.EngineVerifyCases
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -132,9 +133,9 @@ class CurlBridgeVerifyTest {
     fun anotherMappingOfTheSameHostReachesItsOwnServer() {
         answering("127.0.0.1") { body("one") }.use { one ->
             answering("127.0.0.2", one.port) { body("two") }.use { _ ->
-                val url = "http://api.cyl.test:${one.port}/"
+                val url = "http://${EngineVerifyCases.TEST_HOST}:${one.port}/"
                 for ((address, expected) in listOf("127.0.0.1" to "one", "127.0.0.2" to "two", "127.0.0.1" to "one")) {
-                    val engine = CYLCurlEngine(hostMappings = mapOf("api.cyl.test" to address))
+                    val engine = CYLCurlEngine(hostMappings = mapOf(EngineVerifyCases.TEST_HOST to address))
                     assertEquals(expected, client(engine).get(url).body.string())
                 }
             }

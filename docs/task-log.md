@@ -1,5 +1,12 @@
 # Task log
 
+## DONE (2026-12-30): SonarCloud duplicated literal "api.cyl.test" after pull request 45 (Orca task `task_79b243d9c19c`)
+
+- **Context:** branch `fix/sonar-test-host-constant` from `master` (`053c0c6`), one draft pull request.
+- **Prompt (summary) / 摘要:** fix `kotlin:S1192` on `scripts/verify-android/CronetVerifyTest.kt` (issue `AaLCAHeQvxfFRG8LhxVR`) with one constant, also in the other device tests that use the host; no `NOSONAR`, no change in Sonar. / 用一个常量修复该重复字面量问题，同一主机名在其他设备测试中也改用常量；不加 NOSONAR，不改 Sonar。
+- **Rubric:** 100 = the literal is written once per module that needs it, the device tests compile, host unit tests and detekt pass. 60 = changed, not built.
+- **Proof / 证明:** `run.sh --compile-only` built the five instrumented test APKs, 79 unit tests, 0 failures, 17 skipped; `lint/detekt.sh` passed. Nothing ran on a device. / 五个测试 APK 编译通过，79 个单元测试 0 失败、17 跳过，detekt 通过；未在设备上运行。
+
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
 - **Context:** branch `chore/tracker-1.120.0` from `master` (`5d0c848`), one draft pull request.
