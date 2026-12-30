@@ -7,7 +7,7 @@
 - **Prompt (中文):** 只改 ios/Sources，让 finish() 按请求开始时间而非入队时间判断静默并丢弃连接池；公共 API 不变。所有者决定前不推送：在本地分支准备修复与回归测试，运行本地单测（含 TSan）。
 - **Rubric:** 100 = the new test fails without the fix and passes with it, 3 full `unit.sh` runs pass, the TSan result is reported. 60 = fix and test written, runs incomplete.
 - **Evidence / 证据:** without the fix the new test fails with -1001. With it, 3 plain full `unit.sh` runs: 195 run, 194 passed, 1 skipped, 0 failed. Thread Sanitizer run: same counts, 2 resolver-thread `thread leak` warnings (TODO-37) and the documented `followedHop` report. / 无修复时新测试以 -1001 失败；有修复时 3 次完整运行均通过；TSan 仍报 2 条解析线程泄漏警告（TODO-37）。
-- **Status / 状态:** TODO. Not pushed: the owner allows the push only when Thread Sanitizer shows no leak warning, which needs a patched and rebuilt libcurl. / 未推送：所有者要求 TSan 无泄漏警告才可推送，这需要修改并重新编译 libcurl。
+- **Status / 状态:** TODO. Owner decision of 2026-12-30 (item 251): push now, the resolver-thread leak warnings are an accepted exception to TODO-37 (`docs/instructions/ci-cd.md`); the curl patch and libcurl rebuild are a separate pull request, TODO-37 stays open. / 所有者 2026-12-30 决定现在推送：解析线程泄漏警告是 TODO-37 的已接受例外；curl 补丁与 libcurl 重新编译另开 PR，TODO-37 保持打开。
 
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
@@ -25,7 +25,7 @@
 - **Prompt (summary) / 摘要:** collect every unchecked box, every "not proven" line and every review thread resolved without a code change of pull requests 34, 35 and 36 into one numbered TODO list on a draft pull request; then work on the points that need no device and no other party, one commit per point. / 把 34、35、36 三个 PR 的未勾选项、“未证实”项与无代码改动即关闭的评审意见汇总成一个带编号的清单；再处理无需真机与他人配合的项，每项一个提交。
 - **Rubric:** 100 = every missing point is listed once with its source, why it is open and its proof of done; every point that needs no device and no other party is closed with proof. 60 = listed, some of those points still open.
 - **Done so far / 已完成:** the tracker is [pull request 38](https://github.com/ChenYilong/CYLCURLNetworking/pull/38), 44 points (37 and 38 were found on this branch, 39 to 43 come from pull requests 42 and 43, 44 from the coordinator). Closed with proof (in its first comment): TODO-07, 11, 12, 17, 18, 19, 21, 25, 33, 34, 38, 41, 43, 44. TODO-37 is open again: the owner does not accept the resolver-thread `thread leak` warnings. / 清单见 PR 38，共 44 项，已带证据关闭 14 项，未完成 30 项；TODO-37 重新打开（所有者不接受这些线程泄漏警告）。
-- **Still open without a device or another party / 仍可独立完成但未做:** TODO-16 (needs a 16 KB system image), 26, 27, 28, 31, 37 (fix before any `ios/Sources` push), 39 (needs a HarmonyOS emulator instance); TODO-30 needs a Linux host. / 这些项无需真机与他人，但尚未完成。
+- **Still open without a device or another party / 仍可独立完成但未做:** TODO-16 (needs a 16 KB system image), 26, 27, 28, 31, 37 (accepted exception since 2026-12-30, still to fix), 39 (needs a HarmonyOS emulator instance); TODO-30 needs a Linux host. / 这些项无需真机与他人，但尚未完成。
 - **Status / 状态:** TODO.
 
 ## DONE (2026-12-27): owner's instruction set, non-iOS part (Orca task `task_ceffd280b8e3`)
