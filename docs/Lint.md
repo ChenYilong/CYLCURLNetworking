@@ -28,13 +28,13 @@
 
 ### Baseline
 
-[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条）与 `lint/detekt-baseline.xml`（`.kt`）与 `lint/detekt-baseline-kts.xml`（`.kts`），不再报告。detekt 原有 222 个条目，2026-12-30 减到 147 个，同日开启类型解析后新增 13 个（全部在两个桥接包中），现共 160 个。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
+[CN] 2026-12-27 已有的发现记录在 `lint/swiftlint-baseline.json`（689 条；2026-12-30 拆分文件后为 672 条）与 `lint/detekt-baseline.xml`（`.kt`）与 `lint/detekt-baseline-kts.xml`（`.kts`），不再报告。detekt 原有 222 个条目，2026-12-30 减到 147 个，同日开启类型解析后新增 13 个（全部在两个桥接包中），现共 160 个。修复后运行 `scripts/lint/swiftlint.sh --write-baseline` 或 `scripts/lint/detekt.sh --write-baseline` 缩小文件。限制：
 
 - SwiftLint 的 `file_length`、`type_body_length` 等发现带有行数，改动这些超长文件的行数后会再次报告。
 - detekt 按“规则、文件名、签名”记录，同一处新增的相同发现（例如同一个类里的同一个魔法数字）不会报告。
 - 经由 `/tmp`（即 `/private/tmp`）访问的工作目录中，SwiftLint 匹配不到 baseline，会报告全部发现。
 
-[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689) and `lint/detekt-baseline.xml` (`.kt`) and `lint/detekt-baseline-kts.xml` (`.kts`) and not reported. detekt had 222 entries, 147 after the clean-up of 2026-12-30, and 160 once type resolution added 13 the same day (all in the two bridge packages). After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
+[EN] The findings that existed on 2026-12-27 are recorded in `lint/swiftlint-baseline.json` (689; 672 after the file split of 2026-12-30) and `lint/detekt-baseline.xml` (`.kt`) and `lint/detekt-baseline-kts.xml` (`.kts`) and not reported. detekt had 222 entries, 147 after the clean-up of 2026-12-30, and 160 once type resolution added 13 the same day (all in the two bridge packages). After fixing some, shrink the file with `scripts/lint/swiftlint.sh --write-baseline` or `scripts/lint/detekt.sh --write-baseline`. Limits:
 
 - SwiftLint findings such as `file_length` and `type_body_length` carry a line count: changing the length of such a file reports it again.
 - detekt records rule, file name and signature, so one more finding with the same signature (the same magic number in the same class) is not reported.
