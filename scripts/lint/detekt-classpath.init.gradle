@@ -1,0 +1,40 @@
+// Init script of lint/detekt.sh: each module of android/ writes the jars detekt needs for type resolution to
+// <cylDetektOut>/<module>.txt (libraries of the unit and instrumented test compile classpaths, and android.jar). The
+// modules' own classes are left out: their sources are detekt's input. No code is compiled.
+def extras = [
+    // What verify-android/run.sh adds to the instrumented tests in its copy of android/ (scripts/verify-android/*.kt).
+    'androidx.test:runner:1.6.2', 'junit:junit:4.13.2',
+    'com.squareup.okhttp3:mockwebserver3:5.3.2', 'com.squareup.okhttp3:okhttp-tls:5.3.2',
+    // The two bridge packages (packages/): React Native at the version of verify-bridge-reload/run.sh, and the Flutter
+    // embedding of Flutter 3.50.0 (bin/cache/engine.stamp). Their own builds need Node or the Flutter SDK.
+    'com.facebook.react:react-android:0.89.1',
+    'io.flutter:flutter_embedding_release:1.0.0-371f77202a73e8dff57a8b3bff75bca55c090aee',
+]
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories.maven {
+        url 'https://storage.googleapis.com/download.flutter.io'
+        content { includeGroup 'io.flutter' }
+    }
+}
+allprojects {
+    plugins.withId('com.android.library') {
+        // After the build file, which locks every configuration: the extra libraries above are in no lock file.
+        afterEvaluate { configurations.configureEach { resolutionStrategy.deactivateDependencyLocking() } }
+        if (project.name == 'cylnetworking') {
+            extras.each { dependencies.add('testImplementation', it) }
+        }
+        tasks.register('cylDetektClasspath') {
+            doLast {
+                def jars = new LinkedHashSet<File>()
+                ['debugUnitTestCompileClasspath', 'debugAndroidTestCompileClasspath'].each { name ->
+                    jars.addAll(configurations.getByName(name).incoming.artifactView {
+                        attributes { attribute(Attribute.of('artifactType', String), 'android-classes-jar') }
+                        componentFilter { !(it instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier) }
+                    }.files.files)
+                }
+                jars.addAll(android.bootClasspath)
+                new File(providers.gradleProperty('cylDetektOut').get(), "${project.name}.txt").text = jars.join('\n') + '\n'
+            }
+        }
+    }
+}

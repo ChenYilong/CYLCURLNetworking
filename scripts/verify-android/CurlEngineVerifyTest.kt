@@ -31,14 +31,16 @@ class CurlEngineVerifyTest {
     @Test
     fun hostMappingsReachTheServer() {
         val engine = CYLCurlEngine(testCa(), mapOf("api.cyl.test" to host))
-        val response = client(engine).newCall(CYLRequest.Builder().url("https://api.cyl.test:18443/close").build()).execute()
+        val response = client(engine).newCall(CYLRequest.Builder().url(
+            "https://api.cyl.test:18443/close").build()).execute()
         assertEquals("A:0", response.body.string())
     }
 
     /** Opt-in (CYL_TEST_LIVE=1): there is no local HTTP/3 server, so this asks a public host that has one. */
     @Test
     fun http3ToAPublicHost() {
-        assumeTrue("live hosts only with CYL_TEST_LIVE=1", InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue("live hosts only with CYL_TEST_LIVE=1", InstrumentationRegistry.getArguments().getString(
+            "live") == "1")
         val request = CYLRequest.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").build()
         // IPv4 only: with an IPv6 address that leads nowhere (the emulator's) libcurl 8.24.0 settles on HTTP/2.
         val host = "www.cloudflare.com"

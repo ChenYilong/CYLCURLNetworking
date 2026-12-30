@@ -165,7 +165,8 @@ class CurlBridgeVerifyTest {
     fun callTimeoutEndsAStalledTlsHandshake() {
         silentServer().use { server ->
             val certificate = certificate()
-            val client = client(CYLCurlEngine(pem(certificate))).newBuilder().callTimeout(300, TimeUnit.MILLISECONDS).build()
+            val client = client(CYLCurlEngine(pem(certificate))).newBuilder().callTimeout(300,
+                TimeUnit.MILLISECONDS).build()
             val started = System.nanoTime()
             try {
                 client.get("https://127.0.0.1:${server.localPort}/")
@@ -222,7 +223,8 @@ class CurlBridgeVerifyTest {
     private fun assertReadTimeout(request: CYLRequest.Builder, port: Int) {
         val started = System.nanoTime()
         try {
-            client(CYLCurlEngine(readTimeoutMillis = 1000)).newCall(request.url("http://127.0.0.1:$port/").build()).execute()
+            client(CYLCurlEngine(readTimeoutMillis = 1000)).newCall(
+                request.url("http://127.0.0.1:$port/").build()).execute()
             fail("the read timeout did not fire")
         } catch (e: IOException) {
             assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
@@ -272,7 +274,8 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun aMalformedHeaderNameIsSkipped() {
-        answering { MockResponse.Builder().addHeaderLenient("Foo Bar", "x").addHeader("X-A", "1").body("ok").build() }.use {
+        answering { MockResponse.Builder().addHeaderLenient("Foo Bar", "x").addHeader("X-A", "1").body(
+            "ok").build() }.use {
             val response = client(CYLCurlEngine()).get("http://127.0.0.1:${it.port}/")
             assertEquals("1", response.headers["X-A"])
             assertEquals("ok", response.body.string())
@@ -316,7 +319,8 @@ class CurlBridgeVerifyTest {
                 assertEquals("Basic eDp5", sent("u:p", "one"))
                 assertEquals("Basic eDp5", sent("u:p", "three"))
                 assertEquals("Basic YQliOnA=", sent("a%09b:p", "from")) // a tab in the user name
-                val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization", "Token t").build()
+                val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization",
+                    "Token t").build()
                 assertEquals("Token t", client.newCall(own).execute().body.string())
             }
         }
@@ -367,8 +371,9 @@ class CurlBridgeVerifyTest {
         assertEquals("Canceled", failure?.message)
     }
 
-    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is taken.
-    // Two handles are needed: with one, curl itself closes the old connection when the handle is used again. The call to
+    // Opt-in (CYL_TEST_SLOW=1, it takes two minutes): a handle idle for 118 s is closed, also when another one is
+    // taken. Two handles are needed: with one, curl itself closes the old connection when the handle is used again.
+    // The call to
     // `other` ends last, so its handle is taken first.
     @Test
     fun aHandleIdleForTwoMinutesIsClosed() {
@@ -379,12 +384,18 @@ class CurlBridgeVerifyTest {
                 val closed = CountDownLatch(1)
                 val received = CountDownLatch(1)
                 val answer = CountDownLatch(1)
-                thread { runCatching { watched.accept().use { answerAndWait(it, CountDownLatch(0), CountDownLatch(0), closed) } } }
+                thread {
+                    runCatching {
+                        watched.accept().use { answerAndWait(it, CountDownLatch(0), CountDownLatch(0), closed) }
+                    }
+                }
                 thread {
                     runCatching {
                         while (true) {
                             val socket = other.accept()
-                            thread { runCatching { socket.use { answerAndWait(it, received, answer, CountDownLatch(1)) } } }
+                            thread {
+                                runCatching { socket.use { answerAndWait(it, received, answer, CountDownLatch(1)) } }
+                            }
                         }
                     }
                 }
@@ -405,7 +416,8 @@ class CurlBridgeVerifyTest {
     }
 
     /** Reads one request, answers it when [answer] allows, and counts [closed] down when the client closes. */
-    private fun answerAndWait(socket: Socket, received: CountDownLatch, answer: CountDownLatch, closed: CountDownLatch) {
+    private fun answerAndWait(socket: Socket, received: CountDownLatch, answer: CountDownLatch,
+        closed: CountDownLatch) {
         socket.soTimeout = 180_000
         val input = DataInputStream(socket.getInputStream())
         while (!readHeadLine(input).isNullOrEmpty()) Unit
@@ -462,7 +474,8 @@ class CurlBridgeVerifyTest {
             while (true) {
                 val line = readHeadLine(input) ?: return
                 if (line.isEmpty()) break
-                if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
+                if (line.startsWith("Content-Length:", ignoreCase = true)) length =
+                    line.substringAfter(':').trim().toInt()
             }
             if (++number == 2) {
                 socket.setSoLinger(true, 0) // close sends a reset, with the body still on its way
@@ -470,13 +483,16 @@ class CurlBridgeVerifyTest {
             }
             input.readFully(ByteArray(length))
             val answer = length.toString()
-            socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
+            socket.getOutputStream().write(
+                "HTTP/1.1 200 OK\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
         }
     }
 
     @Test
     fun aGzipAnswerWithoutItsEndFails() {
-        val whole = Buffer().also { sink -> GzipSink(sink).buffer().use { it.writeUtf8("x".repeat(1000)) } }.readByteArray()
+        val whole = Buffer().also { sink -> GzipSink(sink).buffer().use {
+            it.writeUtf8("x".repeat(1000))
+        } }.readByteArray()
         val cut = Buffer().write(whole, 0, whole.size - 8) // without the CRC and length trailer
         answering { MockResponse.Builder().addHeader("Content-Encoding", "gzip").body(cut.clone()).build() }.use {
             try {
@@ -492,7 +508,8 @@ class CurlBridgeVerifyTest {
     fun aGoawayWithAnErrorFailsTheRequest() {
         val certificate = certificate()
         val context = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslContext()
-        (context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { server ->
+        (context.serverSocketFactory.createServerSocket(0, 8,
+            InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { server ->
             server.soTimeout = 10_000
             val connections = AtomicInteger()
             val writer = thread {
@@ -524,7 +541,8 @@ class CurlBridgeVerifyTest {
         out.write(byteArrayOf(0, 0, 0, 4, 0, 0, 0, 0, 0)) // SETTINGS
         while (true) {
             val head = ByteArray(9).also(input::readFully)
-            val size = (head[0].toInt() and 0xff shl 16) or (head[1].toInt() and 0xff shl 8) or (head[2].toInt() and 0xff)
+            val size = (head[0].toInt() and 0xff shl 16) or (head[1].toInt() and 0xff shl 8) or (
+                head[2].toInt() and 0xff)
             input.readFully(ByteArray(size))
             if (head[3].toInt() == 1) break
         }
@@ -597,7 +615,8 @@ class CurlBridgeVerifyTest {
     fun aCallAfterASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "curl error 28")
 
     @Test
-    fun aCallAfterACanceledCallOnASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "Canceled", cancel = true)
+    fun aCallAfterACanceledCallOnASilentHttp2ConnectionSucceeds() =
+        failsOnceOnHttp2(silent(), "Canceled", cancel = true)
 
     @Test
     fun aCallAfterAResetHttp2StreamSucceeds() = failsOnceOnHttp2(
@@ -668,7 +687,8 @@ class CurlBridgeVerifyTest {
     @Test
     fun aBackslashInTheAuthorityIsRefused() {
         for (url in listOf(
-            "http://trusted.test\\@127.0.0.1:1/", "http:///trusted.test\\@127.0.0.1:1/", "http://127.0.0.1:1\u0000@trusted.test:1/",
+            "http://trusted.test\\@127.0.0.1:1/", "http:///trusted.test\\@127.0.0.1:1/",
+                "http://127.0.0.1:1\u0000@trusted.test:1/",
         )) {
             try {
                 client(CYLCurlEngine()).get(url)

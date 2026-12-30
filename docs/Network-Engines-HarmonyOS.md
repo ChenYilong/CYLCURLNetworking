@@ -166,9 +166,9 @@ OpenSSL 3.5.10 leaves CVE-2026-120664 and CVE-2026-95690 open: they are fixed in
 The Node-API bridge `packages/harmonyos/cyl_curl/src/main/cpp/cyl_curl_napi.cpp` is compiled by DevEco's CMake step. The
 committed binaries were built on Windows from a clean work dir (2026-12-25), with no local path recorded; licence texts are in
 `Binaries/harmonyos/libcurl/licenses` and, for the HAR, `packages/harmonyos/cyl_curl/third-party-licenses` (nghttp3 and ngtcp2,
-both MIT, are linked in for HTTP/3). Both passed the engine tests on an emulator (`x86_64` 2026-12-25, `arm64-v8a` 2026-12-28; HTTP/3 to a public host did not run on `arm64-v8a`); no real device has run them.
+both MIT, are linked in for HTTP/3). Both passed the engine tests on an emulator (`x86_64` 2026-12-25, `arm64-v8a` 2026-12-28; HTTP/3 to a public host did not run on `arm64-v8a`; on `x86_64` on 2026-12-30 all 47 libcurl cases passed with `CYL_TEST_SLOW=1 CYL_TEST_LIVE=1`, the HTTP/3 and two-minute cases included); no real device has run them.
 Build command: `OHOS_NDK_HOME=<DevEco>/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh <work dir>`.
-[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-25），不含本机路径；HTTP/3 链入了 nghttp3 与 ngtcp2（均为 MIT），其许可证随 HAR 发布；两者均在模拟器上通过引擎测试（`x86_64` 2026-12-25，`arm64-v8a` 2026-12-28；`arm64-v8a` 上未跑公网主机 HTTP/3 用例）；均未在真机上运行。
+[CN] OpenSSL 3.5.10 尚未修复 CVE-2026-120664 与 CVE-2026-95690：修复在 3.5.11，2026-12-24 时还没有该标签。二进制由 OpenHarmony NDK 构建，Node-API 桥由 DevEco 的 CMake 步骤编译；已提交的二进制在 Windows 上从空目录构建（2026-12-25），不含本机路径；HTTP/3 链入了 nghttp3 与 ngtcp2（均为 MIT），其许可证随 HAR 发布；两者均在模拟器上通过引擎测试（`x86_64` 2026-12-25，`arm64-v8a` 2026-12-28；`arm64-v8a` 上未跑公网主机 HTTP/3 用例；2026-12-30 在 `x86_64` 上开启 `CYL_TEST_SLOW=1 CYL_TEST_LIVE=1`，libcurl 47 个用例全部通过，含 HTTP/3 与两分钟空闲用例）；均未在真机上运行。
 构建命令：`OHOS_NDK_HOME=<DevEco>/sdk/default/openharmony/native scripts/build-libcurl-harmonyos.sh <工作目录>`。
 
 ### Building on Windows / 在 Windows 上构建

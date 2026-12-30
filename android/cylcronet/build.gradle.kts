@@ -40,7 +40,9 @@ publishing {
             artifactId = "cyl-curl-networking-cronet"
             pom {
                 name.set("cyl-curl-networking-cronet")
-                description.set("Cronet with IP direct connection (HTTPDNS) that keeps SNI and certificate checks on the host name.")
+                description.set(
+                    "Cronet with IP direct connection (HTTPDNS) that keeps SNI and certificate checks " +
+                        "on the host name.")
                 url.set("https://github.com/ChenYilong/CYLCURLNetworking")
                 licenses { license { name.set("MIT"); url.set("https://opensource.org/licenses/MIT") } }
                 developers { developer { id.set("ChenYilong"); name.set("ChenYilong") } }

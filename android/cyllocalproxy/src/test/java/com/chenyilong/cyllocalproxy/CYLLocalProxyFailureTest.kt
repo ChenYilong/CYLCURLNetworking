@@ -136,7 +136,8 @@ class CYLLocalProxyFailureTest {
         val client = Socket(loopback, proxy.start()).also { closeables += it }
         client.soTimeout = 5_000
         client.getOutputStream().write(
-            "POST http://late.cyl.invalid:${origin.localPort}/pay HTTP/1.1\r\nContent-Length: 4\r\n\r\nbody".toByteArray(),
+            ("POST http://late.cyl.invalid:${origin.localPort}/pay HTTP/1.1\r\n" +
+                "Content-Length: 4\r\n\r\nbody").toByteArray(),
         )
         assertTrue(looking.await(5, TimeUnit.SECONDS))
 

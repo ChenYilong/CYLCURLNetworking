@@ -7,7 +7,7 @@
 # stall) on 18447 to 18453 (httpbin.py also takes 18446).
 # Usage: scripts/verify-harmonyos/run.sh [<hdc target>]   (needs DevEco Studio; DEVECO overrides its Contents folder)
 # Windows (Git Bash): the same file; DEVECO is the DevEco Studio folder (C:/Program Files/Huawei/DevEco Studio), python3 must be
-# a real Python (or PYTHON names one), and MSYS2_ARG_CONV_EXCL=/CN= keeps make-cert.sh's openssl subject. Needs an LF checkout.
+# a real Python (or PYTHON names one). Needs an LF checkout.
 # Env: PYTHON (python3), TMPDIR (/tmp; keep it short on Windows).
 # Env: CYL_HARMONY_SIGNING=<file with one signingConfigs entry named "default"> if the install demands a signature;
 #      CYL_SERVER_IP=<LAN IP of this computer> when the device cannot reach 127.0.0.1 through `hdc rport`;
