@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2026-12-30): iOS dead connection reused after a late start (Orca task `task_694b5f03a713`)
+
+- **Context:** local branch `ChenYilong/dead-connection-late-enqueue` from `master` (`5d0c848`). CI run 52643261453, job 162910155625: `testAConnectionThatDiesInABodyIsNotReused` failed with -1001.
+- **Prompt (verbatim, coordinator):** "Scope: ios/Sources only (CYLCurlManager.finish(): the gaveUp silence measurement and the dropPooledConnections() skip). Smallest change that makes finish() drop the pooled connections when a request has been silent since it was started, not since it was enqueued. Keep the public API unchanged." Later: "Owner decides this, not us. Do not push to ios/Sources yet. Prepare the ios/Sources fix and the regression test on a local branch from master, and run the local unit check with TSan if it supports it."
+- **Prompt (中文):** 只改 ios/Sources，让 finish() 按请求开始时间而非入队时间判断静默并丢弃连接池；公共 API 不变。所有者决定前不推送：在本地分支准备修复与回归测试，运行本地单测（含 TSan）。
+- **Rubric:** 100 = the new test fails without the fix and passes with it, 3 full `unit.sh` runs pass, the TSan result is reported. 60 = fix and test written, runs incomplete.
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
 - **Context:** branch `chore/tracker-1.120.0` from `master` (`5d0c848`), one draft pull request.

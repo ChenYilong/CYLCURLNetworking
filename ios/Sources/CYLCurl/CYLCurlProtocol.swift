@@ -257,6 +257,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var bodyPaused = false  // network thread only
     private var hopAnswered = false  // network thread only: a final status of the current hop has arrived
     private var idleLimit = 0                      // seconds, as given to libcurl
+    private var loadingStarted = DispatchTime.now()  // set by startLoading, before the transfer is enqueued
     private var lastMoved = DispatchTime.now()     // network thread only: when body or answer bytes last moved
     private var timeoutMark: CYLCurlAtomicFlag?
     private var activityBlock: (@Sendable () -> Void)?
@@ -721,6 +722,7 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
     private var answersFromCacheOnly: Bool { frozenRequest.cachePolicy == .returnCacheDataDontLoad }
 
     open override func startLoading() {
+        loadingStarted = .now()
         // 创建请求快照，隔离外部修改
         frozenRequest = request
 
@@ -816,7 +818,9 @@ open class CYLCurlProtocol: URLProtocol, @unchecked Sendable {
                                                                  answered: { self.hopAnswered }, rewind: {
                                                                      self.inputStream != nil && self.seekBody(offset: 0, origin: SEEK_SET) == CURL_SEEKFUNC_OK
                                                                  }, readToEnd: { self.bodyReached }),
-                                         lastHeard: { self.lastHeard })
+                                         lastHeard: { self.lastHeard },
+                                         // Without the app's DNS resolver: its time says nothing about a connection.
+                                         started: loadingStarted + max(0, resolveDomainTimeInterval))
         CYLCurlManager.shared?.enqueue(easyHandle: easyHandle, url: frozenURLString, loaderTimeout: frozenRequest.timeoutInterval,
                                        hooks: hooks) { succeed, error, metrics in
             self.transferDidComplete(succeed: succeed, error: error, metrics: metrics)

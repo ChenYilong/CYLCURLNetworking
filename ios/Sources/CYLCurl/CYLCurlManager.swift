@@ -143,6 +143,9 @@ struct CYLCurlTransferHooks {
     var body: CYLCurlUploadBody?
     /// When header or body bytes last arrived.
     var lastHeard: () -> DispatchTime = { DispatchTime(uptimeNanoseconds: 1) }
+    /// When the request began to load, without the time of the app's DNS resolver. The URL loading system's timer runs
+    /// from before that, so the wait before `enqueue` counts as silence too.
+    var started = DispatchTime.now()
 }
 
 private final class CYLCurlRequest {
@@ -161,6 +164,7 @@ private final class CYLCurlRequest {
     let body: CYLCurlUploadBody?
     /// When header or body bytes last arrived.
     let lastHeard: () -> DispatchTime
+    let started: DispatchTime
     let completion: CYLCurlManager.Completion
 
     init(easy: UnsafeMutableRawPointer, url: String, loaderTimeout: TimeInterval, hooks: CYLCurlTransferHooks,
@@ -170,6 +174,7 @@ private final class CYLCurlRequest {
         self.ownerTimedOut = hooks.ownerTimedOut
         self.body = hooks.body
         self.lastHeard = hooks.lastHeard
+        self.started = hooks.started
         // It goes into the log and the error, and libcurl never names a password there either.
         self.loaderTimeout = loaderTimeout
         self.url = url.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@", with: "$1", options: .regularExpression)
@@ -538,7 +543,7 @@ final class CYLCurlManager: @unchecked Sendable {
         // The URL loading system's timeout arrives as a cancel: that long without a byte from the server counts as one, before
         // the response and in the middle of its body.
         let gaveUp = code == CURLE_ABORTED_BY_CALLBACK && request.map {
-            let since = max($0.lastHeard().uptimeNanoseconds, $0.enqueued.uptimeNanoseconds)
+            let since = max($0.lastHeard().uptimeNanoseconds, $0.started.uptimeNanoseconds)
             return $0.loaderTimeout > 0 && Double(DispatchTime.now().uptimeNanoseconds - since) / 1e9 >= $0.loaderTimeout - 0.5
         } == true
         // Only a transfer that had a connection says anything about the pool: a connect or lookup that timed out does not.

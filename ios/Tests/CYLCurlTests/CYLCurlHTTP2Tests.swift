@@ -233,6 +233,24 @@ final class CYLCurlHTTP2Tests: XCTestCase {
         try checkDeadConnection { $0.timeoutInterval = 3 }
     }
 
+    /// The loader's timer runs from before the request reaches libcurl: a late start (a slow machine, here a slow log
+    /// handler) must not make its timeout look like the app's own cancel, which leaves the connection in the pool.
+    func testADeadConnectionIsNotReusedWhenTheRequestStartedLate() throws {
+        let level = CYLCurlLogger.currentLogLevel(), handler = CYLCurlLogger.currentLogHandler()
+        defer {
+            CYLCurlLogger.setLogHandler(handler)
+            CYLCurlLogger.setLogLevel(level)
+        }
+        CYLCurlLogger.setLogLevel(.info)
+        CYLCurlLogger.setLogHandler { _, _, message in
+            if message.hasPrefix("Starting request"), message.contains("late=1") { Thread.sleep(forTimeInterval: 1) }
+        }
+        try checkDeadConnection {
+            $0.url = URL(string: $0.url!.absoluteString + "?late=1")
+            $0.timeoutInterval = 3
+        }
+    }
+
     private func checkDeadConnection(_ limit: (NSMutableURLRequest) -> Void) throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         let proxy = StallingProxy(to: 19448)
