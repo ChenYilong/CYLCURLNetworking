@@ -1,5 +1,9 @@
 # Task log
 
+## DONE (2026-12-30): split the three files that failed SwiftLint on PR 50 (Orca task `task_eeb725c177fb`) / 拆分 PR 50 中超过 SwiftLint 长度限制的三个文件
+
+- `CYLCurlProtocol.swift`, `CYLCurlManager.swift` and `CYLCurlHTTP2Tests.swift` split into extensions; baseline entries re-keyed to the new paths, none added (689 → 672). Proof: `scripts/lint/swiftlint.sh` 0 violations; `unit.sh` 195 run, 194 passed, 1 skipped, 0 failed (iOS 27.2 simulator). / 三个文件按扩展拆分；baseline 条目只改路径，未新增。
+
 ## TODO (2026-12-30): iOS dead connection reused after a late start (Orca task `task_694b5f03a713`)
 
 - **Context:** local branch `ChenYilong/dead-connection-late-enqueue` from `master` (`5d0c848`). CI run 52643261453, job 162910155625: `testAConnectionThatDiesInABodyIsNotReused` failed with -1001.
