@@ -1,4 +1,5 @@
-// libcurl engine only. Needs the servers of scripts/verify-ios/pin_servers.py, which unit.sh starts (env CYL_TEST_TLS_DIR).
+// libcurl engine only. Needs the servers of scripts/verify-ios/pin_servers.py, which unit.sh starts
+// (env CYL_TEST_TLS_DIR).
 // No dnsResolver: with one, an engine may hand each redirect to URLSession, and libcurl's own redirects stay untested.
 #if libcurl && !Cronet
 import XCTest
@@ -66,8 +67,8 @@ final class CYLCurlPinRedirectTests: XCTestCase {
         XCTAssertEqual(status("https://localhost:19443/to/localhost:19447", pinned), 200)
     }
 
-    /// An `https://` proxy has its own key: the pin is for the server behind it. The proxy's certificate is from a second
-    /// test root, which unit.sh adds to the simulator's keychain (there is no setting for a proxy CA).
+    /// An `https://` proxy has its own key: the pin is for the server behind it. The proxy's certificate is from a
+    /// second test root, which unit.sh adds to the simulator's keychain (there is no setting for a proxy CA).
     func testPinIsForTheServerNotForAnHTTPSProxy() throws {
         let pinned = try client(pinned: true)
         pinned.proxyServer = "https://localhost:19449"
@@ -90,7 +91,8 @@ final class CYLCurlPinRedirectTests: XCTestCase {
         let wrong = try client(pinned: false)
         wrong.proxyServer = "https://localhost:19449"
         wrong.publicKeyPinningKeyPath = ProcessInfo.processInfo.environment["CYL_TEST_TLS_DIR"]! + "/wrong.pub"
-        XCTAssertTrue(throughProxy(wrong) { XCTAssertEqual($0, NSURLErrorServerCertificateUntrusted) }, "the proxy was not used")
+        XCTAssertTrue(throughProxy(wrong) { XCTAssertEqual($0, NSURLErrorServerCertificateUntrusted) },
+                      "the proxy was not used")
     }
 }
 #endif

@@ -31,13 +31,17 @@ final class CYLCurlRequestURLTests: XCTestCase {
             HTTPCookie(properties: [.name: $0.0, .value: "1", .domain: $0.1, .path: "/"])!
         }
         cookies.forEach { storage.setCookie($0) }
-        defer { storage.cookies?.filter { ["cylip", "cylname", "cylhost"].contains($0.name) }.forEach { storage.deleteCookie($0) } }
+        defer {
+            let added = storage.cookies?.filter { ["cylip", "cylname", "cylhost"].contains($0.name) }
+            added?.forEach { storage.deleteCookie($0) }
+        }
         let target = "http://127.0.0.1:\(port + 1)/host-cookie"
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/location?code=302&to=\(target)")!)
         request.httpMethod = method
         request.setValue("named.cyl.test:\(port)", forHTTPHeaderField: "Host")
         let answer = load(request)
-        let body = try XCTUnwrap(answer.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] },
+        let json = answer.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        let body = try XCTUnwrap(json,
                                  "no answer: \(String(describing: answer.error))")
         XCTAssertEqual(body["host"], "127.0.0.1:\(port + 1)")
         XCTAssertEqual(body["cookie"], "cylip=1")
@@ -55,8 +59,8 @@ final class CYLCurlRequestURLTests: XCTestCase {
         try redirectToAnotherPort(method: "PATCH")
     }
 
-    /// Only the scheme differs (same host and port): the protocol drops the caller's Host header. The app's delegate sees
-    /// the request the protocol made and refuses it, so no https server is needed.
+    /// Only the scheme differs (same host and port): the protocol drops the caller's Host header. The app's delegate
+    /// sees the request the protocol made and refuses it, so no https server is needed.
     func testHostHeaderStaysBehindWhenOnlyTheSchemeChanges() throws {
         try XCTSkipIf(Fixtures.isLive || Fixtures.httpbin.host != "localhost", "needs the local server")
         let port = Fixtures.httpbin.port ?? 8080
@@ -64,7 +68,8 @@ final class CYLCurlRequestURLTests: XCTestCase {
             final class Refuse: NSObject, URLSessionTaskDelegate {
                 nonisolated(unsafe) var proposed: URLRequest?
                 func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
-                                newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+                                newRequest request: URLRequest,
+                                completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
                     proposed = request
                     completionHandler(nil)
                 }
@@ -74,7 +79,8 @@ final class CYLCurlRequestURLTests: XCTestCase {
             configuration.enableBuiltInRedirection = false
             let session = URLSessionConfiguration.ephemeral
             CYLCurlProtocol.install(into: session, with: configuration)
-            var request = URLRequest(url: URL(string: "http://localhost:\(port)/location?code=302&to=\(scheme)://localhost:\(port)/x")!)
+            let target = "\(scheme)://localhost:\(port)/x"
+            var request = URLRequest(url: URL(string: "http://localhost:\(port)/location?code=302&to=\(target)")!)
             request.setValue("named.cyl.test", forHTTPHeaderField: "Host")
             let delegate = Refuse()
             let done = expectation(description: scheme)
@@ -101,7 +107,8 @@ final class CYLCurlRequestURLTests: XCTestCase {
     /// The name and password of a refused URL stay out of the error (and of the log line that names the same text).
     func testARefusedURLIsNamedWithoutItsPassword() {
         let answer = load(URLRequest(url: URL(string: "http://user:secret@127.0.0.1:99999/x")!))
-        XCTAssertEqual(answer.error?.userInfo[NSURLErrorFailingURLStringErrorKey] as? String, "http://127.0.0.1:99999/x",
+        let named = answer.error?.userInfo[NSURLErrorFailingURLStringErrorKey] as? String
+        XCTAssertEqual(named, "http://127.0.0.1:99999/x",
                        String(describing: answer.error))
     }
 
@@ -112,7 +119,8 @@ final class CYLCurlRequestURLTests: XCTestCase {
         cylcurl_easy_setopt_string(easy, CURLOPT_URL, url)
         let done = expectation(description: "completion")
         nonisolated(unsafe) var named: String?
-        try XCTUnwrap(CYLCurlManager.shared).enqueue(easyHandle: easy, url: url, hooks: CYLCurlTransferHooks(isCancelled: { false })) { _, _, metrics in
+        let hooks = CYLCurlTransferHooks(isCancelled: { false })
+        try XCTUnwrap(CYLCurlManager.shared).enqueue(easyHandle: easy, url: url, hooks: hooks) { _, _, metrics in
             named = metrics?.effectiveURL
             done.fulfill()
         }

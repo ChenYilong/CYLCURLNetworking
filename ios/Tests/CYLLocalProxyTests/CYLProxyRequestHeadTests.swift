@@ -2,30 +2,30 @@ import XCTest
 @testable import CYLLocalProxy
 
 final class CYLProxyRequestHeadTests: XCTestCase {
-    private func parse(_ s: String) -> CYLProxyRequestHead? { CYLProxyRequestHead(head: Array(s.utf8)) }
+    private func parse(_ text: String) -> CYLProxyRequestHead? { CYLProxyRequestHead(head: Array(text.utf8)) }
 
     func testConnect() throws {
-        let r = try XCTUnwrap(parse("CONNECT api.example.com:443 HTTP/1.1\r\nHost: api.example.com:443\r\n\r\n"))
-        XCTAssertTrue(r.isConnect)
-        XCTAssertEqual(r.host, "api.example.com")
-        XCTAssertEqual(r.port, 443)
+        let request = try XCTUnwrap(parse("CONNECT api.example.com:443 HTTP/1.1\r\nHost: api.example.com:443\r\n\r\n"))
+        XCTAssertTrue(request.isConnect)
+        XCTAssertEqual(request.host, "api.example.com")
+        XCTAssertEqual(request.port, 443)
     }
 
     func testConnectIPv6() throws {
-        let r = try XCTUnwrap(parse("CONNECT [2001:db8::1]:8443 HTTP/1.1\r\n\r\n"))
-        XCTAssertEqual(r.host, "2001:db8::1")
-        XCTAssertEqual(r.port, 8443)
+        let request = try XCTUnwrap(parse("CONNECT [2001:db8::1]:8443 HTTP/1.1\r\n\r\n"))
+        XCTAssertEqual(request.host, "2001:db8::1")
+        XCTAssertEqual(request.port, 8443)
     }
 
     func testAbsoluteForm() throws {
-        let r = try XCTUnwrap(parse("GET http://Example.com:8080/a?c=1 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
-        XCTAssertFalse(r.isConnect)
-        XCTAssertEqual(r.host, "Example.com")
-        XCTAssertEqual(r.port, 8080)
-        XCTAssertEqual(r.path.split(separator: "/", omittingEmptySubsequences: false), ["", "a?c=1"])
-        let q = try XCTUnwrap(parse("GET http://example.com?x HTTP/1.1\r\n\r\n"))
-        XCTAssertEqual(q.port, 80)
-        XCTAssertEqual(q.path, "/?x")
+        let request = try XCTUnwrap(parse("GET http://Example.com:8080/a?c=1 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        XCTAssertFalse(request.isConnect)
+        XCTAssertEqual(request.host, "Example.com")
+        XCTAssertEqual(request.port, 8080)
+        XCTAssertEqual(request.path.split(separator: "/", omittingEmptySubsequences: false), ["", "a?c=1"])
+        let query = try XCTUnwrap(parse("GET http://example.com?x HTTP/1.1\r\n\r\n"))
+        XCTAssertEqual(query.port, 80)
+        XCTAssertEqual(query.path, "/?x")
     }
 
     func testRejects() {
@@ -46,8 +46,9 @@ final class CYLProxyRequestHeadTests: XCTestCase {
     func testOriginFormDropsHopByHopHeaders() throws {
         let head = "POST http://example.com/x HTTP/1.1\r\nHost: example.com\r\nProxy-Connection: keep-alive\r\n" +
             "Connection: keep-alive\r\nContent-Length: 3\r\n\r\n"
-        let r = try XCTUnwrap(parse(head))
-        let out = String(decoding: r.originFormHead(from: Array(head.utf8)), as: UTF8.self)
+        let request = try XCTUnwrap(parse(head))
+        let rewritten = request.originFormHead(from: Array(head.utf8))
+        let out = try XCTUnwrap(String(bytes: rewritten, encoding: .utf8))
         XCTAssertEqual(out, "POST /x HTTP/1.1\r\nHost: example.com\r\nContent-Length: 3\r\nConnection: close\r\n\r\n")
     }
 
