@@ -390,7 +390,7 @@ jobs:
 
   # Builds the Flutter example (the only committed Android example), launches it on an emulator and uploads the screenshot.
   # A run without a screenshot fails.
-  example-screenshot-android:
+  android-screenshots:
     needs: screenshot-changes
     if: needs.screenshot-changes.outputs.needed == 'true'
     runs-on: ubuntu-latest
@@ -441,7 +441,7 @@ jobs:
   # every platform is listed in `needs` and uploads an `example-screenshot-<platform>-<example>` artifact.
   # A fork's token is read-only, so its run only links the artifacts.
   example-screenshots:
-    needs: [screenshot-changes, example-screenshot-android]
+    needs: [screenshot-changes, android-screenshots]
     # Not on a cancelled run: its finished screenshots would replace the folder with a partial set.
     if: ${{ !cancelled() && needs.screenshot-changes.outputs.needed == 'true' }}
     runs-on: ubuntu-latest
