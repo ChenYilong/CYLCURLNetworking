@@ -5,7 +5,7 @@
 - **Context:** branch `chore/leftover-todo-tracker-1.120.0` from `master` (`053c0c6`), one draft pull request.
 - **Prompt (summary) / 摘要:** open one draft tracker pull request (title `chore`, `1.120.0`) for the points still open after pull requests 38 and 45, verified against `master`; do the points that need no device, owner decision, Windows, upstream release or runner, one commit each, and tick a box only after its commit is pushed; merge nothing; push nothing under `ios/Sources` (TODO-37). / 为 PR 38 与 45 之后仍未完成的项开一个草稿清单 PR（标题 `chore`、`1.120.0`），逐项对照 `master`；完成不需要真机、所有者决定、Windows、上游发布或 runner 的项，每项一个提交，推送后才打勾；不合并；不推送 `ios/Sources` 下的改动（TODO-37）。
 - **Rubric:** 100 = every open point is in the pull request with its state; each ticked point has a pushed commit and a check that was seen to pass. 60 = the list is complete, a startable point is left without a reason.
-- **Status / 状态:** in progress; the list is the body of the pull request. / 进行中；清单在 PR 正文中。
+- **Status / 状态:** pull request 53. TODO-26 done (9bbaf1d): `lint/clang-analyze.sh` passes on the three `.m` files and fails on a planted defect in each; the CI step has not run (draft). The other 24 points wait for a device, the owner, upstream, a runner, a Linux host or TODO-37. / PR 53。TODO-26 已完成（CI 步骤因草稿状态未运行）；其余 24 项受阻。
 
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
