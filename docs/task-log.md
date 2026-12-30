@@ -5,6 +5,7 @@
 - **Context:** branch `ChenYilong/ios-screenshots`, stacked on `ci/android-pr-screenshots` (pull request 48).
 - **Prompt (summary of the dispatch) / 摘要:** learn how CYLTableViewPlaceHolder appends screenshots to a pull request as comments and add the same here, a git bot and a GitHub action; later: add only the iOS job `ios-screenshots` on the Windows branch and reuse its publish script. / 学习 CYLTableViewPlaceHolder 如何把截图作为评论追加到 PR 并在本仓库加入同样的机器人与 action；后续：在 Windows 分支上只加 iOS 任务，复用其发布脚本。
 - **Rubric:** 100 = the iOS screenshot is seen on GitHub next to the Android one; 60 = the capture works locally but the run on GitHub is not seen.
+- **Publish (task `task_ae8bbc64537d`) / 发布:** owner-confirmed: a second publish step in `example-screenshots` runs the same script with `CYL_PLATFORM=ios`, to `ChenYilong/ChenYilong`. / 经所有者确认：`example-screenshots` 中增加一步，用 `CYL_PLATFORM=ios` 运行同一脚本，发布到 `ChenYilong/ChenYilong`。
 - **Status / 状态:** TODO.
 
 ## TODO (2026-12-30): Android example screenshots committed to pull requests (Orca task `task_19cf6e784801`)
@@ -14,6 +15,8 @@
 - **Rubric:** 100 = capture and publish jobs, both scripts, the documents, local tests with output, a draft pull request, and one real CI run that posted the comment. 60 = written and not tested.
 - **Done so far / 已完成:** [pull request 48](https://github.com/ChenYilong/CYLCURLNetworking/pull/48) (draft). Windows: shellcheck clean; publish script 9 of 9 against a local bare repository; the capture script on an API 34 x86_64 emulator shows `HTTP 200`. / 草稿 PR 48；本机 shellcheck 通过，发布脚本 9/9，API 34 模拟器截图成功。
 - **Publish rules (task `task_87ff0cd3db6c`) / 发布规则:** path `pr-<n>/<name>.png`, replaced by each publish, URLs pinned to the pushed `ci-screenshots` commit (task `task_c4dba88879ae`), every image URL checked before the comment, the comment looked up among `github-actions[bot]` only; 16 of 16 local cases pass. / 目录按 PR 替换、链接固定到推送的提交、发评论前校验图片链接、只查找 bot 的评论；本机 15/15 通过。
+- **Push token (task `task_72713e86fb37`) / 推送令牌:** owner's request: the screenshots are pushed with `SWIFT_MIRROR_TOKEN`, the comment stays with `github.token`; a refused push fails the job except without secrets. / 按所有者要求用 `SWIFT_MIRROR_TOKEN` 推送截图，评论仍用 `github.token`；无密钥的运行除外，推送被拒则任务失败。
+- **Screenshot repository / 截图仓库:** owner decision: branch `ci-screenshots` of `ChenYilong/ChenYilong`, folder `CYLCURLNetworking/pr-<n>/<platform>/`, one comment with a section per platform. / 所有者决定：截图放在 `ChenYilong/ChenYilong` 的 `ci-screenshots` 分支，按平台分目录，一条评论分平台小节。
 - **Left / 未完成:** the real CI run, the push to `ci-screenshots` and the comment (needs the pull request to leave draft: the owner). / 真实 CI 运行、推送与评论尚未发生（需所有者将 PR 转为 ready）。
 - **Status / 状态:** TODO.
 
