@@ -61,7 +61,7 @@ The last three jobs of `ci.yml` show the Android example in the pull request wit
 | `example-screenshots` | Runs `scripts/ci-publish-screenshots.sh`; the only job with `contents: write` and `pull-requests: write`, with the built-in `GITHUB_TOKEN` |
 
 - **When:** `needed` is true when the change touches `packages/flutter/cyl_cronet/example/`, `CYLCURLNetworkingDemo/`, `scripts/ci-publish-screenshots.sh` or a `scripts/ci-screenshot-*.sh`, and on every `workflow_dispatch`. Other runs skip the other two jobs and post no comment. A draft pull request runs nothing.
-- **Where:** the PNGs are committed by `github-actions[bot]` to the `ci-screenshots` branch, in `<head commit>/pr-<number>/<name>.png` (without a pull request: the branch name in place of `pr-<number>`). A run replaces only the folder of its own head commit; folders of earlier commits stay. The image URLs are pinned to the commit of `ci-screenshots`.
+- **Where:** the PNGs are committed by `github-actions[bot]` to the `ci-screenshots` branch, in `pr-<number>/<name>.png` (without a pull request: a folder named after the branch). Each run replaces that folder. The image URLs are pinned to the commit of `ci-screenshots` the run pushed.
 - **URL check:** each image URL must have that form and load (HTTP success, with retries) before anything is written; otherwise the job fails and no comment is posted. File names may hold `A-Z a-z 0-9 . _ -` only.
 - **Comment:** one per pull request, found among the comments of `github-actions[bot]` by the marker `<!-- cyl-example-screenshots -->` and updated in place; a push to `master` posts none. The job summary shows the same text.
 - **Fork pull requests:** the token is read-only, so nothing is pushed or commented; the job summary names the artifacts.
