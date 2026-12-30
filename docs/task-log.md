@@ -1,5 +1,12 @@
 # Task log
 
+## TODO (2026-12-30): Android example screenshots committed to pull requests (Orca task `task_19cf6e784801`)
+
+- **Context:** branch `ci/android-pr-screenshots` from `chore/tracker-1.120.0` (pull request 45), one draft pull request.
+- **Prompt (summary) / 摘要:** learn from CYLTableViewPlaceHolder how screenshots are appended to a pull request as a comment, then add a git bot and a GitHub Action here, so that a pull request which needs screenshots gets them committed and commented; Android only. / 学习 CYLTableViewPlaceHolder 把截图以评论形式追加到 PR 的做法，在本仓库添加 git bot 和 GitHub Action：需要截图的 PR 自动提交截图并评论；本任务只做 Android。
+- **Rubric:** 100 = capture and publish jobs, both scripts, the documents, local tests with output, a draft pull request, and one real CI run that posted the comment. 60 = written and not tested.
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
 - **Context:** branch `chore/tracker-1.120.0` from `master` (`5d0c848`), one draft pull request.

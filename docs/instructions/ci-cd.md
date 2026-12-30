@@ -1,6 +1,6 @@
 # CI and CD (tag: `ci-cd`)
 
-**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. `publish-registries.yml` publishes a release; `ci.yml` runs on every pull request that is not a draft (every job is skipped for a draft; marking it ready for review starts the run; its `ios`, `android` and `packages` jobs also run SwiftLint, detekt and ESLint, `scripts/lint/`), and on a push to `master` only the `packages` and `android` jobs (`android` writes the Gradle cache, see below). Linux: shellcheck and compile of `scripts/`, the version-floor script, the one-version check (`bump.py --check`), HarmonyOS `verify-harmonyos/host-check.sh`, the Android unit tests (`:cylnetworking`, `:cyllocalproxy` with its release build and lint, and `:cylnetworking-curl` through `verify-android/curl-host.sh`), and `verify-android/run.sh` on an x86_64 and an x86 emulator (KVM). macOS: `verify-ios/link.sh` (device and x86_64 simulator link), `verify-bridges/pin.sh`, then `verify-ios/unit.sh` and `verify-ios/run.sh` on a simulator of the runner's newest iOS runtime, against local servers only. HarmonyOS compile and device tests stay local: DevEco Studio is a manual download and its emulator needs a desktop session. SonarCloud analyzes pull requests. Which tool lints which language, and what nothing lints: [Lint.md](../Lint.md).
+**Read this file in full before any CI or CD operation** (a local CI dry run, waiting for checks, a release, a mirror sync). English only. `publish-registries.yml` publishes a release; `ci.yml` runs on every pull request that is not a draft (every job is skipped for a draft; marking it ready for review starts the run; its `ios`, `android` and `packages` jobs also run SwiftLint, detekt and ESLint, `scripts/lint/`), and on a push to `master` the `packages` and `android` jobs (`android` writes the Gradle cache, see below) and, for an example change, the screenshot jobs ([Example screenshots](#example-screenshots)). Linux: shellcheck and compile of `scripts/`, the version-floor script, the one-version check (`bump.py --check`), HarmonyOS `verify-harmonyos/host-check.sh`, the Android unit tests (`:cylnetworking`, `:cyllocalproxy` with its release build and lint, and `:cylnetworking-curl` through `verify-android/curl-host.sh`), and `verify-android/run.sh` on an x86_64 and an x86 emulator (KVM). macOS: `verify-ios/link.sh` (device and x86_64 simulator link), `verify-bridges/pin.sh`, then `verify-ios/unit.sh` and `verify-ios/run.sh` on a simulator of the runner's newest iOS runtime, against local servers only. HarmonyOS compile and device tests stay local: DevEco Studio is a manual download and its emulator needs a desktop session. SonarCloud analyzes pull requests. Which tool lints which language, and what nothing lints: [Lint.md](../Lint.md).
 
 When a task needs build or test results, use these in order:
 
@@ -49,3 +49,19 @@ When a task needs build or test results, use these in order:
   - iOS (source mirror): every `scripts/sync-spm-mirror.sh` run refuses a source where the three differ, and a mirror
     tag needs the same release tag on the copied commit.
 - Merging, tags, releases and publishing stay with the owner.
+
+## Example screenshots
+
+The last three jobs of `ci.yml` show the Android example in the pull request without a download. None of them is a required check.
+
+| Job | What it does |
+|:---|:---|
+| `screenshot-changes` | Sets the output `needed` |
+| `example-screenshot-android` | Builds the Flutter example (`packages/flutter/cyl_cronet/example`; React Native has no committed example), launches it on an API 34 x86_64 emulator with `scripts/ci-screenshot-android.sh` and uploads `example-screenshot-android-flutter`. Without a screenshot the job fails |
+| `example-screenshots` | Runs `scripts/ci-publish-screenshots.sh`; the only job with `contents: write` and `pull-requests: write`, with the built-in `GITHUB_TOKEN` |
+
+- **When:** `needed` is true when the change touches `packages/flutter/cyl_cronet/example/`, `CYLCURLNetworkingDemo/`, `scripts/ci-publish-screenshots.sh` or a `scripts/ci-screenshot-*.sh`, and on every `workflow_dispatch`. Other runs skip the other two jobs and post no comment. A draft pull request runs nothing.
+- **Where:** the PNGs are committed by `github-actions[bot]` to the `ci-screenshots` branch, in `pr-<number>/` (without a pull request: a folder named after the branch). Each run replaces that folder.
+- **Comment:** one per pull request, found by the marker `<!-- cyl-example-screenshots -->` and updated in place; a push to `master` posts none. The job summary shows the same text.
+- **Fork pull requests:** the token is read-only, so nothing is pushed or commented; the job summary names the artifacts.
+- **Adding a platform (iOS):** a capture job with the same `needs` and `if` as `example-screenshot-android`, an artifact `example-screenshot-ios-<example>` holding `ios-<example>.png` (file names must differ between platforms), its name added to the `needs` of `example-screenshots`, and its paths added to `screenshot-changes` if they are not covered. Keep one publish job: it replaces the whole folder.
