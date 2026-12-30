@@ -1,5 +1,9 @@
 # Task log
 
+## TODO (2026-12-30): move the iOS CI job off the stuck `macos-26-intel` queue (Orca task `task_ebeb390a6caf`)
+
+- Branch `ChenYilong/ios-runner-label`, [pull request 51](https://github.com/ChenYilong/CYLCURLNetworking/pull/51). Prompt (verbatim) / 原文: "Switch iOS jobs to another macOS label via PR." / 通过 PR 把 iOS 任务换到另一个 macOS 标签。 Rubric: 100 = the `ios` check gets a runner and passes on `macos-26`; 60 = label changed, check still queued. Status / 状态: TODO.
+
 ## DONE (2026-12-30): split the three files that failed SwiftLint on PR 50 (Orca task `task_eeb725c177fb`) / 拆分 PR 50 中超过 SwiftLint 长度限制的三个文件
 
 - `CYLCurlProtocol.swift`, `CYLCurlManager.swift` and `CYLCurlHTTP2Tests.swift` split into extensions; baseline entries re-keyed to the new paths, none added (689 → 672). Proof: `scripts/lint/swiftlint.sh` 0 violations; `unit.sh` 195 run, 194 passed, 1 skipped, 0 failed (iOS 27.2 simulator). / 三个文件按扩展拆分；baseline 条目只改路径，未新增。

@@ -329,10 +329,10 @@ jobs:
   ios:
     needs: merge-conflict
     if: github.event_name != 'push' && !github.event.pull_request.draft
-    # macos-26-intel, not macos-latest: GitHub had no free arm64 Mac for this repository on 2026-12-24 (the job was cancelled
-    # three times without a step). The tests here run the x86_64 simulator slice; the arm64 slice is tested on the maintainer's
-    # Mac. macos-latest can come back when arm64 Macs are available again.
-    runs-on: macos-26-intel
+    # macos-26: the default of the reference label expression (`vars.MACOS_RUNNER || 'macos-26'`, ChenYilong/CYLTableViewPlaceHolder),
+    # not macos-26-intel, whose runs waited over an hour with no runner. It is Apple silicon, so the tests here run the arm64
+    # simulator slice; the x86_64 slice is only link-checked (verify-ios/link.sh).
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -453,7 +453,7 @@ jobs:
   ios-screenshots:
     needs: screenshot-changes
     if: needs.screenshot-changes.outputs.needed == 'true'
-    runs-on: macos-26-intel # as the `ios` job
+    runs-on: macos-26 # as the `ios` job
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
