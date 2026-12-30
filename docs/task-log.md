@@ -1,5 +1,12 @@
 # Task log
 
+## TODO (2026-12-30): screenshots of the demo app as a pull request comment (Orca task `task_4dfab7042d3f`)
+
+- **Context:** branch `ChenYilong/ci-screenshots` from `master` (`5d0c848`), one pull request.
+- **Prompt (summary of the dispatch) / 摘要:** learn how CYLTableViewPlaceHolder appends screenshots to a pull request as comments, then add the same to CYLCURLNetworking: a git bot and a GitHub action, so that a pull request that needs screenshots gets them committed and posted as a comment. / 学习 CYLTableViewPlaceHolder 如何把截图作为评论追加到 PR，并在本仓库加入同样的机器人与 action：需要截图的 PR 自动提交截图并发评论。
+- **Rubric:** 100 = a pull request that changes the demo gets the committed screenshot and one updated comment on GitHub, with valid image URLs; 60 = the parts pass locally but the run on GitHub is not seen.
+- **Status / 状态:** TODO.
+
 ## TODO (2026-12-27): one tracker for what is left after pull requests 34, 35 and 36 (Orca task `task_28f795b4f402`)
 
 - **Context:** branch `ChenYilong/open-items-after-36` from `master` (`2075ab3`), one draft pull request.

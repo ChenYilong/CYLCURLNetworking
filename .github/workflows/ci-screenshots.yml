@@ -1,0 +1,80 @@
+# Screenshot of the iOS demo app, posted on a pull request that changes it: committed to the `ci-screenshots` branch and
+# shown in one comment of github-actions[bot] that is updated in place (docs/instructions/ci-cd.md). Not a required
+# check. Not run for drafts or forks (a fork's token cannot push or comment).
+# TODO(Windows side): add the job `android-screenshots` (CYLCURLNetworking has no committed Android demo; example.md lists
+# the Flutter example `packages/flutter/cyl_cronet/example/` and the React Native app that a script makes), and the
+# Flutter example on iOS. A new platform adds its paths below, a job with a read-only token that uploads a
+# `screenshot-<platform>` artifact of <example>.png files (names unique across platforms), and that job to the `needs`
+# of `publish`, which keeps one comment for all platforms (when a platform job can be skipped, `publish` needs an `if`).
+name: CI screenshots
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'CYLCURLNetworkingDemo/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs the pull request's code, so it has a read-only token.
+  ios-screenshots:
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: macos-26-intel # as the `ios` job of ci.yml
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: A simulator of the newest iOS runtime
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -I -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = {r: re.search(r"iOS-(\d+)-(\d+)$", r) for r in runtimes}
+          ios = {r: [int(n) for n in m.groups()] for r, m in ios.items() if m and any(d["name"].startswith("iPhone") for d in runtimes[r])}
+          newest = max(ios, key=ios.get)
+          print(next(d["udid"] for d in runtimes[newest] if d["name"].startswith("iPhone")))
+          ')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+      - name: Build the demo against this package, send its request and take the screenshot (verify-ios/run.sh)
+        env:
+          CYL_DEMO_ONLY: '1'
+          CYL_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+        run: scripts/verify-ios/run.sh "$UDID"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-ios
+          path: ${{ runner.temp }}/screenshots/*.png
+          if-no-files-found: error
+
+  publish:
+    name: Publish screenshots
+    needs: ios-screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the ci-screenshots branch
+      pull-requests: write # the comment
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: screenshot-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/screenshots
+      - name: Commit the screenshots and write the comment (ci-publish-screenshots.sh)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci-publish-screenshots.sh "$RUNNER_TEMP/screenshots"

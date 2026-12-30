@@ -32,6 +32,7 @@ When a task needs build or test results, use these in order:
   3. If `simslim` cannot be installed, say why and fall back to `xcrun simctl` on your own simulator.
 - Query pull request and check status through the GitHub MCP, not unauthenticated `curl`. An answer without the expected
   field is UNKNOWN, never "green".
+- **PR screenshots (`ci-screenshots.yml`).** A pull request that is not a draft, not from a fork, and changes `CYLCURLNetworkingDemo/` gets the demo's screenshot (iOS, built against the pull request's package, `verify-ios/run.sh` with `CYL_DEMO_ONLY=1`) committed to the `ci-screenshots` branch and shown in one comment of `github-actions[bot]`, updated on later pushes. No new secret. Not a required check. Android and the other examples are not covered yet.
 - Never add a skip marker to a commit message.
 - **Release version floor.** A release version must be greater than or equal to `s.version` in
   `CYLTabBarController.podspec` on the `master` branch of `ChenYilong/CYLTabBarController` (line 3 today; for example
