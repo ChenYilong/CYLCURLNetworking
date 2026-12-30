@@ -27,7 +27,8 @@ class CronetVerifyTest {
     @Test
     fun ipDirect() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        CYLCronet.start(context, CYLCronetOptions(hostMappings = mapOf("api.cyl.test" to host, "wrong.cyl.test" to host)))
+        CYLCronet.start(context, CYLCronetOptions(hostMappings =
+            mapOf("api.cyl.test" to host, "wrong.cyl.test" to host)))
 
         assertEquals("mapping at start", "A:0", text("$base/close"))
         assertEquals("POST body", "A:2", text("$base/close", "POST", "hi".toByteArray()))

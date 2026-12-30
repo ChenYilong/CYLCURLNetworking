@@ -101,10 +101,10 @@ class CYLLocalProxy {
         serverSocket?.takeIf { !it.isClosed }?.let { return it.localPort }
         val loopback = InetAddress.getByName("127.0.0.1")
         val socket = try {
-            ServerSocket(preferredPort, 128, loopback)
+            ServerSocket(preferredPort, ACCEPT_BACKLOG, loopback)
         } catch (e: IOException) {
             if (preferredPort == 0) throw e
-            ServerSocket(0, 128, loopback)
+            ServerSocket(0, ACCEPT_BACKLOG, loopback)
         }
         val pool = newThreadPool { r ->
             Thread(r, "CYLLocalProxy-${threadCount.incrementAndGet()}").apply { isDaemon = true }
@@ -290,7 +290,7 @@ class CYLLocalProxy {
         /** Whether a silent direction should give up: the other one ended at least the idle timeout ago. */
         fun expired(): Boolean {
             val since = halfClosedAt ?: return false
-            return System.nanoTime() - since >= idleTimeoutMillis * 1_000_000L
+            return System.nanoTime() - since >= idleTimeoutMillis * NANOS_PER_MILLI
         }
     }
 
@@ -300,7 +300,7 @@ class CYLLocalProxy {
      */
     internal fun pump(from: InputStream, to: OutputStream, toSocket: Socket, fromSocket: Socket, relay: Relay) {
         try {
-            val buffer = ByteArray(16 * 1024)
+            val buffer = ByteArray(RELAY_BUFFER_BYTES)
             while (true) {
                 val n = try {
                     from.read(buffer)
@@ -410,6 +410,12 @@ class CYLLocalProxy {
 
     internal companion object {
         private const val MAX_HEAD = 64 * 1024
+        private const val HEAD_READ_BYTES = 4 * 1024
+        private const val RELAY_BUFFER_BYTES = 16 * 1024
+        private const val ACCEPT_BACKLOG = 128
+        private const val MAX_PORT = 65_535
+        private const val NANOS_PER_MILLI = 1_000_000L
+        private const val HTTP_PREFIX = "http://"
         private const val ACCEPT_RETRY_MILLIS = 100L
         private const val ACCEPT_END_MILLIS = 1_000L
         private val CRLFCRLF = byteArrayOf(13, 10, 13, 10)
@@ -417,7 +423,7 @@ class CYLLocalProxy {
         /** Reads up to and including the blank line. Returns the head and any bytes read past it, or null on EOF. */
         fun readHead(input: InputStream): Pair<ByteArray, ByteArray>? {
             val out = ByteArrayOutputStream()
-            val buffer = ByteArray(4096)
+            val buffer = ByteArray(HEAD_READ_BYTES)
             while (out.size() < MAX_HEAD) {
                 val n = input.read(buffer)
                 if (n < 0) return null
@@ -440,17 +446,17 @@ class CYLLocalProxy {
             val (method, target, version) = parts
             if (method.equals("CONNECT", ignoreCase = true)) {
                 val (host, port) = splitHostPort(target, defaultPort = -1) ?: return null
-                if (port !in 1..65535) return null
+                if (port !in 1..MAX_PORT) return null
                 return Request(true, "CONNECT", host, port, "", version)
             }
-            if (!target.regionMatches(0, "http://", 0, 7, ignoreCase = true)) return null
-            val rest = target.substring(7)
+            if (!target.regionMatches(0, HTTP_PREFIX, 0, HTTP_PREFIX.length, ignoreCase = true)) return null
+            val rest = target.substring(HTTP_PREFIX.length)
             val slash = rest.indexOfAny(charArrayOf('/', '?')).let { if (it < 0) rest.length else it }
             val authority = rest.substring(0, slash).substringAfterLast('@')
             var path = rest.substring(slash).ifEmpty { "/" }
             if (path.startsWith("?")) path = "/$path"
             val (host, port) = splitHostPort(authority, defaultPort = 80) ?: return null
-            if (port !in 1..65535) return null
+            if (port !in 1..MAX_PORT) return null
             return Request(false, method, host, port, path, version)
         }
 

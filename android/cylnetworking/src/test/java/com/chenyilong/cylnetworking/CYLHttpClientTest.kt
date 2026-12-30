@@ -35,7 +35,8 @@ class CYLHttpClientTest {
 
     @Test
     fun getReturnsStatusHeadersAndBody() {
-        server.enqueue(MockResponse.Builder().code(201).addHeader("X-A", "1").addHeader("x-a", "2").body("hello").build())
+        server.enqueue(MockResponse.Builder().code(201).addHeader("X-A", "1").addHeader("x-a", "2").body(
+            "hello").build())
 
         val response = client.newCall(CYLRequest.Builder().url(url("/get")).header("X-Client", "cyl").build()).execute()
 
@@ -61,7 +62,8 @@ class CYLHttpClientTest {
     fun postSendsBodyAndContentType() {
         server.enqueue(MockResponse.Builder().body("ok").build())
 
-        client.newCall(CYLRequest.Builder().url(url("/post")).post("{\"a\":1}".toRequestBody("application/json")).build())
+        client.newCall(CYLRequest.Builder().url(url("/post")).post(
+            "{\"a\":1}".toRequestBody("application/json")).build())
             .execute()
 
         val recorded = server.takeRequest()
@@ -193,7 +195,8 @@ class CYLHttpClientTest {
         // a Content-Type the request set itself stays
         val own = CYLRequest.Builder().url("http://example.invalid/").header("Content-Type", "text/csv")
             .post("a".toRequestBody("text/plain")).build()
-        assertEquals("text/csv", own.newBuilder().post("b".toRequestBody("application/json")).build().header("Content-Type"))
+        assertEquals("text/csv", own.newBuilder().post("b".toRequestBody("application/json")).build().header(
+            "Content-Type"))
         // and no body means no type from the old one
         assertNull(first.newBuilder().get().build().header("Content-Type"))
     }
@@ -206,7 +209,8 @@ class CYLHttpClientTest {
             override fun newExchange(request: CYLRequest, options: CYLEngineOptions): CYLExchange {
                 this.options = options
                 return object : CYLExchange {
-                    override fun execute() = CYLResponse(request, 204, "", CYLHeaders.of(), CYLResponseBody(null, ByteArray(0)),
+                    override fun execute() = CYLResponse(request, 204, "", CYLHeaders.of(),
+                        CYLResponseBody(null, ByteArray(0)),
                         request.url, "", name)
                     override fun cancel() = Unit
                 }
@@ -234,7 +238,9 @@ class CYLHttpClientTest {
         val result = CompletableFuture<IOException>()
         client.newCall(CYLRequest.Builder().url(url("/never")).build()).enqueue(object : CYLCallback {
             override fun onFailure(call: CYLCall, e: IOException) { result.complete(e) }
-            override fun onResponse(call: CYLCall, response: CYLResponse) { result.completeExceptionally(AssertionError("response")) }
+            override fun onResponse(call: CYLCall, response: CYLResponse) {
+                result.completeExceptionally(AssertionError("response"))
+            }
         })
         val e = result.get(5, TimeUnit.SECONDS)
         assertTrue(e.cause is IllegalStateException)
@@ -251,14 +257,17 @@ class CYLHttpClientTest {
         val result = CompletableFuture<IOException>()
         client.newCall(CYLRequest.Builder().url(url("/never")).build()).enqueue(object : CYLCallback {
             override fun onFailure(call: CYLCall, e: IOException) { result.complete(e) }
-            override fun onResponse(call: CYLCall, response: CYLResponse) { result.completeExceptionally(AssertionError("response")) }
+            override fun onResponse(call: CYLCall, response: CYLResponse) {
+                result.completeExceptionally(AssertionError("response"))
+            }
         })
         assertTrue(result.get(5, TimeUnit.SECONDS).cause is UnsatisfiedLinkError)
     }
 
     @Test
     fun requestBuilderChecksItsInput() {
-        val request = CYLRequest.Builder().url("https://example.com/a").addHeader("Accept", "a").addHeader("accept", "b")
+        val request = CYLRequest.Builder().url("https://example.com/a").addHeader("Accept", "a").addHeader("accept",
+            "b")
             .delete().build()
         assertEquals(listOf("a", "b"), request.headers.values("ACCEPT"))
         assertEquals("DELETE", request.method)
