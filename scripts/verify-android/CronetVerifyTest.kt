@@ -7,9 +7,11 @@ import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+private const val TEST_HOST = "api.cyl.test"
+
 /** Run only through run.sh: the host runs the server on port 18443; the emulator reaches it at 10.0.2.2. */
 class CronetVerifyTest {
-    private val base = "https://api.cyl.test:18443"
+    private val base = "https://$TEST_HOST:18443"
     // The host machine as the emulator sees it; run.sh passes it.
     private val host = requireNotNull(InstrumentationRegistry.getArguments().getString("serverIp"))
 
@@ -28,7 +30,7 @@ class CronetVerifyTest {
     fun ipDirect() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         CYLCronet.start(context, CYLCronetOptions(hostMappings =
-            mapOf("api.cyl.test" to host, "wrong.cyl.test" to host)))
+            mapOf(TEST_HOST to host, "wrong.cyl.test" to host)))
 
         assertEquals("mapping at start", "A:0", text("$base/close"))
         assertEquals("POST body", "A:2", text("$base/close", "POST", "hi".toByteArray()))
@@ -37,9 +39,9 @@ class CronetVerifyTest {
         text("https://nomap.cyl.test:18443/close").let { assertTrue(it, "ERR_NAME_NOT_RESOLVED" in it) }
 
         // The emulator's own loopback has no server: a refused connection shows that the new mapping is in use.
-        CYLCronet.setHostMappings(mapOf("api.cyl.test" to "127.0.0.1"))
+        CYLCronet.setHostMappings(mapOf(TEST_HOST to "127.0.0.1"))
         text("$base/close").let { assertTrue(it, "ERR_CONNECTION_REFUSED" in it) }
-        CYLCronet.setHostMappings(mapOf("api.cyl.test" to host))
+        CYLCronet.setHostMappings(mapOf(TEST_HOST to host))
         assertEquals("mapping back", "A:0", text("$base/close"))
     }
 }
