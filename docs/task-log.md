@@ -8,7 +8,8 @@
 - **Not this branch / 与本分支无关:** `git diff fd02d7c cfbbfbe` changes no file under `ios/`; the same test failed on run 52643261453. The merge ref already had the late-start fix `e1a0be4`. / 本分支未改 `ios/`，合并基线已含修复 `e1a0be4`。
 - **Local:** SwiftLint 0 violations; `unit.sh` 194 passed, 1 skipped, 0 failed; 140 cold relaunches of the one test (instrumented build, under CPU load), 0 failures. A 0.5 s sleep in `stopLoading` of `/half` passes: the next `startLoading` waited for it. / 本地无法自然复现；迟到取消的假设已排除。
 - **Forced, not proven for CI / 人为构造，未证明 CI 即此原因:** a 1 s sleep in `startLoading` before `loadingStarted`, with `/half` answering after 5 s, gives the same assertion: no byte was heard, `finish()` counts less silence than the loader's timer did, and the dead connection stays in the pool. / 复现出相同断言。
-- **Status / 状态:** TODO. Root cause in CI not established; no code change. / CI 根因未确定，未改代码。
+- **Diagnostic (coordinator choice A) / 诊断:** branch `ChenYilong/dead-connection-diagnostic`, stacked on pull request 54. The failing assertion now lists the library's log lines with times; no `Received response: 200` before `end /half` means no byte arrived. Forced failures show both states. / 失败信息附带库日志时间线：`end /half` 之前没有 `Received response: 200` 即未收到任何字节。
+- **Status / 状态:** TODO. Root cause in CI not established; no library change. / CI 根因未确定，未改库代码。
 
 ## DONE (2026-12-31): Sonar findings in `CurlBridgeVerifyTest.kt` (Orca task `task_e9518563f034`)
 
