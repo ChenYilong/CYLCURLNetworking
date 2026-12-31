@@ -3,8 +3,10 @@
 ## TODO (2027-01-01): `ios` job failure on pull request 54 (Orca task `task_37165135529c`) / PR 54 的 `ios` 任务失败
 
 - **Context:** branch `fix/curl-bridge-verify-sonar`, run 52881644491, job 163711872536. Only failure: `testAConnectionThatDiesInABodyIsNotReused`, `("0") is not equal to ("200")`, error -1001. / 仅此一项失败。
+- **Prompt (verbatim, coordinator, excerpt) / 原文:** "Fix the ios CI failure on PR 54 ... find out whether the PR 54 CI merge ref contains that fix, and whether this is still a real bug or a flaky timing test ... If the test is flaky or the fix is incomplete, fix it narrowly." / 修复 PR 54 的 iOS CI 失败：确认合并引用是否含已有修复，判断是真缺陷还是时序不稳定；若不稳定或修复不完整，做最小修复。
+- **Rubric:** 100 = the CI cause is reproduced and fixed, fail before and pass after. 60 = the cause is narrowed with evidence, no fix.
 - **Not this branch / 与本分支无关:** `git diff fd02d7c cfbbfbe` changes no file under `ios/`; the same test failed on run 52643261453. The merge ref already had the late-start fix `e1a0be4`. / 本分支未改 `ios/`，合并基线已含修复 `e1a0be4`。
-- **Local:** SwiftLint 0 violations; `unit.sh` 194 passed, 1 skipped, 0 failed; 141 cold relaunches of the one test, most under CPU load, 0 failures. / 本地无法自然复现。
+- **Local:** SwiftLint 0 violations; `unit.sh` 194 passed, 1 skipped, 0 failed; 140 cold relaunches of the one test (instrumented build, under CPU load), 0 failures. A 0.5 s sleep in `stopLoading` of `/half` passes: the next `startLoading` waited for it. / 本地无法自然复现；迟到取消的假设已排除。
 - **Forced, not proven for CI / 人为构造，未证明 CI 即此原因:** a 1 s sleep in `startLoading` before `loadingStarted`, with `/half` answering after 5 s, gives the same assertion: no byte was heard, `finish()` counts less silence than the loader's timer did, and the dead connection stays in the pool. / 复现出相同断言。
 - **Status / 状态:** TODO. Root cause in CI not established; no code change. / CI 根因未确定，未改代码。
 
