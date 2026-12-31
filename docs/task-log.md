@@ -1,5 +1,23 @@
 # Task log
 
+## TODO (2027-01-01): `ios` job failure on pull request 54 (Orca task `task_37165135529c`) / PR 54 的 `ios` 任务失败
+
+- **Context:** branch `fix/curl-bridge-verify-sonar`, run 52881644491, job 163711872536. Only failure: `testAConnectionThatDiesInABodyIsNotReused`, `("0") is not equal to ("200")`, error -1001. / 仅此一项失败。
+- **Prompt (verbatim, coordinator, excerpt) / 原文:** "Fix the ios CI failure on PR 54 ... find out whether the PR 54 CI merge ref contains that fix, and whether this is still a real bug or a flaky timing test ... If the test is flaky or the fix is incomplete, fix it narrowly." / 修复 PR 54 的 iOS CI 失败：确认合并引用是否含已有修复，判断是真缺陷还是时序不稳定；若不稳定或修复不完整，做最小修复。
+- **Rubric:** 100 = the CI cause is reproduced and fixed, fail before and pass after. 60 = the cause is narrowed with evidence, no fix.
+- **Not this branch / 与本分支无关:** `git diff fd02d7c cfbbfbe` changes no file under `ios/`; the same test failed on run 52643261453. The merge ref already had the late-start fix `e1a0be4`. / 本分支未改 `ios/`，合并基线已含修复 `e1a0be4`。
+- **Local:** SwiftLint 0 violations; `unit.sh` 194 passed, 1 skipped, 0 failed; 140 cold relaunches of the one test (instrumented build, under CPU load), 0 failures. A 0.5 s sleep in `stopLoading` of `/half` passes: the next `startLoading` waited for it. / 本地无法自然复现；迟到取消的假设已排除。
+- **Forced, not proven for CI / 人为构造，未证明 CI 即此原因:** a 1 s sleep in `startLoading` before `loadingStarted`, with `/half` answering after 5 s, gives the same assertion: no byte was heard, `finish()` counts less silence than the loader's timer did, and the dead connection stays in the pool. / 复现出相同断言。
+- **Status / 状态:** TODO. Root cause in CI not established; no code change. / CI 根因未确定，未改代码。
+
+## DONE (2026-12-31): Sonar findings in `CurlBridgeVerifyTest.kt` (Orca task `task_e9518563f034`)
+
+- **Context:** branch `fix/curl-bridge-verify-sonar` from `master` (`053c0c6`), one draft pull request. Android only.
+- **Prompt (summary) / 摘要:** fix the open SonarCloud findings of `scripts/verify-android/CurlBridgeVerifyTest.kt` (two S5332, four duplicated string literals) without suppressions; open a draft pull request. / 不使用任何屏蔽，修复该测试文件的 SonarCloud 发现（两个 S5332、四个重复字面量），并开草稿 PR。
+- **Rubric:** 100 = all six findings fixed in code, detekt and the emulator run pass, draft pull request open. 60 = fixed but not run on an emulator.
+- **Proof / 证明:** [pull request 54](https://github.com/ChenYilong/CYLCURLNetworking/pull/54) (draft); detekt passes; `verify-android/run.sh` on an API 34 emulator passes, `CurlBridgeVerifyTest` 40 tests, 0 failures, 3 opt-in skipped. SonarCloud confirmation comes with its analysis. / detekt 与模拟器验证通过；SonarCloud 以其分析结果为准。
+- **Status / 状态:** DONE.
+
 ## TODO (2026-12-30): move the iOS CI job off the stuck `macos-26-intel` queue (Orca task `task_ebeb390a6caf`)
 
 - Branch `ChenYilong/ios-runner-label`, [pull request 51](https://github.com/ChenYilong/CYLCURLNetworking/pull/51). Prompt (verbatim) / 原文: "Switch iOS jobs to another macOS label via PR." / 通过 PR 把 iOS 任务换到另一个 macOS 标签。 Rubric: 100 = the `ios` check gets a runner and passes on `macos-26`; 60 = label changed, check still queued. Status / 状态: TODO.

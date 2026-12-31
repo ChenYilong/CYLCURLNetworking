@@ -37,6 +37,11 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 
+private const val LOOPBACK = "127.0.0.1"
+private const val CURL_ERROR = "curl error"
+private const val CURL_ERROR_TIMEOUT = "curl error 28"
+private const val BASIC_X_Y = "Basic eDp5" // the login x:y
+
 /**
  * The shipped libcurl and the JNI bridge against servers inside the test process (loopback of the device):
  * redirects, the pool of idle handles (connection reuse, another CA, another mapping) and the HTTP/3 fallback.
@@ -46,7 +51,7 @@ class CurlBridgeVerifyTest {
 
     private fun CYLHttpClient.get(url: String): CYLResponse = newCall(CYLRequest.Builder().url(url).build()).execute()
 
-    private fun answering(address: String = "127.0.0.1", port: Int = 0, answer: (RecordedRequest) -> MockResponse) =
+    private fun answering(address: String = LOOPBACK, port: Int = 0, answer: (RecordedRequest) -> MockResponse) =
         MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest) = answer(request)
@@ -93,7 +98,7 @@ class CurlBridgeVerifyTest {
     @Test
     fun aNonAsciiHostMappingApplies() {
         answering { body(it.headers["Host"].orEmpty()) }.use { server ->
-            val engine = CYLCurlEngine(hostMappings = mapOf("bücher.cyl.test" to "127.0.0.1"))
+            val engine = CYLCurlEngine(hostMappings = mapOf("bücher.cyl.test" to LOOPBACK))
             val answer = client(engine).get("http://bücher.cyl.test:${server.port}/").body.string()
             assertEquals("xn--bcher-kva.cyl.test:${server.port}", answer)
         }
@@ -131,10 +136,10 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun anotherMappingOfTheSameHostReachesItsOwnServer() {
-        answering("127.0.0.1") { body("one") }.use { one ->
+        answering(LOOPBACK) { body("one") }.use { one ->
             answering("127.0.0.2", one.port) { body("two") }.use { _ ->
                 val url = "http://${EngineVerifyCases.TEST_HOST}:${one.port}/"
-                for ((address, expected) in listOf("127.0.0.1" to "one", "127.0.0.2" to "two", "127.0.0.1" to "one")) {
+                for ((address, expected) in listOf(LOOPBACK to "one", "127.0.0.2" to "two", LOOPBACK to "one")) {
                     val engine = CYLCurlEngine(hostMappings = mapOf(EngineVerifyCases.TEST_HOST to address))
                     assertEquals(expected, client(engine).get(url).body.string())
                 }
@@ -150,7 +155,7 @@ class CurlBridgeVerifyTest {
                 client(CYLCurlEngine(readTimeoutMillis = 1000)).get("http://127.0.0.1:${server.port}/")
                 fail("the read timeout did not fire")
             } catch (e: IOException) {
-                assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
+                assertTrue(e.message, e.message.orEmpty().startsWith(CURL_ERROR_TIMEOUT))
             }
             assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) < 4)
         }
@@ -158,7 +163,7 @@ class CurlBridgeVerifyTest {
 
     // A listening socket that never answers: TCP connects, the TLS handshake never ends.
     private fun silentServer() =
-        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 } // bounds accept()
+        ServerSocket(0, 8, InetAddress.getByName(LOOPBACK)).apply { soTimeout = 10_000 } // bounds accept()
 
     private fun millisSince(started: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
 
@@ -228,7 +233,7 @@ class CurlBridgeVerifyTest {
                 request.url("http://127.0.0.1:$port/").build()).execute()
             fail("the read timeout did not fire")
         } catch (e: IOException) {
-            assertTrue(e.message, e.message.orEmpty().startsWith("curl error 28"))
+            assertTrue(e.message, e.message.orEmpty().startsWith(CURL_ERROR_TIMEOUT))
         }
         assertTrue("took ${millisSince(started)} ms", millisSince(started) < 2500)
     }
@@ -246,7 +251,7 @@ class CurlBridgeVerifyTest {
     @Test
     fun nonAsciiHostsFollowOkHttp() {
         answering { body(it.headers["Host"].orEmpty()) }.use { server ->
-            val engine = CYLCurlEngine(hostMappings = mapOf("fa\u00df.test" to "127.0.0.1"))
+            val engine = CYLCurlEngine(hostMappings = mapOf("fa\u00df.test" to LOOPBACK))
             val answer = client(engine).get("http://\uff26\uff21\u00df\u3002TEST:${server.port}/").body.string()
             assertEquals("xn--fa-hia.test:${server.port}", answer)
         }
@@ -316,9 +321,9 @@ class CurlBridgeVerifyTest {
                 assertEquals("Basic dTpw", sent("u:p", "from"))
                 assertEquals("Basic dUB4OnA6cQ==", sent("u%40x:p%3Aq", "from")) // u@x and p:q
                 assertEquals("", sent("u:p", "away"))
-                assertEquals("Basic eDp5", sent("u:p", "other"))
-                assertEquals("Basic eDp5", sent("u:p", "one"))
-                assertEquals("Basic eDp5", sent("u:p", "three"))
+                assertEquals(BASIC_X_Y, sent("u:p", "other"))
+                assertEquals(BASIC_X_Y, sent("u:p", "one"))
+                assertEquals(BASIC_X_Y, sent("u:p", "three"))
                 assertEquals("Basic YQliOnA=", sent("a%09b:p", "from")) // a tab in the user name
                 val own = CYLRequest.Builder().url("http://u:p@127.0.0.1:$port/from").header("Authorization",
                     "Token t").build()
@@ -335,10 +340,10 @@ class CurlBridgeVerifyTest {
             val first = client.get(url).body.string()
             assertEquals(first, client.get(url).body.string())
             try {
-                client.get("http://nope.cyl.invalid/")
+                client.get("https://nope.cyl.invalid/")
                 fail("the name was resolved")
             } catch (e: IOException) {
-                assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+                assertTrue(e.message, e.message.orEmpty().startsWith(CURL_ERROR))
             }
             assertNotEquals(first, client.get(url).body.string())
         }
@@ -379,7 +384,7 @@ class CurlBridgeVerifyTest {
     @Test
     fun aHandleIdleForTwoMinutesIsClosed() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("slow") == "1")
-        val address = InetAddress.getByName("127.0.0.1")
+        val address = InetAddress.getByName(LOOPBACK)
         ServerSocket(0, 8, address).use { watched ->
             ServerSocket(0, 8, address).use { other ->
                 val closed = CountDownLatch(1)
@@ -431,7 +436,7 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun anUploadCutOnAReusedConnectionIsSentAgain() {
-        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+        ServerSocket(0, 8, InetAddress.getByName(LOOPBACK)).use { server ->
             val writer = thread {
                 runCatching {
                     while (true) {
@@ -500,7 +505,7 @@ class CurlBridgeVerifyTest {
                 val text = client(CYLCurlEngine()).get("http://127.0.0.1:${it.port}/").body.string()
                 fail("a cut gzip answer gave ${text.length} characters")
             } catch (e: IOException) {
-                assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+                assertTrue(e.message, e.message.orEmpty().startsWith(CURL_ERROR))
             }
         }
     }
@@ -510,7 +515,7 @@ class CurlBridgeVerifyTest {
         val certificate = certificate()
         val context = HandshakeCertificates.Builder().heldCertificate(certificate).build().sslContext()
         (context.serverSocketFactory.createServerSocket(0, 8,
-            InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { server ->
+            InetAddress.getByName(LOOPBACK)) as SSLServerSocket).use { server ->
             server.soTimeout = 10_000
             val connections = AtomicInteger()
             val writer = thread {
@@ -574,13 +579,13 @@ class CurlBridgeVerifyTest {
 
     @Test
     fun refusedCallsLeaveNoThreads() {
-        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val port = ServerSocket(0, 1, InetAddress.getByName(LOOPBACK)).use { it.localPort }
         // curl answers "localhost" itself; this name it resolves on a thread.
         assertNoThreadsLeft("http://ip6-localhost:$port/", 7)
     }
 
     @Test
-    fun failedLookupsLeaveNoThreads() = assertNoThreadsLeft("http://nowhere.cyl.invalid/", 6)
+    fun failedLookupsLeaveNoThreads() = assertNoThreadsLeft("https://nowhere.cyl.invalid/", 6)
 
     /**
      * An HTTP/2 server whose connections each answer their first request and give [later] to every further one.
@@ -593,7 +598,7 @@ class CurlBridgeVerifyTest {
                 override fun dispatch(request: RecordedRequest) = if (request.exchangeIndex == 0) body("ok") else later
             }
             useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
-            start(InetAddress.getByName("127.0.0.1"), 0)
+            start(InetAddress.getByName(LOOPBACK), 0)
         }
         server.use {
             val client = client(CYLCurlEngine(pem(certificate), readTimeoutMillis = 1000))
@@ -613,7 +618,7 @@ class CurlBridgeVerifyTest {
     private fun silent() = MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).body("late").build()
 
     @Test
-    fun aCallAfterASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), "curl error 28")
+    fun aCallAfterASilentHttp2ConnectionSucceeds() = failsOnceOnHttp2(silent(), CURL_ERROR_TIMEOUT)
 
     @Test
     fun aCallAfterACanceledCallOnASilentHttp2ConnectionSucceeds() =
@@ -680,7 +685,7 @@ class CurlBridgeVerifyTest {
             client(CYLCurlEngine()).get("http://127.0.0.1:$port/")
             fail("the redirect host does not exist")
         } catch (e: IOException) {
-            assertTrue(e.message, e.message.orEmpty().startsWith("curl error"))
+            assertTrue(e.message, e.message.orEmpty().startsWith(CURL_ERROR))
             assertTrue(e.message, e.message.orEmpty().all { it.code < 128 })
         }
     }
@@ -704,7 +709,7 @@ class CurlBridgeVerifyTest {
     @Test
     fun aBodyLargerThanTheHeapThrows() {
         val size = Runtime.getRuntime().maxMemory() + 16 * 1024 * 1024
-        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+        ServerSocket(0, 1, InetAddress.getByName(LOOPBACK)).use { server ->
             server.soTimeout = 10_000
             val writer = thread {
                 runCatching {
