@@ -1,5 +1,13 @@
 # Task log
 
+## TODO (2027-01-01): `ios` job failure on pull request 54 (Orca task `task_37165135529c`) / PR 54 的 `ios` 任务失败
+
+- **Context:** branch `fix/curl-bridge-verify-sonar`, run 52881644491, job 163711872536. Only failure: `testAConnectionThatDiesInABodyIsNotReused`, `("0") is not equal to ("200")`, error -1001. / 仅此一项失败。
+- **Not this branch / 与本分支无关:** `git diff fd02d7c cfbbfbe` changes no file under `ios/`; the same test failed on run 52643261453. The merge ref already had the late-start fix `e1a0be4`. / 本分支未改 `ios/`，合并基线已含修复 `e1a0be4`。
+- **Local:** SwiftLint 0 violations; `unit.sh` 194 passed, 1 skipped, 0 failed; 141 cold relaunches of the one test, most under CPU load, 0 failures. / 本地无法自然复现。
+- **Forced, not proven for CI / 人为构造，未证明 CI 即此原因:** a 1 s sleep in `startLoading` before `loadingStarted`, with `/half` answering after 5 s, gives the same assertion: no byte was heard, `finish()` counts less silence than the loader's timer did, and the dead connection stays in the pool. / 复现出相同断言。
+- **Status / 状态:** TODO. Root cause in CI not established; no code change. / CI 根因未确定，未改代码。
+
 ## DONE (2026-12-31): Sonar findings in `CurlBridgeVerifyTest.kt` (Orca task `task_e9518563f034`)
 
 - **Context:** branch `fix/curl-bridge-verify-sonar` from `master` (`053c0c6`), one draft pull request. Android only.
