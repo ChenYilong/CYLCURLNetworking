@@ -4,14 +4,16 @@
 # Not here: the HarmonyOS toolchain (DevEco Studio is a manual download and its emulator needs a desktop session, so
 # HarmonyOS compile and device tests stay local), and the React Native and Flutter iOS bridges (verify-react-native,
 # verify-flutter run on a simulator locally) (docs/instructions/ci-cd.md).
+# A change of an example or demo app, or of the screenshot scripts, also gets screenshots of the Android example and the iOS demo,
+# committed to the ci-screenshots branch of ChenYilong/ChenYilong and shown in a pull request comment (the last four jobs).
 name: CI
 
 on:
   # A draft pull request runs no job (the `if` of each job); ready_for_review starts the run when it leaves draft.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # A push to master runs only the android job: it writes the Gradle cache that pull requests read (setup-gradle writes
-  # only on the default branch). See docs/instructions/ci-cd.md.
+  # A push to master runs the android job, which writes the Gradle cache that pull requests read (setup-gradle writes
+  # only on the default branch), the packages job and, for an example change, the screenshot jobs. See docs/instructions/ci-cd.md.
   push:
     branches: [master]
   workflow_dispatch:
@@ -30,39 +32,50 @@ concurrency:
 
 jobs:
   # First job: every other job needs it, so none starts for a pull request with a merge conflict. It fails only on a
-  # confirmed conflict: the required checks of a skipped job count as passed, so an unknown state lets them run.
-  # GitHub starts no pull_request run while a pull request already has a conflict; this job covers a conflict that
-  # appears after the event, a re-run and a workflow_dispatch (docs/instructions/ci-cd.md). It must succeed on a push.
+  # conflict with named files: the required checks of a skipped job count as passed, so any other failure (checkout,
+  # missing base branch, API) lets them run. GitHub starts no pull_request run while a pull request already has a
+  # conflict; this job covers a conflict that appears after the event, a re-run and a workflow_dispatch
+  # (docs/instructions/ci-cd.md). It must succeed on a push.
   merge-conflict:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
     steps:
-      - name: Fail when the pull request has a merge conflict
+      # The head itself, not refs/pull/N/merge, which a pull request with a conflict does not get.
+      - name: Check out the pull request head or the dispatched commit
+        id: checkout
+        if: github.event_name != 'push'
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Merge the base branch into the head
         if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.base_ref }}
+          CHECKOUT: ${{ steps.checkout.outcome }}
         run: |
-          # A workflow_dispatch has no pull request in its event: take the open ones of the branch.
-          prs=${PR:-$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')} \
+          [[ "$CHECKOUT" == success ]] || { echo "::warning::the checkout failed; the jobs run"; exit 0; }
+          # A workflow_dispatch has no base branch in its event: take those of the open pull requests of the branch.
+          bases=${BASE_REF:-$(gh pr list --head "$GITHUB_REF_NAME" --state open --json baseRefName --jq '.[].baseRefName')} \
             || { echo "::warning::could not list the pull requests; the jobs run"; exit 0; }
-          for pr in $prs; do
-            # GitHub computes `mergeable` after a change and answers UNKNOWN until then.
-            for try in 1 2 3 4 5 6; do
-              state=$(gh pr view "$pr" --json mergeable,mergeStateStatus --jq '.mergeable + " " + .mergeStateStatus') || state=UNKNOWN
-              echo "pull request #$pr, try $try: mergeable and mergeStateStatus: $state"
-              [[ "$state" == UNKNOWN* && "$try" != 6 ]] || break
-              sleep 10
-            done
-            case "$state" in
-              CONFLICTING*) echo "::error::pull request #$pr has a merge conflict; resolve it, then CI runs"; exit 1 ;;
-              MERGEABLE*) ;;
-              *) echo "::warning::the merge state of pull request #$pr is unknown; the jobs run" ;;
-            esac
+          for base in $bases; do
+            if ! git -c user.name=ci -c user.email=ci@localhost merge --no-commit --no-ff "origin/$base"; then
+              files=$(git diff --name-only --diff-filter=U)
+              if [[ -n "$files" ]]; then
+                echo "::error::merging $base into this head has a conflict; resolve it, then CI runs"
+                echo "$files"
+                exit 1
+              fi
+              echo "::warning::could not merge $base, with no conflicted file; the jobs run"
+            fi
+            git reset --quiet --hard
           done
 
   scripts:
@@ -316,10 +329,10 @@ jobs:
   ios:
     needs: merge-conflict
     if: github.event_name != 'push' && !github.event.pull_request.draft
-    # macos-26-intel, not macos-latest: GitHub had no free arm64 Mac for this repository on 2026-12-24 (the job was cancelled
-    # three times without a step). The tests here run the x86_64 simulator slice; the arm64 slice is tested on the maintainer's
-    # Mac. macos-latest can come back when arm64 Macs are available again.
-    runs-on: macos-26-intel
+    # macos-26: the default of the reference label expression (`vars.MACOS_RUNNER || 'macos-26'`, ChenYilong/CYLTableViewPlaceHolder),
+    # not macos-26-intel, whose runs waited over an hour with no runner. It is Apple silicon, so the tests here run the arm64
+    # simulator slice; the x86_64 slice is only link-checked (verify-ios/link.sh).
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -355,3 +368,167 @@ jobs:
         run: scripts/verify-ios/unit.sh "$UDID"
       - name: Cronet, local proxy and the demo app against the local TLS server (verify-ios/run.sh)
         run: scripts/verify-ios/run.sh "$UDID"
+
+  # Which changes need example screenshots. Screenshot jobs of other platforms use the same output.
+  screenshot-changes:
+    needs: merge-conflict
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.paths.outputs.needed }}
+    steps:
+      # Two commits: on a pull_request HEAD is the merge commit, so HEAD^1 is the base.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Do the changed paths need screenshots (always on a workflow_dispatch)
+        id: paths
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          needed=true
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            base='HEAD^1'
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              base=$BEFORE
+              git fetch -q --depth 1 origin "$base"
+            fi
+            changed=$(git diff --name-only --no-renames "$base" HEAD)
+            grep -qE '^(packages/flutter/cyl_cronet/example/|CYLCURLNetworkingDemo/|scripts/ci-(publish-screenshots|screenshot-[a-z]+)\.sh$)' <<< "$changed" || needed=false
+          fi
+          echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
+
+  # Builds the Flutter example (the only committed Android example), launches it on an emulator and uploads the screenshot.
+  # A run without a screenshot fails.
+  android-screenshots:
+    needs: screenshot-changes
+    if: needs.screenshot-changes.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Reads the android job's cache and writes none: an entry of this job could be restored by the packages job.
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
+        with:
+          gradle-version: '8.14'
+          cache-read-only: true
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+      - name: Build the Flutter example
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          cd packages/flutter/cyl_cronet/example
+          flutter pub get --enforce-lockfile
+          "$GITHUB_WORKSPACE/scripts/verify-android/load-dependencies.sh" -- flutter build apk --debug
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch the example on an emulator and take the screenshot (ci-screenshot-android.sh)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: scripts/ci-screenshot-android.sh packages/flutter/cyl_cronet/example/build/app/outputs/flutter-apk/app-debug.apk com.chenyilong.cyl_cronet_example build/screenshots/android-flutter.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: example-screenshot-android-flutter
+          path: build/screenshots/*.png
+          if-no-files-found: error
+
+  # Builds the iOS demo against this package, sends its request and uploads the screenshot (verify-ios/run.sh, demo part).
+  # A run without a screenshot fails.
+  ios-screenshots:
+    needs: screenshot-changes
+    if: needs.screenshot-changes.outputs.needed == 'true'
+    runs-on: macos-26 # as the `ios` job
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: A simulator of the newest iOS runtime
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -I -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = {r: re.search(r"iOS-(\d+)-(\d+)$", r) for r in runtimes}
+          ios = {r: [int(n) for n in m.groups()] for r, m in ios.items() if m and any(d["name"].startswith("iPhone") for d in runtimes[r])}
+          newest = max(ios, key=ios.get)
+          print(next(d["udid"] for d in runtimes[newest] if d["name"].startswith("iPhone")))
+          ')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+      - name: Launch the demo and take the screenshot (verify-ios/run.sh)
+        env:
+          CYL_DEMO_ONLY: '1'
+          CYL_SCREENSHOT_DIR: ${{ github.workspace }}/build/screenshots
+        run: scripts/verify-ios/run.sh "$UDID"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: example-screenshot-ios-CYLCURLNetworkingDemo
+          path: build/screenshots/*.png
+          if-no-files-found: error
+
+  # Publishes the screenshots: each platform has its own folder on ChenYilong/ChenYilong and its own section of the one comment.
+  # The push uses a repository secret (it needs Contents write on that repository), the comment github.token. A refused push
+  # fails the job, except where the run has no secrets (a fork, Dependabot): it then links the artifacts.
+  example-screenshots:
+    needs: [screenshot-changes, android-screenshots, ios-screenshots]
+    # Not on a cancelled run: its finished screenshots would replace the folder with a partial set.
+    if: ${{ !cancelled() && needs.screenshot-changes.outputs.needed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    # Publishers take turns: each reads the comment, then writes it with its own section replaced.
+    concurrency:
+      group: example-screenshots-comment-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: example-screenshot-android-*
+          merge-multiple: true
+          path: build/screenshots
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: example-screenshot-ios-*
+          merge-multiple: true
+          path: build/screenshots-ios
+      - name: Publish screenshots (ci-publish-screenshots.sh)
+        env:
+          CYL_PUSH_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          CYL_NO_SECRETS: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p build/screenshots
+          scripts/ci-publish-screenshots.sh build/screenshots
+      - name: Publish iOS screenshots (ci-publish-screenshots.sh)
+        # Also after a failed Android publish.
+        if: ${{ !cancelled() }}
+        env:
+          CYL_PLATFORM: ios
+          CYL_PUSH_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          CYL_NO_SECRETS: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p build/screenshots-ios
+          scripts/ci-publish-screenshots.sh build/screenshots-ios
