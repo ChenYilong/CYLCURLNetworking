@@ -5,7 +5,51 @@
 - **Context:** branch `chore/leftover-todo-tracker-1.120.0` from `master` (`053c0c6`), one draft pull request.
 - **Prompt (summary) / 摘要:** open one draft tracker pull request (title `chore`, `1.120.0`) for the points still open after pull requests 38 and 45, verified against `master`; do the points that need no device, owner decision, Windows, upstream release or runner, one commit each, and tick a box only after its commit is pushed; merge nothing; push nothing under `ios/Sources` (TODO-37). / 为 PR 38 与 45 之后仍未完成的项开一个草稿清单 PR（标题 `chore`、`1.120.0`），逐项对照 `master`；完成不需要真机、所有者决定、Windows、上游发布或 runner 的项，每项一个提交，推送后才打勾；不合并；不推送 `ios/Sources` 下的改动（TODO-37）。
 - **Rubric:** 100 = every open point is in the pull request with its state; each ticked point has a pushed commit and a check that was seen to pass. 60 = the list is complete, a startable point is left without a reason.
-- **Status / 状态:** pull request 53. TODO-26 done (9bbaf1d): `lint/clang-analyze.sh` passes on the three `.m` files and fails on a planted defect in each; the CI step has not run (draft). TODO-28 partly done (9ceb082): SwiftLint baseline 689 to 659, of the rest 355 are held in `ios/Sources` by TODO-37 and 304 are outside it and 160 detekt entries are left. The other points wait for a device, the owner, upstream, a runner, a Linux host or TODO-37. / PR 53。TODO-26 已完成（CI 步骤因草稿状态未运行）；TODO-28 部分完成；其余各项受阻。
+- **Status / 状态:** pull request 53. TODO-26 done (9bbaf1d): `lint/clang-analyze.sh` passes on the three `.m` files and fails on a planted defect in each; the CI step has not run (draft). TODO-28 partly done (9ceb082): SwiftLint baseline 30 entries fewer (642 after the merge of `master` at `fd02d7c`: 342 in `ios/Sources`, held by TODO-37, and 300 outside it); 160 detekt entries are left. The other points wait for a device, the owner, upstream, a runner, a Linux host or TODO-37. / PR 53。TODO-26 已完成（CI 步骤因草稿状态未运行）；TODO-28 部分完成；其余各项受阻。
+
+## TODO (2026-12-30): move the iOS CI job off the stuck `macos-26-intel` queue (Orca task `task_ebeb390a6caf`)
+
+- Branch `ChenYilong/ios-runner-label`, [pull request 51](https://github.com/ChenYilong/CYLCURLNetworking/pull/51). Prompt (verbatim) / 原文: "Switch iOS jobs to another macOS label via PR." / 通过 PR 把 iOS 任务换到另一个 macOS 标签。 Rubric: 100 = the `ios` check gets a runner and passes on `macos-26`; 60 = label changed, check still queued. Status / 状态: TODO.
+
+## DONE (2026-12-30): split the three files that failed SwiftLint on PR 50 (Orca task `task_eeb725c177fb`) / 拆分 PR 50 中超过 SwiftLint 长度限制的三个文件
+
+- `CYLCurlProtocol.swift`, `CYLCurlManager.swift` and `CYLCurlHTTP2Tests.swift` split into extensions; baseline entries re-keyed to the new paths, none added (689 → 672). Proof: `scripts/lint/swiftlint.sh` 0 violations; `unit.sh` 195 run, 194 passed, 1 skipped, 0 failed (iOS 27.2 simulator). / 三个文件按扩展拆分；baseline 条目只改路径，未新增。
+
+## TODO (2026-12-30): iOS dead connection reused after a late start (Orca task `task_694b5f03a713`)
+
+- **Context:** local branch `ChenYilong/dead-connection-late-enqueue` from `master` (`5d0c848`). CI run 52643261453, job 162910155625: `testAConnectionThatDiesInABodyIsNotReused` failed with -1001.
+- **Prompt (verbatim, coordinator):** "Scope: ios/Sources only (CYLCurlManager.finish(): the gaveUp silence measurement and the dropPooledConnections() skip). Smallest change that makes finish() drop the pooled connections when a request has been silent since it was started, not since it was enqueued. Keep the public API unchanged." Later: "Owner decides this, not us. Do not push to ios/Sources yet. Prepare the ios/Sources fix and the regression test on a local branch from master, and run the local unit check with TSan if it supports it."
+- **Prompt (中文):** 只改 ios/Sources，让 finish() 按请求开始时间而非入队时间判断静默并丢弃连接池；公共 API 不变。所有者决定前不推送：在本地分支准备修复与回归测试，运行本地单测（含 TSan）。
+- **Rubric:** 100 = the new test fails without the fix and passes with it, 3 full `unit.sh` runs pass, the TSan result is reported. 60 = fix and test written, runs incomplete.
+- **Evidence / 证据:** without the fix the new test fails with -1001. With it, 3 plain full `unit.sh` runs: 195 run, 194 passed, 1 skipped, 0 failed. Thread Sanitizer run: same counts, 2 resolver-thread `thread leak` warnings (TODO-37) and the documented `followedHop` report. / 无修复时新测试以 -1001 失败；有修复时 3 次完整运行均通过；TSan 仍报 2 条解析线程泄漏警告（TODO-37）。
+- **Status / 状态:** TODO. Owner decision of 2026-12-30 (item 251): push now, the resolver-thread leak warnings are an accepted exception to TODO-37 (`docs/instructions/ci-cd.md`); the curl patch and libcurl rebuild are a separate pull request, TODO-37 stays open. / 所有者 2026-12-30 决定现在推送：解析线程泄漏警告是 TODO-37 的已接受例外；curl 补丁与 libcurl 重新编译另开 PR，TODO-37 保持打开。
+
+## TODO (2026-12-30): iOS demo screenshot in the pull request comment (Orca task `task_4dfab7042d3f`)
+
+- **Context:** branch `ChenYilong/ios-screenshots`, stacked on `ci/android-pr-screenshots` (pull request 48).
+- **Prompt (summary of the dispatch) / 摘要:** learn how CYLTableViewPlaceHolder appends screenshots to a pull request as comments and add the same here, a git bot and a GitHub action; later: add only the iOS job `ios-screenshots` on the Windows branch and reuse its publish script. / 学习 CYLTableViewPlaceHolder 如何把截图作为评论追加到 PR 并在本仓库加入同样的机器人与 action；后续：在 Windows 分支上只加 iOS 任务，复用其发布脚本。
+- **Rubric:** 100 = the iOS screenshot is seen on GitHub next to the Android one; 60 = the capture works locally but the run on GitHub is not seen.
+- **Publish (task `task_ae8bbc64537d`) / 发布:** owner-confirmed: a second publish step in `example-screenshots` runs the same script with `CYL_PLATFORM=ios`, to `ChenYilong/ChenYilong`. / 经所有者确认：`example-screenshots` 中增加一步，用 `CYL_PLATFORM=ios` 运行同一脚本，发布到 `ChenYilong/ChenYilong`。
+- **Status / 状态:** TODO.
+
+## TODO (2026-12-30): Android example screenshots committed to pull requests (Orca task `task_19cf6e784801`)
+
+- **Context:** branch `ci/android-pr-screenshots` from `chore/tracker-1.120.0` (pull request 45), one draft pull request.
+- **Prompt (summary) / 摘要:** learn from CYLTableViewPlaceHolder how screenshots are appended to a pull request as a comment, then add a git bot and a GitHub Action here, so that a pull request which needs screenshots gets them committed and commented; Android only. / 学习 CYLTableViewPlaceHolder 把截图以评论形式追加到 PR 的做法，在本仓库添加 git bot 和 GitHub Action：需要截图的 PR 自动提交截图并评论；本任务只做 Android。
+- **Rubric:** 100 = capture and publish jobs, both scripts, the documents, local tests with output, a draft pull request, and one real CI run that posted the comment. 60 = written and not tested.
+- **Done so far / 已完成:** [pull request 48](https://github.com/ChenYilong/CYLCURLNetworking/pull/48) (draft). Windows: shellcheck clean; publish script 9 of 9 against a local bare repository; the capture script on an API 34 x86_64 emulator shows `HTTP 200`. / 草稿 PR 48；本机 shellcheck 通过，发布脚本 9/9，API 34 模拟器截图成功。
+- **Publish rules (task `task_87ff0cd3db6c`) / 发布规则:** path `pr-<n>/<name>.png`, replaced by each publish, URLs pinned to the pushed `ci-screenshots` commit (task `task_c4dba88879ae`), every image URL checked before the comment, the comment looked up among `github-actions[bot]` only; 16 of 16 local cases pass. / 目录按 PR 替换、链接固定到推送的提交、发评论前校验图片链接、只查找 bot 的评论；本机 15/15 通过。
+- **Push token (task `task_72713e86fb37`) / 推送令牌:** owner's request: the screenshots are pushed with `SWIFT_MIRROR_TOKEN`, the comment stays with `github.token`; a refused push fails the job except without secrets. / 按所有者要求用 `SWIFT_MIRROR_TOKEN` 推送截图，评论仍用 `github.token`；无密钥的运行除外，推送被拒则任务失败。
+- **Screenshot repository / 截图仓库:** owner decision: branch `ci-screenshots` of `ChenYilong/ChenYilong`, folder `CYLCURLNetworking/pr-<n>/<platform>/`, one comment with a section per platform. / 所有者决定：截图放在 `ChenYilong/ChenYilong` 的 `ci-screenshots` 分支，按平台分目录，一条评论分平台小节。
+- **Left / 未完成:** the real CI run, the push to `ci-screenshots` and the comment (needs the pull request to leave draft: the owner). / 真实 CI 运行、推送与评论尚未发生（需所有者将 PR 转为 ready）。
+- **Status / 状态:** TODO.
+
+## DONE (2026-12-30): SonarCloud duplicated literal "api.cyl.test" after pull request 45 (Orca task `task_79b243d9c19c`)
+
+- **Context:** branch `fix/sonar-test-host-constant` from `master` (`053c0c6`), one draft pull request.
+- **Prompt (summary) / 摘要:** fix `kotlin:S1192` on `scripts/verify-android/CronetVerifyTest.kt` (issue `AaLCAHeQvxfFRG8LhxVR`) with one constant, also in the other device tests that use the host; no `NOSONAR`, no change in Sonar. / 用一个常量修复该重复字面量问题，同一主机名在其他设备测试中也改用常量；不加 NOSONAR，不改 Sonar。
+- **Rubric:** 100 = the literal is written once per module that needs it, the device tests compile, host unit tests and detekt pass. 60 = changed, not built.
+- **Proof / 证明:** `run.sh --compile-only` built the five instrumented test APKs, 79 unit tests, 0 failures, 17 skipped; `lint/detekt.sh` passed. Nothing ran on a device. / 五个测试 APK 编译通过，79 个单元测试 0 失败、17 跳过，detekt 通过；未在设备上运行。
 
 ## TODO (2026-12-30): one tracker for what is left after pull requests 34, 35, 36 and 38 (Orca task `task_c6bf8b11a437`)
 
@@ -23,7 +67,7 @@
 - **Prompt (summary) / 摘要:** collect every unchecked box, every "not proven" line and every review thread resolved without a code change of pull requests 34, 35 and 36 into one numbered TODO list on a draft pull request; then work on the points that need no device and no other party, one commit per point. / 把 34、35、36 三个 PR 的未勾选项、“未证实”项与无代码改动即关闭的评审意见汇总成一个带编号的清单；再处理无需真机与他人配合的项，每项一个提交。
 - **Rubric:** 100 = every missing point is listed once with its source, why it is open and its proof of done; every point that needs no device and no other party is closed with proof. 60 = listed, some of those points still open.
 - **Done so far / 已完成:** the tracker is [pull request 38](https://github.com/ChenYilong/CYLCURLNetworking/pull/38), 44 points (37 and 38 were found on this branch, 39 to 43 come from pull requests 42 and 43, 44 from the coordinator). Closed with proof (in its first comment): TODO-07, 11, 12, 17, 18, 19, 21, 25, 33, 34, 38, 41, 43, 44. TODO-37 is open again: the owner does not accept the resolver-thread `thread leak` warnings. / 清单见 PR 38，共 44 项，已带证据关闭 14 项，未完成 30 项；TODO-37 重新打开（所有者不接受这些线程泄漏警告）。
-- **Still open without a device or another party / 仍可独立完成但未做:** TODO-16 (needs a 16 KB system image), 26, 27, 28, 31, 37 (fix before any `ios/Sources` push), 39 (needs a HarmonyOS emulator instance); TODO-30 needs a Linux host. / 这些项无需真机与他人，但尚未完成。
+- **Still open without a device or another party / 仍可独立完成但未做:** TODO-16 (needs a 16 KB system image), 26, 27, 28, 31, 37 (accepted exception since 2026-12-30, still to fix), 39 (needs a HarmonyOS emulator instance); TODO-30 needs a Linux host. / 这些项无需真机与他人，但尚未完成。
 - **Status / 状态:** TODO.
 
 ## DONE (2026-12-27): owner's instruction set, non-iOS part (Orca task `task_ceffd280b8e3`)

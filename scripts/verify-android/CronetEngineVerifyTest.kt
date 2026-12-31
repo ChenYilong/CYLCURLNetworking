@@ -13,7 +13,7 @@ class CronetEngineVerifyTest {
     @Test
     fun engineCasesThroughAHostMapping() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        CYLCronet.start(context, CYLCronetOptions(hostMappings = mapOf("api.cyl.test" to host)))
-        EngineVerifyCases.run(CYLCronetEngine(), "https://api.cyl.test:18443")
+        CYLCronet.start(context, CYLCronetOptions(hostMappings = mapOf(EngineVerifyCases.TEST_HOST to host)))
+        EngineVerifyCases.run(CYLCronetEngine(), "https://${EngineVerifyCases.TEST_HOST}:18443")
     }
 }

@@ -15,6 +15,9 @@ import kotlin.concurrent.thread
  * [CN] 三个引擎共用的模拟器用例，由 run.sh 复制到各模块。
  */
 object EngineVerifyCases {
+    /** The name the device tests map to their server; make-cert.sh puts it in the certificate. */
+    const val TEST_HOST = "api.cyl.test"
+
     fun run(engine: CYLNetworkEngine, base: String) {
         val client = CYLHttpClient.Builder().engine(engine).build()
         fun get(path: String, c: CYLHttpClient = client) = c.newCall(CYLRequest.Builder().url(base + path).build())
