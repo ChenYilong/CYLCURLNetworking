@@ -5,9 +5,9 @@
 # commits them to the `ci-screenshots` branch of ChenYilong/ChenYilong under <project>/<pr-N or branch name>/<platform>/
 # (replacing that folder only), then shows them inline in the job summary and in one pull request comment of
 # github-actions[bot] that is updated in place and has one section per platform: a run rewrites its own section and keeps
-# the other. Every image URL is checked first: one that is malformed or does not load fails the run, and no comment is
-# posted. A refused push fails the run too, unless CYL_NO_SECRETS=true (a fork or Dependabot pull request): then it only
-# links the artifacts.
+# the other. A platform with no image, or whose push or image link failed, says so in its section instead of keeping the
+# image of an earlier run; a failed push or image link also fails the run. A refused push fails the run too, unless
+# CYL_NO_SECRETS=true (a fork or Dependabot pull request): then it only links the artifacts and posts no comment.
 # Needs CYL_PUSH_TOKEN (git push only), GH_TOKEN (the comment), GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL,
 # GITHUB_STEP_SUMMARY; PR_NUMBER and HEAD_SHA for pull requests. CYL_PLATFORM is android (default) or ios.
 # CYL_DRY_RUN=<file> pushes and comments nothing, loads no URL and writes the comment body to <file>.
@@ -23,6 +23,7 @@ case "${CYL_PLATFORM:-android}" in
   *) echo "::error::CYL_PLATFORM must be android or ios, not $CYL_PLATFORM" >&2; exit 1 ;;
 esac
 MARKER="<!-- cyl-example-screenshots -->"
+HEADER="$MARKER"$'\n'"## Example screenshots"
 RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 if [[ -n "${PR_NUMBER:-}" ]]; then FOLDER="pr-$PR_NUMBER"; else FOLDER="${GITHUB_REF_NAME:-manual}"; fi
 # The pull request's head commit; GITHUB_SHA is the temporary merge commit on pull_request runs.
@@ -70,6 +71,46 @@ publish() {
   return 1
 }
 
+# The section "### <title>" of a comment body: from that heading to the next one.
+section_of() { awk -v head="### $1" '{ sub(/\r$/, "") } /^### / { on = ($0 == head) } on' <<< "$2"; }
+
+# Writes the one comment of the pull request with this platform's section replaced and the other one kept. Nothing is
+# written without a pull request, nor by a run without secrets that pushed nothing (a fork or Dependabot pull request).
+# A comment that cannot be read is left alone: posting anyway would add a second one or drop the other platform's section.
+post_comment() {
+  local existing old="" BODY name part
+  if [[ -z "${PR_NUMBER:-}" || ( -z "$SHA" && "${CYL_NO_SECRETS:-}" == true ) ]]; then return 0; fi
+  if ! existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+      --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id"); then
+    echo "warning: could not list the comments; nothing posted" >&2
+    return 0
+  fi
+  existing=${existing%%$'\n'*}
+  if [[ -n "$existing" ]] && ! old=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$existing" --jq .body); then
+    echo "warning: could not read the comment; nothing changed" >&2
+    return 0
+  fi
+  BODY=$HEADER
+  for name in Android iOS; do
+    if [[ "$name" == "$TITLE" ]]; then part=$SECTION; else part=$(section_of "$name" "$old"); fi
+    if [[ -n "$part" ]]; then BODY+=$'\n\n'"$part"; fi
+  done
+  if [[ -n "$existing" ]]; then
+    gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$BODY" >/dev/null || echo "warning: could not update the comment" >&2
+  else
+    gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$BODY" >/dev/null || echo "warning: could not comment" >&2
+  fi
+  return 0
+}
+
+# A platform whose image failed: its section says so instead of keeping an earlier image, then the run fails.
+fail_notice() {
+  SECTION="### $TITLE"$'\n\n'"No $TITLE screenshot for head ${HEAD:0:7} was published: $1 See [run $GITHUB_RUN_ID]($RUN_URL)."
+  printf '%s\n\n%s\n' "$HEADER" "$SECTION" >> "$GITHUB_STEP_SUMMARY"
+  post_comment
+  exit 1
+}
+
 SHA=""
 if [[ ${#SHOTS[@]} -gt 0 ]]; then
   if [[ -n "${CYL_DRY_RUN:-}" ]]; then
@@ -79,7 +120,7 @@ if [[ ${#SHOTS[@]} -gt 0 ]]; then
       SHA=""
       if [[ "${CYL_NO_SECRETS:-}" != true ]]; then
         echo "::error::could not push to $BRANCH of $SHOT_REPO: the push token needs Contents write there" >&2
-        exit 1
+        fail_notice "its push to $SHOT_REPO was refused."
       fi
       echo "warning: could not push to $BRANCH of $SHOT_REPO (no secrets in this run); linking the artifacts only" >&2
     }
@@ -104,14 +145,14 @@ if [[ -n "$SHA" ]]; then
     fi
   done
   if [[ "$bad" != 0 ]]; then
-    echo "::error::an image URL failed the check; no comment was posted" >&2
-    exit 1
+    echo "::error::an image URL failed the check" >&2
+    fail_notice "an image link did not load, so no image is shown."
   fi
 fi
 
 SECTION="### $TITLE"$'\n\n'
 if [[ ${#SHOTS[@]} -eq 0 ]]; then
-  SECTION+="No screenshot was produced; see the screenshot jobs of [this run]($RUN_URL)."
+  SECTION+="No $TITLE screenshot was produced for head ${HEAD:0:7}; see the screenshot jobs of [this run]($RUN_URL)."
 elif [[ -z "$SHA" ]]; then
   SECTION+="Screenshots: ${SHOTS[*]}. Download the \`example-screenshot-$PLATFORM-*\` artifacts from [this run]($RUN_URL)."
 else
@@ -119,9 +160,8 @@ else
   for shot in "${SHOTS[@]}"; do
     SECTION+="<img src=\"$(url "$shot")\" width=\"180\" alt=\"${shot%.png}\"> | "
   done
-  SECTION+=$'\n\n'"From [run $GITHUB_RUN_ID]($RUN_URL), commit ${HEAD:0:7}. Full size: the \`example-screenshot-$PLATFORM-*\` artifacts."
+  SECTION+=$'\n\n'"Run [$GITHUB_RUN_ID]($RUN_URL) built pull request head \`${HEAD:0:7}\`. The images are pinned to commit \`${SHA:0:7}\` of \`$SHOT_REPO\`, the image repository, not to the pull request head. Full size: the \`example-screenshot-$PLATFORM-*\` artifacts."
 fi
-HEADER="$MARKER"$'\n'"## Example screenshots"
 printf '%s\n\n%s\n' "$HEADER" "$SECTION" >> "$GITHUB_STEP_SUMMARY"
 if [[ -n "${CYL_DRY_RUN:-}" ]]; then
   printf '%s\n\n%s\n' "$HEADER" "$SECTION" > "$CYL_DRY_RUN"
@@ -129,31 +169,4 @@ if [[ -n "${CYL_DRY_RUN:-}" ]]; then
   exit 0
 fi
 
-# The section "### <title>" of a comment body: from that heading to the next one.
-section_of() { awk -v head="### $1" '{ sub(/\r$/, "") } /^### / { on = ($0 == head) } on' <<< "$2"; }
-
-# One comment per pull request, updated in place; skipped without a pull request or without a push. A comment that
-# cannot be read is left alone: posting anyway would add a second one or drop the other platform's section.
-if [[ -n "${PR_NUMBER:-}" && -n "$SHA" ]]; then
-  old=""
-  if ! existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
-      --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id"); then
-    echo "warning: could not list the comments; nothing posted" >&2
-    exit 0
-  fi
-  existing=${existing%%$'\n'*}
-  if [[ -n "$existing" ]] && ! old=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$existing" --jq .body); then
-    echo "warning: could not read the comment; nothing changed" >&2
-    exit 0
-  fi
-  BODY=$HEADER
-  for name in Android iOS; do
-    if [[ "$name" == "$TITLE" ]]; then part=$SECTION; else part=$(section_of "$name" "$old"); fi
-    if [[ -n "$part" ]]; then BODY+=$'\n\n'"$part"; fi
-  done
-  if [[ -n "$existing" ]]; then
-    gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$BODY" >/dev/null || echo "warning: could not update the comment" >&2
-  else
-    gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$BODY" >/dev/null || echo "warning: could not comment" >&2
-  fi
-fi
+post_comment
