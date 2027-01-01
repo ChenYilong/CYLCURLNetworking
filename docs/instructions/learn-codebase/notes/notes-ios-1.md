@@ -113,8 +113,8 @@ Each lead is labelled: **read-only** (from reading, not run), **checked-in-sourc
 - `skills/cylcurlnetworking/references/webview-proxy.md`: additional API (`setHostAddresses`, `fallbackToSystemDNS`, `connectTimeout`, `start(preferredPort:)`, `port`, `remove(from:)`), resolver runs on the proxy queue, `apply(to:)` needs a port, `stop()` does not clear data stores, availability iOS 17 / macOS 14. Verified by reading the code; the parser and host table by the test run in lead 1.
 
 ## 9. Hand-offs
-- HAND-OFF: skills/cylcurlnetworking/references/troubleshooting.md: `Binaries/ios/Cronet.xcframework` has only `ios-arm64` and `ios-arm64_x86_64-simulator` slices (verified by reading its `Info.plist`); a macOS or Catalyst build of `CYLCronet` has nothing to link against (build not run).
-- HAND-OFF: skills/cylcurlnetworking/SKILL.md or skills/README.md: the demo app is pinned to the published 0.3.0 tag, so a release bump must also change the demo's `Package.resolved` / minimum version (verified by reading the demo project files).
+- HAND-OFF: docs/instructions/skills/cylcurlnetworking/references/troubleshooting.md: `Binaries/ios/Cronet.xcframework` has only `ios-arm64` and `ios-arm64_x86_64-simulator` slices (verified by reading its `Info.plist`); a macOS or Catalyst build of `CYLCronet` has nothing to link against (build not run).
+- HAND-OFF: docs/instructions/skills/cylcurlnetworking/SKILL.md or docs/instructions/skills/README.md: the demo app is pinned to the published 0.3.0 tag, so a release bump must also change the demo's `Package.resolved` / minimum version (verified by reading the demo project files).
 - No Android proxy facts were received for `webview-proxy.md`; its Android section is unchanged.
 
 ## 10. Skill edits of the ab4ca52 run
