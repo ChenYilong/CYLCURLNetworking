@@ -395,7 +395,7 @@ jobs:
               git fetch -q --depth 1 origin "$base"
             fi
             changed=$(git diff --name-only --no-renames "$base" HEAD)
-            grep -qE '^(packages/flutter/cyl_cronet/example/|CYLCURLNetworkingDemo/|scripts/ci-(publish-screenshots|screenshot-[a-z]+)\.sh$)' <<< "$changed" || needed=false
+            grep -qE '^(packages/flutter/cyl_cronet/example/|CYLCURLNetworkingDemo/|scripts/ci-(publish-screenshots|screenshot-[a-z]+)\.sh$|scripts/verify-ios/run\.sh$)' <<< "$changed" || needed=false
           fi
           echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
 
