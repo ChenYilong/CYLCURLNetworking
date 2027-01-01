@@ -77,19 +77,45 @@ extension CYLCurlHTTP2Tests {
     func testAConnectionThatDiesInABodyIsNotReused() throws {
         // Its own origin: without the fix the dead connection stays in the pool and must not serve other tests.
         host = "127.0.0.1"
+        // It failed on CI only: the failure message says what the library saw of each request, and when.
+        let level = CYLCurlLogger.currentLogLevel(), handler = CYLCurlLogger.currentLogHandler()
+        defer {
+            CYLCurlLogger.setLogHandler(handler)
+            CYLCurlLogger.setLogLevel(level)
+        }
+        let trace = Trace()
+        CYLCurlLogger.setLogLevel(.info)
+        CYLCurlLogger.setLogHandler { _, _, message in
+            let kept = ["Starting request", "Received response", "Transfer failed"]
+            if kept.contains(where: message.hasPrefix) { trace.add(message) }
+        }
         func answer(_ path: String, timeout: TimeInterval) -> Answer {
             let box = Box()
             let done = DispatchSemaphore(value: 0)
-            client.dataTask(with: URLRequest(url: URL(string: "https://\(host):19448/\(path)")!, timeoutInterval: timeout)) { _, response, error in
+            trace.add("resume /\(path)")
+            let url = URL(string: "https://\(host):19448/\(path)")!
+            client.dataTask(with: URLRequest(url: url, timeoutInterval: timeout)) { _, response, error in
                 box[0] = Answer(status: (response as? HTTPURLResponse)?.statusCode ?? 0, error: (error as NSError?)?.code ?? 0)
                 done.signal()
             }.resume()
             XCTAssertEqual(done.wait(timeout: .now() + 60), .success, path)
+            trace.add("end /\(path)")
             return box[0]
         }
         XCTAssertEqual(answer("half", timeout: 3).error, NSURLErrorTimedOut)
         let next = answer("hello", timeout: 8)
-        XCTAssertEqual(next.status, 200, "the next request, error \(next.error)")
+        XCTAssertEqual(next.status, 200, "the next request, error \(next.error); \(trace.text)")
+    }
+
+    private final class Trace: @unchecked Sendable {
+        private let lock = NSLock()
+        private let start = DispatchTime.now().uptimeNanoseconds
+        private var lines: [String] = []
+        func add(_ line: String) {
+            let seconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
+            lock.withLock { lines.append(String(format: "+%.3f ", seconds) + line) }
+        }
+        var text: String { lock.withLock { lines.joined(separator: " | ") } }
     }
 
     /// Two streams of one connection are reset one after the other: the second says nothing new, the connection that was
