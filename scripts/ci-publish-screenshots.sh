@@ -5,9 +5,12 @@
 # commits them to the `ci-screenshots` branch of ChenYilong/ChenYilong under <project>/<pr-N or branch name>/<platform>/
 # (replacing that folder only), then shows them inline in the job summary and in one pull request comment of
 # github-actions[bot] that is updated in place and has one section per platform: a run rewrites its own section and keeps
-# the other. Every image URL is checked first: one that is malformed or does not load fails the run, and no comment is
-# posted. A refused push fails the run too, unless CYL_NO_SECRETS=true (a fork or Dependabot pull request): then it only
-# links the artifacts.
+# the other. Every image URL is checked first: one that is malformed, does not load or is not image/png fails the run, and
+# no comment is posted. A refused push fails the run too, unless CYL_NO_SECRETS=true (a fork or Dependabot pull request): then
+# it only links the artifacts.
+# The images published are copies shrunk like CVCM's scripts/shrink-screenshots.py: at most 603 px wide (no upscaling), aspect
+# kept, 256 colours. The folder given as argument keeps its full size. The shrink needs Pillow in the Python named by PYTHON
+# (default python3); a failure stops the run before anything is pushed. The example-screenshots job of ci.yml installs it.
 # Needs CYL_PUSH_TOKEN (git push only), GH_TOKEN (the comment), GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL,
 # GITHUB_STEP_SUMMARY; PR_NUMBER and HEAD_SHA for pull requests. CYL_PLATFORM is android (default) or ios.
 # CYL_DRY_RUN=<file> pushes and comments nothing, loads no URL and writes the comment body to <file>.
@@ -34,6 +37,45 @@ mapfile -t SHOT_PATHS < <(find "$SOURCE" -maxdepth 3 -name "*.png" -size +0 | so
 SHOTS=()
 for path in "${SHOT_PATHS[@]}"; do SHOTS+=("$(basename "$path")"); done
 echo "Found ${#SHOTS[@]} $TITLE screenshot(s): ${SHOTS[*]:-none}"
+
+# Copies of the screenshots, shrunk for the comment. The tokens are removed from Python's environment.
+if [[ ${#SHOTS[@]} -gt 0 ]]; then
+  SMALL=$(mktemp -d)
+  cp "${SHOT_PATHS[@]}" "$SMALL/"
+  env -u CYL_PUSH_TOKEN -u GH_TOKEN "${PYTHON:-python3}" -I - "$SMALL" <<'PY'
+import sys
+from pathlib import Path
+
+try:
+    from PIL import Image
+except ImportError:
+    sys.exit('::error::Pillow is not installed for the Python named by PYTHON (pip install pillow==13.0.0)')
+
+WIDTH = 603  # [EN] CVCM's width: half an iPhone screenshot, so the text stays readable.
+COLOURS = 256  # [EN] CVCM's colour count.
+
+
+def size(path):
+    with Image.open(path) as image:
+        return image.size
+
+
+def shrink(path):
+    with Image.open(path) as source:
+        image = source.convert('RGB')
+    if image.width > WIDTH:
+        image = image.resize((WIDTH, round(image.height * WIDTH / image.width)), Image.LANCZOS)
+    image.quantize(COLOURS, dither=Image.Dither.NONE).save(path, 'PNG', optimize=True)
+
+
+for path in sorted(Path(sys.argv[1]).glob('*.png')):
+    before, bytes_before = size(path), path.stat().st_size
+    shrink(path)
+    after, bytes_after = size(path), path.stat().st_size
+    print(f'{path.name}: {before[0]}x{before[1]} {bytes_before} bytes -> {after[0]}x{after[1]} {bytes_after} bytes')
+PY
+  mapfile -t SHOT_PATHS < <(find "$SMALL" -maxdepth 1 -name "*.png" -size +0 | sort)
+fi
 
 # Prints the pushed commit and nothing else: its output becomes the image URLs.
 publish() {
@@ -89,6 +131,13 @@ fi
 # The URL of a screenshot, pinned to the commit of the ci-screenshots branch.
 url() { echo "https://raw.githubusercontent.com/$SHOT_REPO/$SHA/$FOLDER/$1"; }
 
+# The image loads (HTTP success, with retries) and its content type is image/png.
+check_image() {
+  local type
+  type=$(curl -fsSIL --retry 4 --retry-delay 3 --retry-all-errors --max-time 20 -o /dev/null -w '%{content_type}' "$1") || return 1
+  [[ "$type" == image/png* ]]
+}
+
 # A broken URL must not reach the comment: check the form of each one, then that it loads (skipped on a dry run).
 if [[ -n "$SHA" ]]; then
   valid="^https://raw\.githubusercontent\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[0-9a-f]{40}/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/(android|ios)/[A-Za-z0-9._-]+\.png$"
@@ -98,8 +147,8 @@ if [[ -n "$SHA" ]]; then
     if [[ ! "$link" =~ $valid ]]; then
       echo "::error::malformed image URL: $link" >&2
       bad=1
-    elif [[ -z "${CYL_DRY_RUN:-}" ]] && ! curl -fsSIL --retry 4 --retry-delay 3 --retry-all-errors --max-time 20 -o /dev/null "$link"; then
-      echo "::error::image URL does not load: $link" >&2
+    elif [[ -z "${CYL_DRY_RUN:-}" ]] && ! check_image "$link"; then
+      echo "::error::image URL does not load as image/png: $link" >&2
       bad=1
     fi
   done
