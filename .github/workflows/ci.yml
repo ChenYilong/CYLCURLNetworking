@@ -395,7 +395,7 @@ jobs:
               git fetch -q --depth 1 origin "$base"
             fi
             changed=$(git diff --name-only --no-renames "$base" HEAD)
-            grep -qE '^(packages/flutter/cyl_cronet/example/|CYLCURLNetworkingDemo/|scripts/ci-(publish-screenshots|screenshot-[a-z]+)\.sh$)' <<< "$changed" || needed=false
+            grep -qE '^(packages/flutter/cyl_cronet/example/|CYLCURLNetworkingDemo/|scripts/ci-(publish-screenshots|screenshot-[a-z]+)\.sh$|scripts/verify-ios/run\.sh$)' <<< "$changed" || needed=false
           fi
           echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
 
@@ -509,6 +509,13 @@ jobs:
           pattern: example-screenshot-ios-*
           merge-multiple: true
           path: build/screenshots-ios
+      # Pillow shrinks the copies of the screenshots before they are published (ci-publish-screenshots.sh). No secret here:
+      # the tokens are given to the publish steps only.
+      - name: Install Pillow for the shrink (ci-publish-screenshots.sh)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow==13.0.0
+          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
       - name: Publish screenshots (ci-publish-screenshots.sh)
         env:
           CYL_PUSH_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
