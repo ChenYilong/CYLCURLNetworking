@@ -12,7 +12,7 @@ This area is everything that is not library code: the shell/Python/Kotlin/Swift 
 
 Common pattern of every `verify-*/run.sh`: copy the repo into a fresh `/tmp/cylverify.*` folder (excluding `._*`, `.git`, build output), inject test sources, generate a throwaway test CA (`verify-ios/make-cert.sh`), start `verify-ios/server.py` on port 18443, run the platform tests, print a server-log summary and the work folder, exit non-zero on failure. Test hosts: `api.cyl.test`, `proxy.cyl.test`, `nomap.cyl.test` (all in the leaf certificate), `wrong.cyl.test` (mapped but NOT in the certificate, to prove the name check).
 
-Skipped: `Binaries/` (prebuilt xcframeworks, `libcylcurl.so`, Maven repository), `third-party-licenses/` (verbatim licenses), `cacert.pem` (vendored CA bundle), `gradle.lockfile` files (generated), `docs/assets/` (image), `docs/learn-codebase/notes/` (readers' output). Every other file under `scripts/`, `.github/`, `docs/` and `README.md`, `CHANGELOG.md`, `AGENTS.md` was read in full.
+Skipped: `Binaries/` (prebuilt xcframeworks, `libcylcurl.so`, Maven repository), `third-party-licenses/` (verbatim licenses), `cacert.pem` (vendored CA bundle), `gradle.lockfile` files (generated), `docs/assets/` (image), `docs/instructions/learn-codebase/notes/` (readers' output). Every other file under `scripts/`, `.github/`, `docs/` and `README.md`, `CHANGELOG.md`, `AGENTS.md` was read in full.
 New since 5d34ac7 in this area: `build-libcurl.sh`, `build-libcurl-android.sh`, `release/check-version-floor.py`, `verify-android/{CronetEngineVerifyTest.kt,CurlEngineVerifyTest.kt,curl-host.sh}`, `docs/Network-Engine*.md`.
 
 ## 2. File-by-file map
@@ -105,7 +105,7 @@ Evidence: checked-in-source; none reproduced.
 3. `CYLHttpClient.kt:18` KDoc shows `CYLCurlEngine(context)`; the constructor takes PEM bytes or nothing.
 4. `docs/cross-platform-feasibility.md:12` and `:97` say a React Native iOS app must add `Cronet` to the App target; `:170` says SwiftPM embeds it and that is no longer needed.
 5. `docs/instructions/testing.md` forbids tests that depend on live hosts; `CYLCurlTests` sends to example.com and httpbin.org (`Package.swift` comment) and `verify-ios` runs it.
-6. `docs/learn-codebase/README.md:350` still says Swift tools 5.6 for the mirror README; `Package.swift:1` is 6.1.
+6. Resolved: `scripts/spm-mirror-README.md` line 7 now says Swift tools 6.1+, as `Package.swift:1` does. The guide at the time of this run (its line 350) said 5.6.
 7. `CHANGELOG.md` "Unreleased" lists only the Android client: no iOS `CYLNetworkEngine` / `CYLCurl`, no Swift tools 6.1 break.
 8. `docs/Release.md:40` and `:44` package table lacks `CYLNetworkEngine`, `CYLCurl` and the three new Maven artifacts.
 9. `docs/instructions/scripts.md:29` (verify-android) and `docs/Test-Handoff.md:11` do not mention the NDK and CMake the curl module now needs; `docs/task-log.md` says a run used NDK 28.2 (read-only).

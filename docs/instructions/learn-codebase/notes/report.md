@@ -2,7 +2,7 @@
 
 > Commit read: ab4ca52 (master 4135ac9 plus test, script and document fixes on `chore/owner-tasks-4`). Date: 2026-12-17. Status: unverified (AI-generated; not reviewed by the maintainer). Mode: weekly, incremental from 5d34ac7.
 
-Request: OUTPUT_DIR `docs/learn-codebase/notes/`, SKILLS_DIR `skills/`. Three readers re-read iOS, Android and scripts/CI/docs. Flutter, React Native, mini program and HarmonyOS were not re-read (only one HarmonyOS README changed); their notes still describe 5d34ac7.
+Request: OUTPUT_DIR `docs/instructions/learn-codebase/notes/`, SKILLS_DIR `skills/`. Three readers re-read iOS, Android and scripts/CI/docs. Flutter, React Native, mini program and HarmonyOS were not re-read (only one HarmonyOS README changed); their notes still describe 5d34ac7.
 
 | Area | Note | Skill files updated |
 | --- | --- | --- |
