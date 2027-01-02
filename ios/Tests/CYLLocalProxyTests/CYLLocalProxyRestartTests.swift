@@ -16,9 +16,9 @@ final class CYLLocalProxyRestartTests: XCTestCase {
     private func start(_ preferredPort: UInt16) -> UInt16 {
         let started = expectation(description: "started")
         var port: UInt16 = 0
-        proxy.start(preferredPort: preferredPort) { p, error in
+        proxy.start(preferredPort: preferredPort) { boundPort, error in
             XCTAssertNil(error)
-            port = p
+            port = boundPort
             started.fulfill()
         }
         wait(for: [started], timeout: 10)
