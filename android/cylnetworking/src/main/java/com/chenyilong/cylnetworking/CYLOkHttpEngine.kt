@@ -23,7 +23,9 @@ class CYLOkHttpEngine @JvmOverloads constructor(
         val builder = okHttpClient.newBuilder()
             .followRedirects(options.followRedirects)
             .followSslRedirects(options.followRedirects)
-        if (options.connectTimeoutMillis > 0) builder.connectTimeout(options.connectTimeoutMillis, TimeUnit.MILLISECONDS)
+        if (options.connectTimeoutMillis > 0) {
+            builder.connectTimeout(options.connectTimeoutMillis, TimeUnit.MILLISECONDS)
+        }
         val headers = Headers.Builder().apply { request.headers.forEach { (name, value) -> add(name, value) } }.build()
         val body = request.body?.let { it.bytes.toRequestBody(request.headers["Content-Type"]?.toMediaTypeOrNull()) }
         val call = builder.build().newCall(
@@ -34,7 +36,8 @@ class CYLOkHttpEngine @JvmOverloads constructor(
 
     private inner class Exchange(private val call: Call, private val request: CYLRequest) : CYLExchange {
         override fun execute(): CYLResponse = call.execute().use { response ->
-            // OkHttp keeps a header line with a name CYLHeaders refuses; it is skipped, not an exception from execute().
+            // OkHttp keeps a header line with a name CYLHeaders refuses; it is skipped,
+            // not an exception from execute().
             val headers = CYLHeaders.Builder().apply {
                 response.headers.forEach { (name, value) -> runCatching { add(name, value) } }
             }.build()

@@ -25,18 +25,18 @@ import java.util.logging.Logger
  * A local HTTP proxy for WebView traffic with IP direct connection (HTTPDNS).
  *
  * The WebView is pointed at `127.0.0.1:<port>` (see [CYLLocalProxyWebView]). For `https://` and `wss://` it sends
- * `CONNECT host:443`; the proxy connects to the IP that [setHostMappings] or [resolver] gives for the host and then only
- * relays bytes. TLS stays between the WebView and the server, so SNI and the certificate check use the real host name,
- * and no certificate is installed. For `http://` the WebView sends the request in absolute form; the proxy forwards it
- * in origin form with `Connection: close`, so each proxied plain-HTTP connection carries one request.
+ * `CONNECT host:443`; the proxy connects to the IP that [setHostMappings] or [resolver] gives for the host and then
+ * only relays bytes. TLS stays between the WebView and the server, so SNI and the certificate check use the real host
+ * name, and no certificate is installed. For `http://` the WebView sends the request in absolute form; the proxy
+ * forwards it in origin form with `Connection: close`, so each proxied plain-HTTP connection carries one request.
  *
  * The proxy listens on the loopback address only. Other apps on the same device can still reach a loopback port, as
  * with any local server; the proxy only makes connections those apps could make themselves.
  */
 class CYLLocalProxy {
     /**
-     * Called for each tunnel or request, for logging. `address` is null when every address failed. An [Exception] thrown
-     * here is written to the log and the connection goes on; an [Error] closes the connection.
+     * Called for each tunnel or request, for logging. `address` is null when every address failed. An [Exception]
+     * thrown here is written to the log and the connection goes on; an [Error] closes the connection.
      */
     fun interface Listener {
         fun onConnection(host: String, port: Int, address: InetAddress?, error: Throwable?)
@@ -49,8 +49,8 @@ class CYLLocalProxy {
     /**
      * Called when [setHostMappings] has no entry for a host, for example to read an HTTPDNS SDK's cache. Runs on a
      * proxy thread and may block. Return null or an empty list to use the system DNS. If it throws an [Exception], the
-     * lookup counts as failed: the system DNS is used only when [fallbackToSystemDns] is true, otherwise the client gets
-     * a 502. An [Error] closes the connection, with no 502 and no call of [listener].
+     * lookup counts as failed: the system DNS is used only when [fallbackToSystemDns] is true, otherwise the client
+     * gets a 502. An [Error] closes the connection, with no 502 and no call of [listener].
      */
     @Volatile
     var resolver: ((host: String) -> List<String>?)? = null
@@ -63,15 +63,15 @@ class CYLLocalProxy {
     var fallbackToSystemDns: Boolean = true
 
     @Volatile
-    var connectTimeoutMillis: Int = 10_000
+    var connectTimeoutMillis: Int = CONNECT_TIMEOUT_MILLIS
 
     /** How long a client may take to send the request head. */
     @Volatile
-    var headTimeoutMillis: Int = 30_000
+    var headTimeoutMillis: Int = HEAD_TIMEOUT_MILLIS
 
     /** After one direction of a tunnel ends, how long the other may stay silent before both sockets are closed. */
     @Volatile
-    internal var halfClosedTimeoutMillis: Int = 60_000
+    internal var halfClosedTimeoutMillis: Int = HALF_CLOSED_TIMEOUT_MILLIS
 
     internal var serverSocket: ServerSocket? = null
         private set
@@ -110,6 +110,7 @@ class CYLLocalProxy {
             Thread(r, "CYLLocalProxy-${threadCount.incrementAndGet()}").apply { isDaemon = true }
         }
         val ended = CountDownLatch(1)
+        var handedOver = false
         try {
             pool.execute {
                 try {
@@ -118,10 +119,12 @@ class CYLLocalProxy {
                     ended.countDown()
                 }
             }
-        } catch (e: Throwable) {
-            socket.closeQuietly()
-            pool.shutdown()
-            throw e
+            handedOver = true
+        } finally {
+            if (!handedOver) {
+                socket.closeQuietly()
+                pool.shutdown()
+            }
         }
         serverSocket = socket
         executor = pool
@@ -140,21 +143,7 @@ class CYLLocalProxy {
         serverSocket = null
         executor?.shutdown()
         executor = null
-        awaitAcceptEnd()
-    }
-
-    /**
-     * On Linux and Android, closing a socket while a thread is in accept() only wakes that thread: the port stays taken
-     * until it has left the call, and a start() right after stop() would move to another port.
-     */
-    private fun awaitAcceptEnd() {
-        try {
-            if (acceptEnded?.await(ACCEPT_END_MILLIS, TimeUnit.MILLISECONDS) == false) {
-                logWarning("the port may still be taken", TimeoutException("accept thread still running"))
-            }
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
+        awaitAcceptEnd(acceptEnded)
         acceptEnded = null
     }
 
@@ -170,20 +159,10 @@ class CYLLocalProxy {
 
     /** Accepts until the listening socket is closed, and leaves it closed, so that [isRunning] is then false. */
     internal fun acceptLoop(server: ServerSocket, pool: ExecutorService) {
-        var failing = false
         try {
             while (!server.isClosed) {
-                try {
-                    val client = server.accept()
-                    failing = false
-                    serve(client, server, pool)
-                } catch (e: IOException) {
-                    if (server.isClosed) break
-                    // For example out of file descriptors: try again, and log the first failure of a run only.
-                    if (!failing) logWarning("accept failed, retrying", e)
-                    failing = true
-                    Thread.sleep(ACCEPT_RETRY_MILLIS)
-                }
+                val client = acceptNext(server) ?: break
+                serve(client, server, pool)
             }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -216,14 +195,14 @@ class CYLLocalProxy {
             val input = client.getInputStream()
             val (headBytes, extra) = readHead(input) ?: return client.closeQuietly()
             val request = parseHead(headBytes)
-            if (request == null) {
-                respond(client, 400, "Bad Request")
-                return
-            }
-            val server = connect(request.host, request.port)
+            val server = request?.let { connect(it.host, it.port) }
             upstream = server
-            if (server == null) {
-                respond(client, 502, "Bad Gateway")
+            if (request == null || server == null) {
+                if (request == null) {
+                    respond(client, STATUS_BAD_REQUEST, "Bad Request")
+                } else {
+                    respond(client, STATUS_BAD_GATEWAY, "Bad Gateway")
+                }
                 return
             }
             // Set before the first read of either direction: a read that is already blocked keeps its old timeout.
@@ -237,7 +216,9 @@ class CYLLocalProxy {
             // The second direction is handed over before anything is sent: a proxy stopped while this request was
             // connecting rejects it, and then the origin gets nothing and the client no 200.
             val headSent = CountDownLatch(1)
-            pool.execute { pumpAfter(headSent, upstreamIn, clientOut, client, server, relay) }
+            pool.execute {
+                if (awaitHeadSent(headSent, client, server)) pump(upstreamIn, clientOut, client, server, relay)
+            }
             try {
                 if (request.isConnect) {
                     clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
@@ -259,41 +240,6 @@ class CYLLocalProxy {
         }
     }
 
-    /** [pump], once the other direction has sent the head. */
-    private fun pumpAfter(
-        headSent: CountDownLatch,
-        from: InputStream,
-        to: OutputStream,
-        toSocket: Socket,
-        fromSocket: Socket,
-        relay: Relay,
-    ) {
-        try {
-            headSent.await()
-        } catch (e: InterruptedException) {
-            toSocket.closeQuietly()
-            fromSocket.closeQuietly()
-            Thread.currentThread().interrupt()
-            return
-        }
-        pump(from, to, toSocket, fromSocket, relay)
-    }
-
-    /** What the two directions of one tunnel share. */
-    internal class Relay(private val idleTimeoutMillis: Int) {
-        val done = AtomicInteger()
-
-        /** `System.nanoTime()` when the first direction ended, or null while both run. */
-        @Volatile
-        var halfClosedAt: Long? = null
-
-        /** Whether a silent direction should give up: the other one ended at least the idle timeout ago. */
-        fun expired(): Boolean {
-            val since = halfClosedAt ?: return false
-            return System.nanoTime() - since >= idleTimeoutMillis * NANOS_PER_MILLI
-        }
-    }
-
     /**
      * Copies until EOF and half-closes the destination. The second direction to finish closes both sockets. A read
      * timeout is ignored while both directions run; after one ended, it ends the other once [Relay.expired].
@@ -302,12 +248,7 @@ class CYLLocalProxy {
         try {
             val buffer = ByteArray(RELAY_BUFFER_BYTES)
             while (true) {
-                val n = try {
-                    from.read(buffer)
-                } catch (e: SocketTimeoutException) {
-                    if (relay.expired()) throw e
-                    continue
-                }
+                val n = relay.read(from, buffer)
                 if (n < 0) break
                 to.write(buffer, 0, n)
                 to.flush()
@@ -325,7 +266,41 @@ class CYLLocalProxy {
         }
     }
 
+    /** What the two directions of one tunnel share. */
+    internal class Relay(private val idleTimeoutMillis: Int) {
+        val done = AtomicInteger()
+
+        /** `System.nanoTime()` when the first direction ended, or null while both run. */
+        @Volatile
+        var halfClosedAt: Long? = null
+
+        /** Whether a silent direction should give up: the other one ended at least the idle timeout ago. */
+        fun expired(): Boolean {
+            val since = halfClosedAt ?: return false
+            return System.nanoTime() - since >= idleTimeoutMillis * NANOS_PER_MILLI
+        }
+
+        /** Reads from [from]. A read timeout is ignored while both directions run, and rethrown once [expired]. */
+        fun read(from: InputStream, buffer: ByteArray): Int {
+            while (true) {
+                try {
+                    return from.read(buffer)
+                } catch (e: SocketTimeoutException) {
+                    if (expired()) throw e
+                }
+            }
+        }
+    }
+
     private fun connect(host: String, port: Int): Socket? {
+        /** Calls [listener]. It only reports, so its exception does not end the connection. */
+        fun report(address: InetAddress?, error: Throwable?) {
+            try {
+                listener?.onConnection(host, port, address, error)
+            } catch (e: Exception) {
+                logWarning("the listener threw", e)
+            }
+        }
         var lastError: Throwable? = null
         for (address in candidates(host) { lastError = it }) {
             val socket = Socket()
@@ -333,7 +308,7 @@ class CYLLocalProxy {
             try {
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(address, port), connectTimeoutMillis)
-                report(host, port, address, null)
+                report(address, null)
                 connected = true
                 return socket
             } catch (e: Exception) {
@@ -342,17 +317,8 @@ class CYLLocalProxy {
                 if (!connected) socket.closeQuietly()
             }
         }
-        report(host, port, null, lastError ?: IOException("no address for $host"))
+        report(null, lastError ?: IOException("no address for $host"))
         return null
-    }
-
-    /** Calls [listener]. It only reports, so its exception does not end the connection. */
-    private fun report(host: String, port: Int, address: InetAddress?, error: Throwable?) {
-        try {
-            listener?.onConnection(host, port, address, error)
-        } catch (e: Exception) {
-            logWarning("the listener threw", e)
-        }
     }
 
     /** Mapped addresses first, then [resolver], then (if allowed or nothing was mapped) the system DNS. */
@@ -382,21 +348,6 @@ class CYLLocalProxy {
         }
     }
 
-    private fun respond(client: Socket, status: Int, reason: String) {
-        try {
-            val body = "$status $reason\n"
-            client.getOutputStream().write(
-                ("HTTP/1.1 $status $reason\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\n" +
-                    "Connection: close\r\n\r\n$body").toByteArray(Charsets.ISO_8859_1),
-            )
-            client.getOutputStream().flush()
-        } catch (_: IOException) {
-            // The client went away before the error response was written.
-        } finally {
-            client.closeQuietly()
-        }
-    }
-
     /** A parsed request head: a CONNECT, or a plain-HTTP request in absolute form. */
     internal data class Request(
         val isConnect: Boolean,
@@ -416,8 +367,13 @@ class CYLLocalProxy {
         private const val MAX_PORT = 65_535
         private const val NANOS_PER_MILLI = 1_000_000L
         private const val HTTP_PREFIX = "http://"
-        private const val ACCEPT_RETRY_MILLIS = 100L
-        private const val ACCEPT_END_MILLIS = 1_000L
+        private const val CONNECT_TIMEOUT_MILLIS = 10_000
+        private const val HEAD_TIMEOUT_MILLIS = 30_000
+        private const val HALF_CLOSED_TIMEOUT_MILLIS = 60_000
+        private const val REQUEST_LINE_PARTS = 3
+        private const val MAX_IPV4_OCTET = 255
+        private const val STATUS_BAD_REQUEST = 400
+        private const val STATUS_BAD_GATEWAY = 502
         private val CRLFCRLF = byteArrayOf(13, 10, 13, 10)
 
         /** Reads up to and including the blank line. Returns the head and any bytes read past it, or null on EOF. */
@@ -426,7 +382,7 @@ class CYLLocalProxy {
             val buffer = ByteArray(HEAD_READ_BYTES)
             while (out.size() < MAX_HEAD) {
                 val n = input.read(buffer)
-                if (n < 0) return null
+                if (n < 0) break
                 out.write(buffer, 0, n)
                 val all = out.toByteArray()
                 val end = indexOf(all, CRLFCRLF)
@@ -442,45 +398,64 @@ class CYLLocalProxy {
             val text = String(head, Charsets.ISO_8859_1)
             val requestLine = text.substringBefore("\r\n")
             val parts = requestLine.split(' ')
-            if (parts.size != 3 || !parts[2].startsWith("HTTP/1.")) return null
+            if (parts.size != REQUEST_LINE_PARTS || !parts[2].startsWith("HTTP/1.")) return null
             val (method, target, version) = parts
-            if (method.equals("CONNECT", ignoreCase = true)) {
-                val (host, port) = splitHostPort(target, defaultPort = -1) ?: return null
-                if (port !in 1..MAX_PORT) return null
-                return Request(true, "CONNECT", host, port, "", version)
+            return if (method.equals("CONNECT", ignoreCase = true)) {
+                parseConnect(target, version)
+            } else {
+                parseAbsolute(method, target, version)
             }
+        }
+
+        /** A CONNECT target, `host:port`. */
+        private fun parseConnect(target: String, version: String): Request? {
+            val hostPort = splitHostPort(target, defaultPort = -1)?.takeIf { (_, port) -> port in 1..MAX_PORT }
+            return hostPort?.let { (host, port) -> Request(true, "CONNECT", host, port, "", version) }
+        }
+
+        /** A plain-HTTP request target in absolute form, `http://authority/path`. */
+        private fun parseAbsolute(method: String, target: String, version: String): Request? {
             if (!target.regionMatches(0, HTTP_PREFIX, 0, HTTP_PREFIX.length, ignoreCase = true)) return null
             val rest = target.substring(HTTP_PREFIX.length)
             val slash = rest.indexOfAny(charArrayOf('/', '?')).let { if (it < 0) rest.length else it }
             val authority = rest.substring(0, slash).substringAfterLast('@')
             var path = rest.substring(slash).ifEmpty { "/" }
             if (path.startsWith("?")) path = "/$path"
-            val (host, port) = splitHostPort(authority, defaultPort = 80) ?: return null
-            if (port !in 1..MAX_PORT) return null
-            return Request(false, method, host, port, path, version)
+            val hostPort = splitHostPort(authority, defaultPort = 80)?.takeIf { (_, port) -> port in 1..MAX_PORT }
+            return hostPort?.let { (host, port) -> Request(false, method, host, port, path, version) }
         }
 
         /** `host:port`, `[v6]:port`, or (with a default port) a bare host. Returns the host without brackets. */
         fun splitHostPort(authority: String, defaultPort: Int): Pair<String, Int>? {
             if (authority.isEmpty()) return null
-            if (authority.startsWith("[")) {
-                val close = authority.indexOf(']')
-                if (close < 0) return null
-                val host = authority.substring(1, close)
-                val after = authority.substring(close + 1)
-                val port = when {
-                    after.isEmpty() -> defaultPort
-                    after.startsWith(":") -> after.substring(1).toIntOrNull() ?: return null
-                    else -> return null
-                }
-                return if (host.isEmpty() || port < 0) null else host to port
+            return if (authority.startsWith("[")) {
+                splitBracketed(authority, defaultPort)
+            } else {
+                splitPlain(authority, defaultPort)
             }
+        }
+
+        /** `[v6]:port`, or `[v6]` with the default port. The host is returned without brackets. */
+        private fun splitBracketed(authority: String, defaultPort: Int): Pair<String, Int>? {
+            val close = authority.indexOf(']')
+            val after = if (close < 0) null else authority.substring(close + 1)
+            val port = when {
+                after == null -> null
+                after.isEmpty() -> defaultPort
+                after.startsWith(":") -> after.substring(1).toIntOrNull()
+                else -> null
+            }
+            val host = if (close < 0) "" else authority.substring(1, close)
+            return if (port == null || host.isEmpty() || port < 0) null else host to port
+        }
+
+        /** `host:port`, or a bare host when [defaultPort] is not negative. */
+        private fun splitPlain(authority: String, defaultPort: Int): Pair<String, Int>? {
             val colon = authority.lastIndexOf(':')
-            if (colon < 0) return if (defaultPort < 0) null else authority to defaultPort
+            if (colon < 0) return authority.takeIf { defaultPort >= 0 }?.let { it to defaultPort }
             val host = authority.substring(0, colon)
-            if (host.isEmpty() || host.contains(':')) return null
-            val port = authority.substring(colon + 1).toIntOrNull() ?: return null
-            return host to port
+            val port = authority.substring(colon + 1).toIntOrNull()
+            return if (port == null || host.isEmpty() || host.contains(':')) null else host to port
         }
 
         private val HOP_BY_HOP = setOf("proxy-connection", "proxy-authorization", "connection", "keep-alive")
@@ -501,7 +476,8 @@ class CYLLocalProxy {
         /** An IPv4 or IPv6 literal, without DNS. Null for anything else. */
         fun parseIpLiteral(ip: String): InetAddress? {
             val s = ip.trim().removePrefix("[").removeSuffix("]")
-            val isV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(s) && s.split('.').all { it.toInt() <= 255 }
+            val isV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(s) &&
+                s.split('.').all { it.toInt() <= MAX_IPV4_OCTET }
             val isV6 = s.contains(':') && Regex("""[0-9A-Fa-f:.]+(%[A-Za-z0-9]+)?""").matches(s)
             if (!isV4 && !isV6) return null
             return try {
@@ -524,6 +500,9 @@ class CYLLocalProxy {
 /** java.util.logging reaches logcat on Android and, unlike android.util.Log, also works in JVM unit tests. */
 private val logger = Logger.getLogger("CYLLocalProxy")
 
+private const val ACCEPT_RETRY_MILLIS = 100L
+private const val ACCEPT_END_MILLIS = 1_000L
+
 private fun logWarning(message: String, error: Throwable) {
     try {
         logger.log(Level.WARNING, message, error)
@@ -534,4 +513,66 @@ private fun logWarning(message: String, error: Throwable) {
 
 private fun Closeable.closeQuietly() {
     try { close() } catch (_: IOException) { /* nothing to do when closing fails */ }
+}
+
+/**
+ * Accepts the next connection. A failed accept is retried after [ACCEPT_RETRY_MILLIS], and only the first failure of a
+ * run is logged. Returns null once the listening socket is closed.
+ */
+private fun acceptNext(server: ServerSocket): Socket? {
+    var failing = false
+    while (!server.isClosed) {
+        try {
+            return server.accept()
+        } catch (e: IOException) {
+            if (server.isClosed) break
+            // For example out of file descriptors: try again, and log the first failure of a run only.
+            if (!failing) logWarning("accept failed, retrying", e)
+            failing = true
+            Thread.sleep(ACCEPT_RETRY_MILLIS)
+        }
+    }
+    return null
+}
+
+/** Waits until the head has been sent. Returns false when interrupted, after closing both sockets. */
+private fun awaitHeadSent(headSent: CountDownLatch, client: Socket, server: Socket): Boolean {
+    try {
+        headSent.await()
+    } catch (e: InterruptedException) {
+        client.closeQuietly()
+        server.closeQuietly()
+        Thread.currentThread().interrupt()
+        return false
+    }
+    return true
+}
+
+/**
+ * On Linux and Android, closing a socket while a thread is in accept() only wakes that thread: the port stays taken
+ * until it has left the call, and a start() right after stop() would move to another port.
+ */
+private fun awaitAcceptEnd(ended: CountDownLatch?) {
+    try {
+        if (ended?.await(ACCEPT_END_MILLIS, TimeUnit.MILLISECONDS) == false) {
+            logWarning("the port may still be taken", TimeoutException("accept thread still running"))
+        }
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+    }
+}
+
+private fun respond(client: Socket, status: Int, reason: String) {
+    try {
+        val body = "$status $reason\n"
+        client.getOutputStream().write(
+            ("HTTP/1.1 $status $reason\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\n" +
+                "Connection: close\r\n\r\n$body").toByteArray(Charsets.ISO_8859_1),
+        )
+        client.getOutputStream().flush()
+    } catch (_: IOException) {
+        // The client went away before the error response was written.
+    } finally {
+        client.closeQuietly()
+    }
 }

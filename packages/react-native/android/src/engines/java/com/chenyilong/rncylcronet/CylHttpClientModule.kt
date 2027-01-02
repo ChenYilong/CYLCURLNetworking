@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * `io.github.chenyilong:cyl-curl-networking` and its engines. Compiled in only with the Gradle property
  * `cylEnginesVersion` (see android/build.gradle).
  *
- * The Cronet engine sends through `CYLCronet`: start it first with `CylCronet.start()` (index.ts); its host mappings apply.
+ * The Cronet engine sends through `CYLCronet`: start it first with `CylCronet.start()` (index.ts); its host
+ * mappings apply.
  */
 class CylHttpClientModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
     override fun getName() = NAME
@@ -55,22 +56,38 @@ class CylHttpClientModule(reactContext: ReactApplicationContext) : ReactContextB
             // Missing keys take the defaults: ReadableMap.getDouble and getBoolean throw on them.
             fun has(key: String) = config.hasKey(key) && !config.isNull(key)
             val mappings = if (has("hostMappings")) {
-                config.getMap("hostMappings")!!.toHashMap().mapValues { it.value.toString() }
+                requireNotNull(config.getMap("hostMappings")) { "hostMappings must not be null" }
+                    .toHashMap()
+                    .mapValues { it.value.toString() }
             } else {
                 emptyMap()
             }
-            val engine: CYLNetworkEngine = when (val name = if (has("engine")) config.getString("engine")!! else "default") {
+            val name = if (has("engine")) {
+                requireNotNull(config.getString("engine")) { "engine must not be null" }
+            } else {
+                "default"
+            }
+            val engine: CYLNetworkEngine = when (name) {
                 "default", "okhttp" -> CYLOkHttpEngine(OkHttpClient.Builder().dns(mappedDns(mappings)).build())
                 "libcurl" -> CYLCurlEngine(hostMappings = mappings)
                 "cronet" -> {
-                    require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }
+                    require(mappings.isEmpty()) {
+                        "the cronet engine takes its host mappings from CylCronet.start / setHostMappings"
+                    }
                     CYLCronetEngine()
                 }
                 else -> throw IllegalArgumentException("unknown engine $name")
             }
             val client = CYLHttpClient.Builder()
                 .engine(engine)
-                .connectTimeout(if (has("connectTimeoutMs")) config.getDouble("connectTimeoutMs").toLong() else 10_000L, TimeUnit.MILLISECONDS)
+                .connectTimeout(
+                    if (has("connectTimeoutMs")) {
+                        config.getDouble("connectTimeoutMs").toLong()
+                    } else {
+                        DEFAULT_CONNECT_TIMEOUT_MS
+                    },
+                    TimeUnit.MILLISECONDS,
+                )
                 .followRedirects(!has("followRedirects") || config.getBoolean("followRedirects"))
                 .build()
             val id = nextClient.getAndIncrement()
@@ -87,12 +104,20 @@ class CylHttpClientModule(reactContext: ReactApplicationContext) : ReactContextB
     /** The OkHttp engine's HTTPDNS: a mapped host resolves to its address; TLS still checks the host name. */
     private fun mappedDns(mappings: Map<String, String>): Dns {
         val byHost = mappings.mapKeys { it.key.lowercase() }
-        return Dns { host -> byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }
+        return Dns { host ->
+            byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host)
+        }
     }
 
     @ReactMethod
     fun execute(
-        clientId: Int, callId: Int, url: String, method: String, headers: ReadableArray, bodyBase64: String?, promise: Promise,
+        clientId: Int,
+        callId: Int,
+        url: String,
+        method: String,
+        headers: ReadableArray,
+        bodyBase64: String?,
+        promise: Promise,
     ) {
         val client = clients[clientId] ?: return promise.reject("not_started", "unknown client $clientId")
         if (client.engine is CYLCronetEngine && !cronetStarted()) {
@@ -149,12 +174,15 @@ class CylHttpClientModule(reactContext: ReactApplicationContext) : ReactContextB
         putString("protocol", protocol)
         putString("engine", engine)
         val lines = Arguments.createArray()
-        headers.forEach { (name, value) -> lines.pushArray(Arguments.createArray().apply { pushString(name); pushString(value) }) }
+        headers.forEach { (name, value) ->
+            lines.pushArray(Arguments.createArray().apply { pushString(name); pushString(value) })
+        }
         putArray("headers", lines)
         putString("bodyBase64", Base64.encodeToString(body.bytes(), Base64.NO_WRAP))
     }
 
     companion object {
         const val NAME = "CylHttpClient"
+        private const val DEFAULT_CONNECT_TIMEOUT_MS = 10_000L
     }
 }

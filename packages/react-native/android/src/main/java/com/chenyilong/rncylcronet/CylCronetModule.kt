@@ -72,7 +72,7 @@ class CylCronetModule(private val reactContext: ReactApplicationContext) : React
     }
 
     private fun ReadableMap?.toStringMap(): Map<String, String> =
-        this?.toHashMap()?.mapValues { it.value.toString() } ?: emptyMap()
+        (this?.toHashMap()?.mapValues { it.value.toString() }).orEmpty()
 
     companion object {
         const val NAME = "CylCronet"

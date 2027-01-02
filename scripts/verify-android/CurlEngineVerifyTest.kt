@@ -13,6 +13,8 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 
+private const val MIN_SYSTEM_CA_COUNT = 100
+
 /** Run only through run.sh: the host runs the server on port 18443; the emulator reaches it at 10.0.2.2. */
 class CurlEngineVerifyTest {
     private val context = InstrumentationRegistry.getInstrumentation().context
@@ -56,7 +58,7 @@ class CurlEngineVerifyTest {
     fun systemCasAreRead() {
         val pem = String(CYLCurlEngine.systemCaPem(), Charsets.US_ASCII)
         val count = pem.split("-----BEGIN CERTIFICATE-----").size - 1
-        assertTrue("only $count system CAs", count > 100)
+        assertTrue("only $count system CAs", count > MIN_SYSTEM_CA_COUNT)
     }
 
     @Test

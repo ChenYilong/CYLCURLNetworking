@@ -23,7 +23,8 @@ class CylCronetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         // Present only when the app set the Gradle property cylEnginesVersion (the engines are then compiled in).
         engineHandler = try {
             Class.forName("com.chenyilong.cyl_cronet.CylHttpClientHandler")
-                .getConstructor(io.flutter.plugin.common.BinaryMessenger::class.java).newInstance(binding.binaryMessenger)
+                .getConstructor(io.flutter.plugin.common.BinaryMessenger::class.java)
+                .newInstance(binding.binaryMessenger)
         } catch (_: ClassNotFoundException) {
             null
         }
@@ -61,13 +62,13 @@ class CylCronetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                             enableHttp2 = call.argument<Boolean>("enableHttp2") ?: true,
                             enableBrotli = call.argument<Boolean>("enableBrotli") ?: true,
                             userAgent = call.argument<String>("userAgent"),
-                            hostMappings = call.argument<Map<String, String>>("hostMappings") ?: emptyMap(),
+                            hostMappings = call.argument<Map<String, String>>("hostMappings").orEmpty(),
                         ),
                     )
                     result.success(null)
                 }
                 "setHostMappings" -> {
-                    CYLCronet.setHostMappings(call.argument<Map<String, String>>("hostMappings") ?: emptyMap())
+                    CYLCronet.setHostMappings(call.argument<Map<String, String>>("hostMappings").orEmpty())
                     result.success(null)
                 }
                 "request" -> request(call, result)
@@ -84,7 +85,7 @@ class CylCronetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         CYLCronet.request(
             url = call.argument<String>("url") ?: throw IllegalArgumentException("url is required"),
             method = call.argument<String>("method") ?: "GET",
-            headers = call.argument<Map<String, String>>("headers") ?: emptyMap(),
+            headers = call.argument<Map<String, String>>("headers").orEmpty(),
             body = call.argument<ByteArray>("body"),
         ) { response, error ->
             // Cronet calls back on its executor; a MethodChannel result must be answered on the main thread.

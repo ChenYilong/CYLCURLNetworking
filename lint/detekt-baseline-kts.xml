@@ -2,9 +2,5 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ForbiddenComment:build.gradle.kts$// TODO: Add your own signing config for the release build.</ID>
-    <ID>ForbiddenComment:build.gradle.kts$// TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).</ID>
-    <ID>MaxLineLength:build.gradle.kts$// TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).</ID>
-    <ID>MaxLineLength:build.gradle.kts$// is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)</ID>
   </CurrentIssues>
 </SmellBaseline>

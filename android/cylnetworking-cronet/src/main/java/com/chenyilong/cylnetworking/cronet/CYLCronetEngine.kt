@@ -53,15 +53,16 @@ class CYLCronetEngine : CYLNetworkEngine {
                 if (canceled) throw IOException("Canceled")
                 urlRequest = builder.build().also { it.start() }
             }
-            try {
+            val failure: Throwable? = try {
                 return result.get()
             } catch (e: ExecutionException) {
-                throw e.cause as? IOException ?: IOException(e.cause)
+                e.cause
             } catch (e: InterruptedException) {
                 cancel()
                 Thread.currentThread().interrupt()
                 throw IOException("Canceled", e)
             }
+            throw failure as? IOException ?: IOException(failure)
         }
 
         override fun cancel() {

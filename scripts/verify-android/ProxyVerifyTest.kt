@@ -14,6 +14,9 @@ import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+private const val APPLY_TIMEOUT_SECONDS = 10L
+private const val PAGE_TIMEOUT_SECONDS = 60L
+
 /** Gives the WebView a window: a detached one reports no page callbacks. */
 class HostActivity : Activity()
 
@@ -30,7 +33,7 @@ class ProxyVerifyTest {
         instrumentation.runOnMainSync {
             assertTrue("PROXY_OVERRIDE", CYLLocalProxyWebView.apply(proxy, onApplied = { applied.countDown() }))
         }
-        assertTrue("apply finished", applied.await(10, TimeUnit.SECONDS))
+        assertTrue("apply finished", applied.await(APPLY_TIMEOUT_SECONDS, TimeUnit.SECONDS))
 
         val loaded = CountDownLatch(1)
         var failure: String? = null
@@ -58,7 +61,7 @@ class ProxyVerifyTest {
             }
             webView.loadUrl("https://proxy.cyl.test:18443/webview-close")
         }
-        val finished = loaded.await(60, TimeUnit.SECONDS)
+        val finished = loaded.await(PAGE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         assertTrue("page loaded ${failure.orEmpty()}", finished)
         assertEquals(null, failure)
         assertEquals("\"A:0\"", page)

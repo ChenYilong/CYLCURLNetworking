@@ -22,7 +22,11 @@ object CYLLocalProxyWebView {
      */
     @JvmStatic
     @JvmOverloads
-    fun apply(proxy: CYLLocalProxy, executor: Executor = Executor { it.run() }, onApplied: Runnable = Runnable {}): Boolean {
+    fun apply(
+        proxy: CYLLocalProxy,
+        executor: Executor = Executor { it.run() },
+        onApplied: Runnable = Runnable {},
+    ): Boolean {
         check(proxy.isRunning) { "start the proxy first" }
         if (!isSupported()) return false
         val config = ProxyConfig.Builder()

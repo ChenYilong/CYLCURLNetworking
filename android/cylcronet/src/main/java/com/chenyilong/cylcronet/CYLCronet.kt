@@ -21,7 +21,9 @@ data class CYLCronetOptions(
     val enableHttp2: Boolean = true,
     val enableBrotli: Boolean = true,
     val userAgent: String? = null,
-    /** Host name to IP address, for example from HTTPDNS. TLS still uses the host name for SNI and certificate checks. */
+    /**
+     * Host name to IP address, for example from HTTPDNS. TLS still uses the host name for SNI and certificate checks.
+     */
     val hostMappings: Map<String, String> = emptyMap(),
 )
 
@@ -57,7 +59,9 @@ object CYLCronet {
         replaceEngine()
     }
 
-    /** Replaces the host-to-IP mapping (for example when HTTPDNS answers). Builds a new engine; see the class comment. */
+    /**
+     * Replaces the host-to-IP mapping (for example when HTTPDNS answers). Builds a new engine; see the class comment.
+     */
     @JvmStatic
     @Synchronized
     fun setHostMappings(hostMappings: Map<String, String>) {
@@ -125,7 +129,10 @@ object CYLCronet {
             "MAP $host $target"
         }
 
-    /** The JSON for `setExperimentalOptions`, or null when there is no mapping. Built by hand: the characters are checked above. */
+    /**
+     * The JSON for `setExperimentalOptions`, or null when there is no mapping.
+     * Built by hand: the characters are checked above.
+     */
     internal fun experimentalOptions(hostMappings: Map<String, String>): String? {
         if (hostMappings.isEmpty()) return null
         return "{\"HostResolverRules\":{\"host_resolver_rules\":\"${hostResolverRules(hostMappings)}\"}}"
