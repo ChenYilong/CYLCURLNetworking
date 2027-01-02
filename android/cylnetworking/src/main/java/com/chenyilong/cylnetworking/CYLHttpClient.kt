@@ -9,6 +9,8 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val DEFAULT_CONNECT_TIMEOUT_MILLIS = 10_000L
+
 /**
  * [EN] An OkHttp-style client. The network engine is [CYLOkHttpEngine] unless [Builder.engine] picks another one;
  * [newBuilder] switches engines and keeps the other settings.
@@ -38,7 +40,7 @@ class CYLHttpClient private constructor(builder: Builder) {
 
     class Builder() {
         internal var engine: CYLNetworkEngine? = null
-        internal var connectTimeoutMillis = 10_000L
+        internal var connectTimeoutMillis = DEFAULT_CONNECT_TIMEOUT_MILLIS
         internal var callTimeoutMillis = 0L
         internal var followRedirects = true
         internal var executorService: ExecutorService? = null

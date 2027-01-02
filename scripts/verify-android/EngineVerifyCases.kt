@@ -18,6 +18,13 @@ object EngineVerifyCases {
     /** The name the device tests map to their server; make-cert.sh puts it in the certificate. */
     const val TEST_HOST = "api.cyl.test"
 
+    private const val HTTP_OK = 200
+    private const val HTTP_FOUND = 302
+    private const val HTTP_NOT_FOUND = 404
+    private const val CALL_TIMEOUT_MS = 300L
+    private const val CANCEL_DEADLINE_MS = 4_000L
+    private const val WORKER_JOIN_TIMEOUT_MS = 10_000L
+
     fun run(engine: CYLNetworkEngine, base: String) {
         val client = CYLHttpClient.Builder().engine(engine).build()
         fun get(path: String, c: CYLHttpClient = client) = c.newCall(CYLRequest.Builder().url(base + path).build())
@@ -27,11 +34,11 @@ object EngineVerifyCases {
         assertEquals("A:0", plain.body.string())
 
         val followed = get("/redirect").execute()
-        assertEquals(200, followed.code)
+        assertEquals(HTTP_OK, followed.code)
         assertTrue(followed.url, followed.url.endsWith("/after-redirect-close"))
 
         val notFollowed = get("/redirect", client.newBuilder().followRedirects(false).build()).execute()
-        assertEquals(302, notFollowed.code)
+        assertEquals(HTTP_FOUND, notFollowed.code)
         assertEquals("/after-redirect-close", notFollowed.header("Location"))
 
         // A 307 keeps the method: /method answers with the one the server received.
@@ -44,7 +51,7 @@ object EngineVerifyCases {
         assertNull(gzip.header("Content-Encoding"))
 
         val missing = get("/status404").execute()
-        assertEquals(404, missing.code)
+        assertEquals(HTTP_NOT_FOUND, missing.code)
         assertFalse(missing.isSuccessful)
 
         // cancel() right after the call starts: it may run before or after the engine's exchange exists.
@@ -53,14 +60,20 @@ object EngineVerifyCases {
         val started = System.nanoTime()
         val worker = thread { failure = runCatching { slow.execute() }.exceptionOrNull() }
         slow.cancel()
-        worker.join(10_000)
+        worker.join(WORKER_JOIN_TIMEOUT_MS)
         assertFalse("the call is still running after cancel", worker.isAlive)
-        assertTrue("cancel did not stop the call", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 4_000)
+        assertTrue(
+            "cancel did not stop the call",
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < CANCEL_DEADLINE_MS
+        )
         assertTrue("expected an IOException, got $failure", failure is IOException)
         assertEquals("Canceled", failure?.message)
 
         try {
-            get("/slow-timeout", client.newBuilder().callTimeout(300, TimeUnit.MILLISECONDS).build()).execute()
+            get(
+                "/slow-timeout",
+                client.newBuilder().callTimeout(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
+            ).execute()
             fail("callTimeout did not stop the call")
         } catch (e: InterruptedIOException) {
             assertEquals("timeout", e.message)

@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CyclomaticComplexMethod:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun splitHostPort(authority: String, defaultPort: Int): Pair&lt;String, Int&gt;?</ID>
     <ID>InstanceOfCheckForException:CYLLocalProxy.kt$CYLLocalProxy$e !is IOException</ID>
     <ID>InstanceOfCheckForException:CYLLocalProxy.kt$CYLLocalProxy$e !is RejectedExecutionException</ID>
     <ID>InvalidPackageDeclaration:CronetEngineVerifyTest.kt$package com.chenyilong.cylnetworking.cronet</ID>
@@ -12,151 +11,19 @@
     <ID>InvalidPackageDeclaration:EngineVerifyCases.kt$package com.chenyilong.cylnetworking</ID>
     <ID>InvalidPackageDeclaration:OkHttpEngineVerifyTest.kt$package com.chenyilong.cylnetworking</ID>
     <ID>InvalidPackageDeclaration:ProxyVerifyTest.kt$package com.chenyilong.cyllocalproxy</ID>
-    <ID>LargeClass:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest</ID>
-    <ID>LongParameterList:CYLLocalProxy.kt$CYLLocalProxy$( headSent: CountDownLatch, from: InputStream, to: OutputStream, toSocket: Socket, fromSocket: Socket, relay: Relay, )</ID>
     <ID>LongParameterList:CYLResponse.kt$CYLResponse$( val request: CYLRequest, val code: Int, val message: String, val headers: CYLHeaders, val body: CYLResponseBody, val url: String, val protocol: String, /** The name of the engine that sent the request. */ val engine: String, )</ID>
     <ID>LongParameterList:CylHttpClientModule.kt$CylHttpClientModule$( clientId: Int, callId: Int, url: String, method: String, headers: ReadableArray, bodyBase64: String?, promise: Promise, )</ID>
-    <ID>LoopWithTooManyJumpStatements:CYLLocalProxy.kt$CYLLocalProxy$while</ID>
-    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$0xff</ID>
-    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$127</ID>
-    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$128</ID>
-    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$15</ID>
-    <ID>MagicNumber:CYLCurlEngine.kt$CYLCurlEngine.Companion$4</ID>
-    <ID>MagicNumber:CYLHttpClient.kt$CYLHttpClient.Builder$10_000L</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$10_000</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$30_000</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$400</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$502</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy$60_000</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$255</ID>
-    <ID>MagicNumber:CYLLocalProxy.kt$CYLLocalProxy.Companion$3</ID>
-    <ID>MagicNumber:CYLRequest.kt$CYLHeaders.Builder$127</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$200</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$299</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$300</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$301</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$302</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$303</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$307</ID>
-    <ID>MagicNumber:CYLResponse.kt$CYLResponse$308</ID>
-    <ID>MagicNumber:CronetVerifyTest.kt$CronetVerifyTest$30</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$0xff</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$10</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$100</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1024</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$10_000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$121</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$128</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1500</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$16</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$180_000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1_200</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$1_500</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$20</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$200</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$2048</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$20_000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$24</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$2500</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$3</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$300</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$3000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$302</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$303</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$307</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$30_000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$4</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$4096</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$5</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$500</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$5_000</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$6</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$60</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$64</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$7</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$8</ID>
-    <ID>MagicNumber:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$9</ID>
-    <ID>MagicNumber:CurlEngineVerifyTest.kt$CurlEngineVerifyTest$100</ID>
-    <ID>MagicNumber:CylHttpClientHandler.kt$CylHttpClientHandler$10_000</ID>
-    <ID>MagicNumber:CylHttpClientModule.kt$CylHttpClientModule$10_000L</ID>
-    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$10_000</ID>
-    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$200</ID>
-    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$300</ID>
-    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$302</ID>
-    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$404</ID>
-    <ID>MagicNumber:EngineVerifyCases.kt$EngineVerifyCases$4_000</ID>
-    <ID>MagicNumber:ProxyVerifyTest.kt$ProxyVerifyTest$10</ID>
-    <ID>MagicNumber:ProxyVerifyTest.kt$ProxyVerifyTest$60</ID>
-    <ID>MaxLineLength:CYLCronet.kt$CYLCronet$/** Replaces the host-to-IP mapping (for example when HTTPDNS answers). Builds a new engine; see the class comment. */</ID>
-    <ID>MaxLineLength:CYLCronet.kt$CYLCronet$/** The JSON for `setExperimentalOptions`, or null when there is no mapping. Built by hand: the characters are checked above. */</ID>
-    <ID>MaxLineLength:CYLCronet.kt$CYLCronetOptions$/** Host name to IP address, for example from HTTPDNS. TLS still uses the host name for SNI and certificate checks. */</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine$*</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$"Accept-Encoding: identity".takeIf { request.headers["Range"] != null &amp;&amp; request.headers["Accept-Encoding"] == null }</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$*</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$// A ':' means an IPv6 address; "1.2.3.4:8443" would become "[1.2.3.4:8443]" and fail only at request time.</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$// A line the server sent with a name CYLHeaders refuses is skipped, not an exception from execute().</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$// A space or control character has no place there either: a NUL can end the URL for one reader and not another.</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$require</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it &lt; 0) url.length else it }</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Companion$val certificates = store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull { store.getCertificate(it) }</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Exchange$CYLCurlNative.perform(handle, encodeUrl(request.url), request.method, curlHeaderLines(request), request.body?.bytes)</ID>
-    <ID>MaxLineLength:CYLCurlEngine.kt$CYLCurlEngine.Exchange$it</ID>
-    <ID>MaxLineLength:CYLLocalProxy.kt$CYLLocalProxy$*</ID>
-    <ID>MaxLineLength:CYLLocalProxy.kt$CYLLocalProxy.Listener$*</ID>
-    <ID>MaxLineLength:CYLLocalProxyWebView.kt$CYLLocalProxyWebView$fun</ID>
-    <ID>MaxLineLength:CYLOkHttpEngine.kt$CYLOkHttpEngine$if (options.connectTimeoutMillis &gt; 0) builder.connectTimeout(options.connectTimeoutMillis, TimeUnit.MILLISECONDS)</ID>
-    <ID>MaxLineLength:CYLOkHttpEngine.kt$CYLOkHttpEngine.Exchange$// OkHttp keeps a header line with a name CYLHeaders refuses; it is skipped, not an exception from execute().</ID>
-    <ID>MaxLineLength:CYLRequest.kt$CYLHeaders$/** Header lines in order. Names compare case-insensitively; a repeated name keeps every value. Like OkHttp's `Headers`. */</ID>
-    <ID>MaxLineLength:CYLRequest.kt$CYLHeaders.Builder$require(name.isNotEmpty() &amp;&amp; name.none { it &lt;= ' ' || it == ':' || it.code &gt;= 127 }) { "invalid header name: $name" }</ID>
-    <ID>MaxLineLength:CYLRequest.kt$CYLRequest$/** The headers the request set itself: [newBuilder] starts from these, so a new body brings its own `Content-Type`. */</ID>
-    <ID>MaxLineLength:CylCronetPlugin.kt$CylCronetPlugin$.</ID>
-    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler$require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }</ID>
-    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler$return Dns { host -&gt; byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }</ID>
-    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler$val client = clients[call.argument&lt;Int&gt;("clientId")] ?: return result.error("not_started", "unknown client", null)</ID>
-    <ID>MaxLineLength:CylHttpClientHandler.kt$CylHttpClientHandler.&lt;no name provided&gt;$main.post { result.error(if (call.isCanceled()) "canceled" else "network", e.message ?: "request failed", null) }</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$*</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$.</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$clientId: Int</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$headers.forEach { (name, value) -&gt; lines.pushArray(Arguments.createArray().apply { pushString(name); pushString(value) }) }</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$return Dns { host -&gt; byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }</ID>
-    <ID>MaxLineLength:CylHttpClientModule.kt$CylHttpClientModule$val</ID>
-    <ID>NestedBlockDepth:CYLLocalProxy.kt$CYLLocalProxy$internal fun acceptLoop(server: ServerSocket, pool: ExecutorService)</ID>
-    <ID>NestedBlockDepth:CYLLocalProxy.kt$CYLLocalProxy$internal fun pump(from: InputStream, to: OutputStream, toSocket: Socket, fromSocket: Socket, relay: Relay)</ID>
     <ID>PackageNaming:CylCronetPlugin.kt$package com.chenyilong.cyl_cronet</ID>
     <ID>PackageNaming:CylHttpClientHandler.kt$package com.chenyilong.cyl_cronet</ID>
     <ID>PackageNaming:MainActivity.kt$package com.chenyilong.cyl_cronet_example</ID>
-    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy$internal fun handle(client: Socket, pool: ExecutorService)</ID>
-    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun parseHead(head: ByteArray): Request?</ID>
-    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun readHead(input: InputStream): Pair&lt;ByteArray, ByteArray&gt;?</ID>
-    <ID>ReturnCount:CYLLocalProxy.kt$CYLLocalProxy.Companion$fun splitHostPort(authority: String, defaultPort: Int): Pair&lt;String, Int&gt;?</ID>
-    <ID>SwallowedException:CYLCronetEngine.kt$CYLCronetEngine.Exchange$e: ExecutionException</ID>
     <ID>SwallowedException:CYLLocalProxy.kt$CYLLocalProxy$e: IOException</ID>
     <ID>SwallowedException:CYLLocalProxy.kt$CYLLocalProxy.Companion$e: IOException</ID>
-    <ID>SwallowedException:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest$e: OutOfMemoryError</ID>
-    <ID>TooGenericExceptionCaught:CYLCurlEngine.kt$CYLCurlEngine.Exchange$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:CYLHttpClient.kt$RealCall$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:CYLLocalProxy.kt$CYLLocalProxy$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CYLLocalProxy.kt$CYLLocalProxy$e: Throwable</ID>
-    <ID>TooManyFunctions:CYLLocalProxy.kt$CYLLocalProxy</ID>
     <ID>TooManyFunctions:CYLRequest.kt$CYLRequest$Builder</ID>
-    <ID>TooManyFunctions:CurlBridgeVerifyTest.kt$CurlBridgeVerifyTest</ID>
-    <ID>UnsafeCallOnNullableType:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;Int&gt;("callId")!!</ID>
-    <ID>UnsafeCallOnNullableType:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;String&gt;("method")!!</ID>
-    <ID>UnsafeCallOnNullableType:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;String&gt;("url")!!</ID>
-    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$config.getMap("hostMappings")!!</ID>
-    <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$config.getString("engine")!!</ID>
     <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$headers.getArray(i)!!</ID>
     <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$pair.getString(0)!!</ID>
     <ID>UnsafeCallOnNullableType:CylHttpClientModule.kt$CylHttpClientModule$pair.getString(1)!!</ID>
-    <ID>UseCheckOrError:CYLHttpClientTest.kt$CYLHttpClientTest.&lt;no name provided&gt;$throw IllegalStateException("engine bug")</ID>
-    <ID>UseCheckOrError:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest$throw IllegalStateException("resolver failed")</ID>
-    <ID>UseCheckOrError:CYLLocalProxyFailureTest.kt$CYLLocalProxyFailureTest.&lt;no name provided&gt;$throw IllegalStateException("broken")</ID>
-    <ID>UseOrEmpty:CylCronetModule.kt$CylCronetModule$this?.toHashMap()?.mapValues { it.value.toString() } ?: emptyMap()</ID>
-    <ID>UseOrEmpty:CylCronetPlugin.kt$CylCronetPlugin$call.argument&lt;Map&lt;String, String&gt;&gt;("headers") ?: emptyMap()</ID>
-    <ID>UseOrEmpty:CylCronetPlugin.kt$CylCronetPlugin$call.argument&lt;Map&lt;String, String&gt;&gt;("hostMappings") ?: emptyMap()</ID>
-    <ID>UseOrEmpty:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;List&lt;List&lt;String&gt;&gt;&gt;("headers") ?: emptyList()</ID>
-    <ID>UseOrEmpty:CylHttpClientHandler.kt$CylHttpClientHandler$call.argument&lt;Map&lt;String, String&gt;&gt;("hostMappings") ?: emptyMap()</ID>
   </CurrentIssues>
 </SmellBaseline>

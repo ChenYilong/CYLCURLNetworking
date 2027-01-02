@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 private const val TEST_HOST = "api.cyl.test"
+private const val REQUEST_TIMEOUT_SECONDS = 30L
 
 /** Run only through run.sh: the host runs the server on port 18443; the emulator reaches it at 10.0.2.2. */
 class CronetVerifyTest {
@@ -22,7 +23,7 @@ class CronetVerifyTest {
             result = response?.let { String(it.body) } ?: "error ${error?.message}"
             done.countDown()
         }
-        assertTrue("no callback for $url", done.await(30, TimeUnit.SECONDS))
+        assertTrue("no callback for $url", done.await(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
         return result
     }
 

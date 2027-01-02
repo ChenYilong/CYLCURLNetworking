@@ -30,11 +30,25 @@ class CYLResponse(
     /** The name of the engine that sent the request. */
     val engine: String,
 ) {
-    val isSuccessful: Boolean get() = code in 200..299
+    val isSuccessful: Boolean get() = code in HTTP_OK..HTTP_LAST_SUCCESSFUL
 
-    val isRedirect: Boolean get() = code in setOf(300, 301, 302, 303, 307, 308)
+    val isRedirect: Boolean get() = code in setOf(
+        HTTP_MULTIPLE_CHOICES, HTTP_MOVED_PERMANENTLY, HTTP_FOUND, HTTP_SEE_OTHER, HTTP_TEMPORARY_REDIRECT,
+        HTTP_PERMANENT_REDIRECT,
+    )
 
     fun header(name: String): String? = headers[name]
 
     override fun toString(): String = "CYLResponse{engine=$engine, protocol=$protocol, code=$code, url=$url}"
+
+    private companion object {
+        private const val HTTP_OK = 200
+        private const val HTTP_LAST_SUCCESSFUL = 299
+        private const val HTTP_MULTIPLE_CHOICES = 300
+        private const val HTTP_MOVED_PERMANENTLY = 301
+        private const val HTTP_FOUND = 302
+        private const val HTTP_SEE_OTHER = 303
+        private const val HTTP_TEMPORARY_REDIRECT = 307
+        private const val HTTP_PERMANENT_REDIRECT = 308
+    }
 }

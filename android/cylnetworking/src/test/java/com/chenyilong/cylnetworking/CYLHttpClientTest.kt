@@ -232,7 +232,7 @@ class CYLHttpClientTest {
         val failing = object : CYLNetworkEngine {
             override val name = "failing"
             override fun newExchange(request: CYLRequest, options: CYLEngineOptions): CYLExchange =
-                throw IllegalStateException("engine bug")
+                error("engine bug")
         }
         val client = CYLHttpClient.Builder().engine(failing).build()
         val result = CompletableFuture<IOException>()

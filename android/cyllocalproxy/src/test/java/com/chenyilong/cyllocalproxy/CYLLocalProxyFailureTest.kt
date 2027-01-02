@@ -249,7 +249,7 @@ class CYLLocalProxyFailureTest {
     @Test
     fun anAcceptLoopThatEndsClosesTheListeningSocket() {
         val listening = object : ServerSocket(0, 50, loopback) {
-            override fun accept(): Socket = throw IllegalStateException("broken")
+            override fun accept(): Socket = error("broken")
         }.also { closeables += it }
 
         var failure: Throwable? = null
@@ -311,7 +311,7 @@ class CYLLocalProxyFailureTest {
         Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught.add(e) }
         try {
             proxy.resolver = { host ->
-                if (host == "bad.cyl.invalid") throw IllegalStateException("resolver failed") else listOf("127.0.0.1")
+                if (host == "bad.cyl.invalid") error("resolver failed") else listOf("127.0.0.1")
             }
             val port = proxy.start()
             fun request(target: String) = Socket(loopback, port).also {

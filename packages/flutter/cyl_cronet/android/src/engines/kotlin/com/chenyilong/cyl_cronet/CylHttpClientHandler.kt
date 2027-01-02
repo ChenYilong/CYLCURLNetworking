@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val DEFAULT_CONNECT_TIMEOUT_MS = 10_000
+
 /**
  * the `cyl_http_client` channel of `CylHttpClient` (lib/cyl_http_client.dart), over
  * `io.github.chenyilong:cyl-curl-networking` and its engines. Compiled in only with the Gradle property
@@ -75,19 +77,24 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
     }
 
     private fun newClient(call: MethodCall, result: MethodChannel.Result) {
-        val mappings = call.argument<Map<String, String>>("hostMappings") ?: emptyMap()
+        val mappings = call.argument<Map<String, String>>("hostMappings").orEmpty()
         val engine: CYLNetworkEngine = when (val name = call.argument<String>("engine") ?: "default") {
             "default", "okhttp" -> CYLOkHttpEngine(OkHttpClient.Builder().dns(mappedDns(mappings)).build())
             "libcurl" -> CYLCurlEngine(hostMappings = mappings)
             "cronet" -> {
-                require(mappings.isEmpty()) { "the cronet engine takes its host mappings from CylCronet.start / setHostMappings" }
+                require(mappings.isEmpty()) {
+                    "the cronet engine takes its host mappings from CylCronet.start / setHostMappings"
+                }
                 CYLCronetEngine()
             }
             else -> throw IllegalArgumentException("unknown engine $name")
         }
         val client = CYLHttpClient.Builder()
             .engine(engine)
-            .connectTimeout((call.argument<Number>("connectTimeoutMs") ?: 10_000).toLong(), TimeUnit.MILLISECONDS)
+            .connectTimeout(
+                (call.argument<Number>("connectTimeoutMs") ?: DEFAULT_CONNECT_TIMEOUT_MS).toLong(),
+                TimeUnit.MILLISECONDS,
+            )
             .followRedirects(call.argument<Boolean>("followRedirects") ?: true)
             .build()
         val id = nextClient.getAndIncrement()
@@ -98,25 +105,31 @@ class CylHttpClientHandler(messenger: BinaryMessenger) : MethodChannel.MethodCal
     /** The OkHttp engine's HTTPDNS: a mapped host resolves to its address; TLS still checks the host name. */
     private fun mappedDns(mappings: Map<String, String>): Dns {
         val byHost = mappings.mapKeys { it.key.lowercase() }
-        return Dns { host -> byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host) }
+        return Dns { host ->
+            byHost[host.lowercase()]?.let { listOf(InetAddress.getByName(it)) } ?: Dns.SYSTEM.lookup(host)
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun execute(call: MethodCall, result: MethodChannel.Result) {
-        val client = clients[call.argument<Int>("clientId")] ?: return result.error("not_started", "unknown client", null)
-        val callId = call.argument<Int>("callId")!!
+        val client = clients[call.argument<Int>("clientId")]
+            ?: return result.error("not_started", "unknown client", null)
+        val callId = requireNotNull(call.argument<Int>("callId")) { "callId is required" }
         if (client.engine is CYLCronetEngine && !cronetStarted()) {
             return result.error("not_started", "call CylCronet.start() before using the cronet engine", null)
         }
-        val builder = CYLRequest.Builder().url(call.argument<String>("url")!!)
-        (call.argument<List<List<String>>>("headers") ?: emptyList()).forEach { builder.addHeader(it[0], it[1]) }
+        val builder = CYLRequest.Builder().url(requireNotNull(call.argument<String>("url")) { "url is required" })
+        call.argument<List<List<String>>>("headers").orEmpty().forEach { builder.addHeader(it[0], it[1]) }
         val body = call.argument<ByteArray>("body")?.let { CYLRequestBody(null, it) }
-        val cylCall = client.newCall(builder.method(call.argument<String>("method")!!, body).build())
+        val method = requireNotNull(call.argument<String>("method")) { "method is required" }
+        val cylCall = client.newCall(builder.method(method, body).build())
         calls[callId] = cylCall
         cylCall.enqueue(object : CYLCallback {
             override fun onFailure(call: CYLCall, e: IOException) {
                 calls.remove(callId, cylCall) // not a newer call that has the same number
-                main.post { result.error(if (call.isCanceled()) "canceled" else "network", e.message ?: "request failed", null) }
+                main.post {
+                    result.error(if (call.isCanceled()) "canceled" else "network", e.message ?: "request failed", null)
+                }
             }
 
             override fun onResponse(call: CYLCall, response: CYLResponse) {

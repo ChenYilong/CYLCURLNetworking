@@ -26,6 +26,13 @@ private const val CURL_HTTP_VERSION_3 = 30
 
 private const val PEM_LINE_LENGTH = 64
 
+// Byte and character values of the percent-encoding in encodeUrl and of the ASCII check in asciiHost.
+private const val BYTE_MASK = 0xff
+private const val ASCII_DEL = 127
+private const val ASCII_LIMIT = 128
+private const val NIBBLE_BITS = 4
+private const val NIBBLE_MASK = 15
+
 /**
  * [EN] The libcurl engine: curl 8.24.0 with OpenSSL 3.5 and nghttp2 (HTTP/1.1, HTTP/2), built by
  * `scripts/build-libcurl-android.sh`. Bodies are decoded (gzip, deflate).
@@ -41,8 +48,8 @@ private const val PEM_LINE_LENGTH = 64
  * @param readTimeoutMillis once connected, a transfer that sends and receives nothing for this long fails with
  * `curl error 28`; default 60000, 0 means no limit. Connecting is bounded by the client's connect timeout.
  * [CN] 读超时：连接建立后这么久没有收发任何字节即失败；默认 60000，0 表示不限。建立连接由连接超时限制。
- * @throws IllegalArgumentException if `readTimeoutMillis` is negative, or a host is empty or has `:` or white space, or an address is empty or has
- * white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
+ * @throws IllegalArgumentException if `readTimeoutMillis` is negative, or a host is empty or has `:` or white space, or
+ * an address is empty or has white space, brackets or a `%` zone (a zone-scoped IPv6 address is not supported).
  */
 class CYLCurlEngine @JvmOverloads constructor(
     private val caCertificatesPem: ByteArray? = null,
@@ -81,21 +88,30 @@ class CYLCurlEngine @JvmOverloads constructor(
                 CYLCurlNative.create().also {
                     if (it == 0L) throw IOException("out of memory")
                     handle = it
+                    var configured = false
                     try {
                         CYLCurlNative.setReadTimeout(it, readTimeoutMillis)
                         CYLCurlNative.configure(
-                            it, options.connectTimeoutMillis, CYLCurlNative.flags(options.followRedirects, http3), ca, connectTo,
+                            it,
+                            options.connectTimeoutMillis,
+                            CYLCurlNative.flags(options.followRedirects, http3),
+                            ca,
+                            connectTo,
                         )
-                    } catch (e: Throwable) {
-                        // configure failed: the handle is not returned, so free it here instead of leaking it
-                        CYLCurlNative.destroy(it)
-                        handle = 0L
-                        throw e
+                        configured = true
+                    } finally {
+                        if (!configured) {
+                            // configure failed: the handle is not returned, so free it here instead of leaking it
+                            CYLCurlNative.destroy(it)
+                            handle = 0L
+                        }
                     }
                 }
             }
             val result = try {
-                CYLCurlNative.perform(handle, encodeUrl(request.url), request.method, curlHeaderLines(request), request.body?.bytes)
+                CYLCurlNative.perform(
+                    handle, encodeUrl(request.url), request.method, curlHeaderLines(request), request.body?.bytes,
+                )
             } finally {
                 synchronized(lock) {
                     CYLCurlNative.destroy(handle)
@@ -130,8 +146,12 @@ class CYLCurlEngine @JvmOverloads constructor(
                 require(address.isNotEmpty() && address.none { it.isWhitespace() || it in "[]%" }) {
                     "invalid address: $address"
                 }
-                // A ':' means an IPv6 address; "1.2.3.4:8443" would become "[1.2.3.4:8443]" and fail only at request time.
-                require(':' !in address || (address.count { it == ':' } >= 2 && address.all { it in "0123456789abcdefABCDEF:." })) {
+                // A ':' means an IPv6 address; "1.2.3.4:8443" would become "[1.2.3.4:8443]" and fail only at
+                // request time.
+                require(
+                    ':' !in address ||
+                        (address.count { it == ':' } >= 2 && address.all { it in "0123456789abcdefABCDEF:." }),
+                ) {
                     "invalid IPv6 address: $address"
                 }
                 val target = if (':' in address) "[$address]" else address
@@ -147,10 +167,12 @@ class CYLCurlEngine @JvmOverloads constructor(
          */
         fun encodeUrl(url: String): String {
             val schemeEnd = url.indexOf("://") + "://".length
-            val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
+            val authorityEnd =
+                url.indexOfAny(charArrayOf('/', '?', '#'), schemeEnd).let { if (it < 0) url.length else it }
             val authority = url.substring(schemeEnd, authorityEnd)
             // OkHttp ends the authority at a backslash, curl does not: the two would connect to different hosts.
-            // A space or control character has no place there either: a NUL can end the URL for one reader and not another.
+            // A space or control character has no place there either: a NUL can end the URL for one reader and not
+            // another.
             require(authority.none { it == '\\' || it <= ' ' || it == '\u007f' }) { "invalid host: $authority" }
             val at = authority.lastIndexOf('@')
             val hostPort = authority.substring(at + 1)
@@ -162,21 +184,23 @@ class CYLCurlEngine @JvmOverloads constructor(
             val out = StringBuilder(url.substring(0, schemeEnd)).append(rebuilt)
             val rest = url.substring(authorityEnd)
             for (ch in rest.toByteArray(Charsets.UTF_8)) {
-                val c = ch.toInt() and 0xff
-                if (c > ' '.code && c < 127 && c.toChar() !in "\"<>\\^`{|}") out.append(c.toChar())
-                else out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+                val c = ch.toInt() and BYTE_MASK
+                if (c > ' '.code && c < ASCII_DEL && c.toChar() !in "\"<>\\^`{|}") out.append(c.toChar())
+                else out.append('%')
+                    .append("0123456789ABCDEF"[c shr NIBBLE_BITS])
+                    .append("0123456789ABCDEF"[c and NIBBLE_MASK])
             }
             return out.toString()
         }
 
         /**
-         * An ASCII host without percent escapes as it is; another one as OkHttp converts it (UTS #46 nontransitional: `ß` stays, full-width
-         * letters and dots are mapped), so the engines reach the same domain.
+         * An ASCII host without percent escapes as it is; another one as OkHttp converts it (UTS #46
+         * nontransitional: `ß` stays, full-width letters and dots are mapped), so the engines reach the same domain.
          */
         private fun asciiHost(host: String): String {
             // curl decodes percent escapes in a host; OkHttp decodes and checks them here. "[...%25zone]" stays.
             val escaped = '%' in host && !host.startsWith("[")
-            if (!escaped && host.all { it.code < 128 }) return host
+            if (!escaped && host.all { it.code < ASCII_LIMIT }) return host
             val converted = if (host.none { it in "/?#@\\" }) "http://$host/".toHttpUrlOrNull()?.host else null
             // A ':' here came out of an escape.
             return requireNotNull(converted?.takeIf { ':' !in it }) { "invalid host: $host" }
@@ -192,7 +216,9 @@ class CYLCurlEngine @JvmOverloads constructor(
                 "Content-Type:".takeIf { request.body != null && request.headers["Content-Type"] == null },
                 "Expect:".takeIf { request.headers["Expect"] == null },
                 // A server that compresses a range sends a piece of a gzip stream, which cannot be decoded.
-                "Accept-Encoding: identity".takeIf { request.headers["Range"] != null && request.headers["Accept-Encoding"] == null },
+                "Accept-Encoding: identity".takeIf {
+                    request.headers["Range"] != null && request.headers["Accept-Encoding"] == null
+                },
             )
             return (lines + removed).toTypedArray()
         }
@@ -212,7 +238,8 @@ class CYLCurlEngine @JvmOverloads constructor(
                         builder = CYLHeaders.Builder()
                     }
                     ':' in line && !line[0].isWhitespace() ->
-                        // A line the server sent with a name CYLHeaders refuses is skipped, not an exception from execute().
+                        // A line the server sent with a name CYLHeaders refuses is skipped, not an exception from
+                        // execute().
                         runCatching { builder.add(line.substringBefore(':').trim(), line.substringAfter(':').trim()) }
                 }
             }
@@ -233,7 +260,8 @@ class CYLCurlEngine @JvmOverloads constructor(
         /** Android's system CAs (not user-added ones) as one PEM file. */
         internal fun systemCaPem(): ByteArray {
             val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
-            val certificates = store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull { store.getCertificate(it) }
+            val certificates =
+                store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull { store.getCertificate(it) }
             check(certificates.isNotEmpty()) { "AndroidCAStore has no system certificates" }
             return pem(certificates)
         }

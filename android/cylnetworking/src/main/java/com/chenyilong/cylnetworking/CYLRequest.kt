@@ -1,6 +1,11 @@
 package com.chenyilong.cylnetworking
 
-/** Header lines in order. Names compare case-insensitively; a repeated name keeps every value. Like OkHttp's `Headers`. */
+private const val DEL_CHAR_CODE = 127
+
+/**
+ * Header lines in order. Names compare case-insensitively; a repeated name keeps every value.
+ * Like OkHttp's `Headers`.
+ */
 class CYLHeaders private constructor(private val lines: List<Pair<String, String>>) : Iterable<Pair<String, String>> {
     /** The last value of [name], or null. */
     operator fun get(name: String): String? = lines.lastOrNull { it.first.equals(name, ignoreCase = true) }?.second
@@ -28,7 +33,9 @@ class CYLHeaders private constructor(private val lines: List<Pair<String, String
         internal val lines = mutableListOf<Pair<String, String>>()
 
         fun add(name: String, value: String) = apply {
-            require(name.isNotEmpty() && name.none { it <= ' ' || it == ':' || it.code >= 127 }) { "invalid header name: $name" }
+            require(name.isNotEmpty() && name.none { it <= ' ' || it == ':' || it.code >= DEL_CHAR_CODE }) {
+                "invalid header name: $name"
+            }
             require(value.none { it == '\r' || it == '\n' }) { "invalid value for header $name" }
             lines.add(name to value)
         }
@@ -71,7 +78,10 @@ class CYLRequest private constructor(builder: Builder) {
     val method: String = builder.method
     val body: CYLRequestBody? = builder.body
 
-    /** The headers the request set itself: [newBuilder] starts from these, so a new body brings its own `Content-Type`. */
+    /**
+     * The headers the request set itself: [newBuilder] starts from these, so a new body brings its own
+     * `Content-Type`.
+     */
     private val ownHeaders: CYLHeaders = builder.headers.build()
 
     /** The request's own headers, with `Content-Type` from [body] added when absent. */
