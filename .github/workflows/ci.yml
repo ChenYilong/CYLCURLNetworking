@@ -49,7 +49,7 @@ jobs:
         id: checkout
         if: github.event_name != 'push'
         continue-on-error: true
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Shell scripts parse and pass shellcheck
         run: |
           mapfile -t files < <(git ls-files 'scripts/*.sh' 'scripts/**/*.sh')
@@ -110,7 +110,7 @@ jobs:
       - name: The npm packages carry the licence of the repository
         run: cmp LICENSE packages/react-native/LICENSE && cmp LICENSE packages/miniprogram/LICENSE
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # The version of the engines the Android bridges ask for (cylEnginesVersion): the one the android/ modules declare, which
       # a later step publishes to mavenLocal. Read from the module, so a release (run.sh prepare) cannot leave a stale literal.
       - name: Version of the engines
@@ -143,7 +143,7 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' android/cylnetworking/build.gradle.kts)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no version in android/cylnetworking/build.gradle.kts: '$version'"; exit 1; }
           echo "ENGINES_VERSION=$version" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
@@ -165,11 +165,11 @@ jobs:
           flutter test
       - name: Flutter analyze of the Dart files under scripts/ (verify-flutter/analyze.sh)
         run: scripts/verify-flutter/analyze.sh
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.14'
       # The three Gradle steps below run through load-dependencies.sh: it runs the command again, up to 3 times with a pause,
@@ -209,12 +209,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.14'
       # Type resolution needs the libraries of android/, which Gradle loads here (tried again on a download problem).
@@ -287,14 +287,14 @@ jobs:
           - { api-level: 34, arch: x86_64 }
           - { api-level: 30, arch: x86 }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
       # Read the android job's cache: it holds the emulator tests' libraries. Without this, the newest Linux entry is restored,
       # which can be the packages job's, without them (Maven Central then answered 429, run 52202289859).
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
         with:
@@ -335,7 +335,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Tool versions
         run: |
           sw_vers
@@ -379,7 +379,7 @@ jobs:
       needed: ${{ steps.paths.outputs.needed }}
     steps:
       # Two commits: on a pull_request HEAD is the merge commit, so HEAD^1 is the base.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Do the changed paths need screenshots (always on a workflow_dispatch)
@@ -407,13 +407,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
       # Reads the android job's cache and writes none: an entry of this job could be restored by the packages job.
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB: android
         with:
@@ -456,7 +456,7 @@ jobs:
     runs-on: macos-26 # as the `ios` job
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: A simulator of the newest iOS runtime
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -I -c '
@@ -498,7 +498,7 @@ jobs:
       group: example-screenshots-comment-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: example-screenshot-android-*
