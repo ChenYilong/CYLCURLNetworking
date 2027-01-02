@@ -27,9 +27,9 @@
 
 [EN] detekt runs in two passes: `.kt` with type resolution, on the libraries that `android/` resolves (`scripts/lint/detekt-classpath.init.gradle`, React Native and the Flutter embedding included), and `.kts` without it (detekt 1.23.8 crashes on them with a classpath). Its compiler is older than OkHttp's and prints “incompatible version of Kotlin” with `--debug`, yet the types resolve: on 2026-12-30 a planted `!!` that needs an OkHttp type was reported with the classpath and not without it. Repeat that check after a dependency upgrade.
 
-[CN] Objective-C（三个 `.m` 文件，SonarCloud 自动分析不支持）由 Clang 静态分析器检查：默认检查器与 `-Wall`，任何警告都使 job 失败，没有 baseline。React Native 的头文件取自 `react-native` 0.79.2 发行包；该版本升级时要同步修改脚本中的地址与哈希。
+[CN] Objective-C（三个 `.m` 文件，SonarCloud 自动分析不支持）由 `scripts/lint/clang-analyze.sh` 分两遍检查：Clang 静态分析器（默认检查器），以及 `-fsyntax-only -Wall -Werror` 编译检查（加 `--analyze` 时 clang 会关闭编译器警告）。任何发现或警告都使 job 失败，没有 baseline。React Native 的头文件取自 `react-native` 0.79.2 发行包；该版本升级时要同步修改脚本中的版本与哈希；脚本中的版本与 `packages/react-native/package.json` 不一致时直接失败。
 
-[EN] Objective-C (three `.m` files; SonarCloud's Automatic Analysis does not analyze it) is checked by the Clang static analyzer: the default checkers and `-Wall`, any warning fails the job, and there is no baseline. The React Native headers come from the `react-native` 0.79.2 package; change the URL and the hash in the script with that version.
+[EN] Objective-C (three `.m` files; SonarCloud's Automatic Analysis does not analyze it) is checked by `scripts/lint/clang-analyze.sh` in two passes: the Clang static analyzer (default checkers), then a compile check with `-fsyntax-only -Wall -Werror` (with `--analyze` clang turns compiler warnings off). Any finding or warning fails the job, and there is no baseline. The React Native headers come from the `react-native` 0.79.2 package; change the version and the hash in the script with that version; the script fails when its version differs from `packages/react-native/package.json`.
 
 ### Baseline
 
